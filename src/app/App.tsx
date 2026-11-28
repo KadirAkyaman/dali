@@ -94,12 +94,18 @@ const DaliApp: React.FC = () => {
   const [pinUnlocked, setPinUnlocked] = useState(false);
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [hasAutoCheckedOnboarding, setHasAutoCheckedOnboarding] = useState(false);
+  const isPinLocked = Boolean(settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked);
 
   useEffect(() => {
     if (!settings.pin_lock_enabled || !settings.pin_hash) {
       setPinUnlocked(true);
     }
   }, [settings.pin_lock_enabled, settings.pin_hash]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    invoke('set_pin_locked', { locked: isPinLocked }).catch(() => {});
+  }, [isPinLocked]);
 
   useEffect(() => {
     const handler = () => setIsWizardOpen(true);
@@ -197,6 +203,7 @@ const DaliApp: React.FC = () => {
     const setupTauriEvents = async () => {
       try {
         unlistenCapture = await listen('trigger-quick-capture', () => {
+          if (isPinLocked) return;
           handleOpenQuickCapture();
         });
       } catch (err) {
@@ -209,11 +216,12 @@ const DaliApp: React.FC = () => {
     return () => {
       if (unlistenCapture) unlistenCapture();
     };
-  }, [handleOpenQuickCapture]);
+  }, [handleOpenQuickCapture, isPinLocked]);
 
   // Genel Klavye Kısayolları (Ctrl+K, Ctrl+Space, Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+,, Ctrl+M)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isPinLocked) return;
       if (e.ctrlKey || e.metaKey) {
         if (e.key.toLowerCase() === 'k') {
           e.preventDefault();
@@ -254,7 +262,24 @@ const DaliApp: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isWidgetMode, handleEnterWidgetMode, handleExitWidgetMode]);
+  }, [
+    isPinLocked,
+    isQuickCaptureOpen,
+    handleOpenQuickCapture,
+    handleCloseQuickCapture,
+    isWidgetMode,
+    handleEnterWidgetMode,
+    handleExitWidgetMode,
+  ]);
+
+  if (isPinLocked && settings.pin_hash) {
+    return (
+      <PinLockOverlay
+        pinHash={settings.pin_hash}
+        onUnlock={() => setPinUnlocked(true)}
+      />
+    );
+  }
 
   if (windowMode === 'capture') {
     return (

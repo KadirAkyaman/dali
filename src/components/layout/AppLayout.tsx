@@ -28,18 +28,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   wide = false,
   children,
 }) => {
-  const { feedback, clearFeedback, setSelectedDate, todayStr } = useTasks();
+  const { feedback, clearFeedback, setSelectedDate, todayStr, settings, updateSettings } = useTasks();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
+      if (settings.sidebar_collapsed !== undefined) return settings.sidebar_collapsed;
       return localStorage.getItem('dali_sidebar_collapsed') === 'true';
     } catch {
       return false;
     }
   });
 
+  React.useEffect(() => {
+    if (settings.sidebar_collapsed !== undefined) {
+      setSidebarCollapsed(settings.sidebar_collapsed);
+    }
+  }, [settings.sidebar_collapsed]);
+
   const handleToggleCollapse = () => {
     const next = !sidebarCollapsed;
     setSidebarCollapsed(next);
+    void updateSettings({ sidebar_collapsed: next });
     try {
       localStorage.setItem('dali_sidebar_collapsed', String(next));
     } catch {

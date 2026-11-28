@@ -152,7 +152,7 @@ export class LocalClientRepository {
     };
 
     const currentPaid = existing.installments.reduce((sum, i) => sum + i.amount, 0);
-    if (client.is_variable_fee && !existing.is_collection_incomplete) return client;
+    if (client.is_variable_fee && !existing.is_collection_incomplete && existing.target_amount <= 0) return client;
     const remainder = existing.is_collection_incomplete && existing.remaining_amount != null
       ? existing.remaining_amount
       : Math.max(0, existing.target_amount - currentPaid);

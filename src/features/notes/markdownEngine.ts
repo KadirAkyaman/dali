@@ -37,7 +37,7 @@ export function toggleMarkdownCheckboxAtIndex(markdown: string, targetIndex: num
       return line;
     }
 
-    const match = line.match(/^(\s*(?:[-*+]|\d+\.)?\s*\[)([ xX])(\]\s.*)$/);
+    const match = line.match(/^(\s*(?:[-*+]|\d+\.)\s+\[)([ xX])(\]\s.*)$/);
     if (!match) {
       return line;
     }

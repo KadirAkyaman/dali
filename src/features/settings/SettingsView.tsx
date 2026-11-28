@@ -583,6 +583,35 @@ export const SettingsView: React.FC = () => {
             <div className={styles.toggleThumb} />
           </button>
         </div>
+
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>Gün Sonu Kapanış Ritüeli</span>
+            <span className={styles.description}>
+              Akşam saatinde gün özeti ve yarına aktarım hatırlatmasını etkinleştirir.
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <input
+              type="time"
+              aria-label="Gün sonu kapanış saati"
+              value={settings.daily_shutdown_time || '18:00'}
+              onChange={(e) => updateSettings({ daily_shutdown_time: e.target.value || '18:00' })}
+              className={styles.timeInput}
+              disabled={!settings.daily_shutdown_enabled}
+            />
+            <button
+              type="button"
+              className={`${styles.toggleSwitch} ${
+                settings.daily_shutdown_enabled ? styles.toggleSwitchChecked : ''
+              }`}
+              onClick={() => updateSettings({ daily_shutdown_enabled: !settings.daily_shutdown_enabled })}
+              aria-label="Gün sonu kapanış ritüelini aç veya kapat"
+            >
+              <div className={styles.toggleThumb} />
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Hatırlatıcılar ve Bildirimler (Faz 2) */}

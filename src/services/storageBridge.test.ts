@@ -145,7 +145,10 @@ describe('storageBridge', () => {
     expect(JSON.parse(saveCalls[1].payload)).toHaveLength(2);
   });
 
-  it('hydrateFromFullState skips empty focus/habit overwrite if sqlite returned empty for initial defaults', () => {
+  it('hydrateFromFullState overwrites stale localStorage arrays when sqlite collections are empty (e.g. after snapshot restore)', () => {
+    localStorage.setItem('dali_notes_collection', JSON.stringify([{ id: 'stale-note', title: 'Eski' }]));
+    localStorage.setItem('dali_habits', JSON.stringify([{ id: 'stale-habit', title: 'Eski' }]));
+
     hydrateFromFullState({
       sqlite_migrated: true,
       tasks: [{ id: 'a1', title: 'Test', status: 'open' }],
@@ -163,5 +166,7 @@ describe('storageBridge', () => {
     });
     expect(JSON.parse(localStorage.getItem('dali_tasks') || '[]')).toHaveLength(1);
     expect(localStorage.getItem('dali_clients')).toBe('[]');
+    expect(localStorage.getItem('dali_notes_collection')).toBe('[]');
+    expect(localStorage.getItem('dali_habits')).toBe('[]');
   });
 });

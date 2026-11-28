@@ -95,6 +95,16 @@ pub struct RecurrenceRuleRecord {
     #[serde(default)]
     pub reminder_at: Option<String>,
     #[serde(default)]
+    pub remind_before_minutes: Option<i64>,
+    #[serde(default)]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub priority: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub estimated_minutes: Option<i64>,
+    #[serde(default)]
     pub created_at: String,
 }
 
@@ -421,17 +431,37 @@ pub fn configure_connection(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+fn ensure_column(conn: &Connection, table: &str, col: &str, col_def: &str) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({})", table))
+        .map_err(|e| e.to_string())?;
+    let cols = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    if !cols.iter().any(|c| c == col) {
+        conn.execute(&format!("ALTER TABLE {} ADD COLUMN {} {}", table, col, col_def), [])
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     let version: i32 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|e| e.to_string())?;
 
+    conn.execute_batch(SCHEMA_SQL).map_err(|e| e.to_string())?;
+    ensure_column(conn, "recurrence_rules", "remind_before_minutes", "INTEGER")?;
+    ensure_column(conn, "recurrence_rules", "project_id", "TEXT")?;
+    ensure_column(conn, "recurrence_rules", "priority", "TEXT")?;
+    ensure_column(conn, "recurrence_rules", "icon", "TEXT")?;
+    ensure_column(conn, "recurrence_rules", "estimated_minutes", "INTEGER")?;
+
     if version < 1 {
-        conn.execute_batch(SCHEMA_SQL).map_err(|e| e.to_string())?;
         conn.pragma_update(None, "user_version", CURRENT_SCHEMA_VERSION)
             .map_err(|e| e.to_string())?;
-    } else {
-        conn.execute_batch(SCHEMA_SQL).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -530,8 +560,10 @@ fn replace_recurrence_rules(
         .prepare(
             "INSERT INTO recurrence_rules (
                 id, title, frequency, interval, weekdays_json, month_day,
-                start_date, end_date, is_active, reminder_at, created_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                start_date, end_date, is_active, reminder_at,
+                remind_before_minutes, project_id, priority, icon, estimated_minutes,
+                created_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         )
         .map_err(|e| e.to_string())?;
     for r in items {
@@ -547,6 +579,11 @@ fn replace_recurrence_rules(
             r.end_date,
             if r.is_active { 1 } else { 0 },
             r.reminder_at,
+            r.remind_before_minutes,
+            r.project_id,
+            r.priority,
+            r.icon,
+            r.estimated_minutes,
             r.created_at
         ])
         .map_err(|e| e.to_string())?;
@@ -1096,7 +1133,9 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
     let mut stmt = conn
         .prepare(
             "SELECT id, title, frequency, interval, weekdays_json, month_day,
-                    start_date, end_date, is_active, reminder_at, created_at
+                    start_date, end_date, is_active, reminder_at,
+                    remind_before_minutes, project_id, priority, icon, estimated_minutes,
+                    created_at
              FROM recurrence_rules ORDER BY created_at ASC",
         )
         .map_err(|e| e.to_string())?;
@@ -1118,7 +1157,12 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
                 end_date: row.get(7)?,
                 is_active: active_int != 0,
                 reminder_at: row.get(9)?,
-                created_at: row.get(10)?,
+                remind_before_minutes: row.get(10)?,
+                project_id: row.get(11)?,
+                priority: row.get(12)?,
+                icon: row.get(13)?,
+                estimated_minutes: row.get(14)?,
+                created_at: row.get(15)?,
             })
         })
         .map_err(|e| e.to_string())?

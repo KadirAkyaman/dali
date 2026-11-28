@@ -188,6 +188,10 @@ describe('LocalClientRepository', () => {
       addAmount: true,
     });
     expect(second.records['2026-11'].target_amount).toBe(4500);
+
+    const paid = localClientRepository.markMonthFullyPaid(client.id, '2026-11', '2026-11-30');
+    expect(paid.records['2026-11'].status).toBe('paid');
+    expect(paid.records['2026-11'].installments[0].amount).toBe(4500);
   });
 
   it('should record recurring SaaS expense renewals and update one-time incomes', () => {

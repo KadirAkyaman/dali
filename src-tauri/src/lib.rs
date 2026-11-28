@@ -16,6 +16,41 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
+struct PinLockState(Mutex<bool>);
+struct ActiveShortcutState(Mutex<String>);
+
+fn is_pin_locked(app: &AppHandle) -> bool {
+    app.try_state::<PinLockState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(false)
+}
+
+fn focus_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+fn set_pin_locked(app: AppHandle, locked: bool) -> Result<(), String> {
+    if let Some(state) = app.try_state::<PinLockState>() {
+        if let Ok(mut guard) = state.0.lock() {
+            *guard = locked;
+        }
+    }
+    if locked {
+        if let Some(win) = app.get_webview_window("widget") {
+            let _ = win.close();
+        }
+        if let Some(win) = app.get_webview_window("quick-capture") {
+            let _ = win.close();
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn minimize_window(window: Window) -> Result<(), String> {
     window.minimize().map_err(|e| e.to_string())
@@ -70,6 +105,10 @@ fn exit_widget_mode(window: Window) -> Result<(), String> {
 
 #[tauri::command]
 fn open_widget_window(app: AppHandle) -> Result<(), String> {
+    if is_pin_locked(&app) {
+        focus_main_window(&app);
+        return Err("Uygulama PIN ile kilitli. Önce kilidi açın.".to_string());
+    }
     if let Some(win) = app.get_webview_window("widget") {
         let _ = win.show();
         let _ = win.unminimize();
@@ -97,6 +136,10 @@ fn close_widget_window(app: AppHandle) -> Result<(), String> {
 }
 
 fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
+    if is_pin_locked(app) {
+        focus_main_window(app);
+        return Err("Uygulama PIN ile kilitli. Önce kilidi açın.".to_string());
+    }
     if let Some(win) = app.get_webview_window("quick-capture") {
         let _ = win.show();
         let _ = win.unminimize();
@@ -281,10 +324,27 @@ fn set_global_capture_shortcut(app: AppHandle, shortcut: String) -> Result<Strin
     } else {
         shortcut.trim().to_string()
     };
+
+    let prev = app
+        .try_state::<ActiveShortcutState>()
+        .and_then(|s| s.0.lock().ok().map(|v| v.clone()))
+        .unwrap_or_else(|| "Ctrl+Space".to_string());
+
+    if target == prev {
+        return Ok(target);
+    }
+
     let _ = app.global_shortcut().unregister_all();
-    app.global_shortcut()
-        .register(target.as_str())
-        .map_err(|e| format!("Kısayol kaydedilemedi ({}): {}", target, e))?;
+    if let Err(e) = app.global_shortcut().register(target.as_str()) {
+        let _ = app.global_shortcut().register(prev.as_str());
+        return Err(format!("Kısayol kaydedilemedi ({}): {}", target, e));
+    }
+
+    if let Some(state) = app.try_state::<ActiveShortcutState>() {
+        if let Ok(mut guard) = state.0.lock() {
+            *guard = target.clone();
+        }
+    }
     Ok(target)
 }
 
@@ -459,11 +519,11 @@ fn spawn_background_reminder_loop(app: AppHandle) {
         loop {
             std::thread::sleep(Duration::from_secs(30));
 
-            let main_visible = app
+            let main_active = app
                 .get_webview_window("main")
-                .and_then(|w| w.is_visible().ok())
+                .map(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
                 .unwrap_or(false);
-            if main_visible {
+            if main_active {
                 continue;
             }
 
@@ -546,10 +606,19 @@ async fn ai_chat_completion(
     messages: Vec<serde_json::Value>,
 ) -> Result<String, String> {
     let trimmed_endpoint = endpoint.trim().trim_end_matches('/');
-    let is_local_http = trimmed_endpoint.starts_with("http://localhost")
-        || trimmed_endpoint.starts_with("http://127.0.0.1")
-        || trimmed_endpoint.starts_with("http://[::1]");
-    let is_https = trimmed_endpoint.starts_with("https://");
+    let parsed_url = url::Url::parse(trimmed_endpoint)
+        .map_err(|_| "Geçersiz AI uç nokta URL adresi.".to_string())?;
+
+    if !parsed_url.username().is_empty() || parsed_url.password().is_some() {
+        return Err("Güvenlik: Uç nokta URL içinde kimlik bilgisi kullanılamaz.".to_string());
+    }
+
+    let is_https = parsed_url.scheme() == "https";
+    let is_local_http = parsed_url.scheme() == "http"
+        && matches!(
+            parsed_url.host_str(),
+            Some("localhost") | Some("127.0.0.1") | Some("::1") | Some("[::1]")
+        );
 
     if !is_local_http && !is_https {
         return Err(
@@ -590,7 +659,11 @@ async fn ai_chat_completion(
         return Ok(text);
     }
 
-    let url = format!("{}/v1/chat/completions", trimmed_endpoint);
+    let url = if trimmed_endpoint.ends_with("/v1") {
+        format!("{}/chat/completions", trimmed_endpoint)
+    } else {
+        format!("{}/v1/chat/completions", trimmed_endpoint)
+    };
     let payload = serde_json::json!({
         "model": model,
         "messages": messages,
@@ -628,6 +701,10 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
+                        if is_pin_locked(app) {
+                            focus_main_window(app);
+                            return;
+                        }
                         let main_focused = app
                             .get_webview_window("main")
                             .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
@@ -655,9 +732,20 @@ pub fn run() {
             })?;
             let _ = db::create_snapshot(&conn, &snapshots_dir, false);
 
-            let initial_shortcut = db::get_full_state(&conn)
-                .ok()
-                .and_then(|s| s.settings)
+            let full_initial = db::get_full_state(&conn).ok();
+            let initial_locked = full_initial
+                .as_ref()
+                .and_then(|s| s.settings.as_ref())
+                .map(|v| {
+                    let enabled = v.get("pin_lock_enabled").and_then(|b| b.as_bool()).unwrap_or(false);
+                    let has_hash = v.get("pin_hash").and_then(|h| h.as_str()).map(|s| !s.is_empty()).unwrap_or(false);
+                    enabled && has_hash
+                })
+                .unwrap_or(false);
+
+            let initial_shortcut = full_initial
+                .as_ref()
+                .and_then(|s| s.settings.as_ref())
                 .and_then(|v| {
                     v.get("global_capture_shortcut")
                         .and_then(|sc| sc.as_str().map(|s| s.to_string()))
@@ -671,10 +759,14 @@ pub fn run() {
                 conn: Mutex::new(conn),
                 snapshots_dir,
             });
+            app.manage(PinLockState(Mutex::new(initial_locked)));
 
+            let mut active_shortcut = initial_shortcut.clone();
             if app.global_shortcut().register(initial_shortcut.as_str()).is_err() {
                 let _ = app.global_shortcut().register("Ctrl+Space");
+                active_shortcut = "Ctrl+Space".to_string();
             }
+            app.manage(ActiveShortcutState(Mutex::new(active_shortcut)));
 
             let tray_icon = tauri::include_image!("icons/128x128.png");
             let _tray = TrayIconBuilder::with_id("main_tray")
@@ -683,6 +775,12 @@ pub fn run() {
                 .tooltip("Dali — Bugüne yer aç")
                 .on_menu_event(|app, event| {
                     let id = event.id.as_ref();
+                    if id.starts_with("task:") || id == "quick_add" || id == "toggle_widget" {
+                        if is_pin_locked(app) {
+                            focus_main_window(app);
+                            return;
+                        }
+                    }
                     if let Some(task_id) = id.strip_prefix("task:") {
                         let now_iso = Local::now().to_rfc3339();
                         let updated = {
@@ -790,6 +888,7 @@ pub fn run() {
             db_restore_snapshot,
             autostart_set,
             autostart_is_enabled,
+            set_pin_locked,
             ai_chat_completion,
             exit_app
         ])

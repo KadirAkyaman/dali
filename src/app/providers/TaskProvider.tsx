@@ -245,21 +245,31 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     init();
   }, [loadTasksForDate]);
 
-  // Hatırlatıcı kontrol aralığı (Her 30 saniyede bir kontrol)
+  const snoozeReminderRef = React.useRef<(id: string, minutes?: number) => Promise<void>>();
+  const feedbackFnRef = React.useRef<
+    (msg: string, onUndo?: () => Promise<void>, actionLabel?: string) => void
+  >();
+
+  // Hatırlatıcı ve gün dönümü kontrol aralığı (Her 30 saniyede bir kontrol)
   useEffect(() => {
     const interval = setInterval(async () => {
+      const liveToday = getTodayDateString();
+      if (liveToday !== todayStr) {
+        setTodayStr(liveToday);
+      }
+
       const currentSettings = await settingsRepo.getSettings();
       if (!currentSettings.notifications_enabled) return;
 
-      const currentTasks = await taskService.getTasksForDate(todayStr);
-      const dueTasks = ReminderService.getDueTasks(currentTasks, currentSettings, todayStr);
+      const currentTasks = await taskService.getTasksForDate(liveToday);
+      const dueTasks = ReminderService.getDueTasks(currentTasks, currentSettings, liveToday);
 
       for (const dueTask of dueTasks) {
         await ReminderService.sendNotification(dueTask);
-        setFeedback(
+        feedbackFnRef.current?.(
           `Hatırlatıcı: ${dueTask.title}`,
           async () => {
-            await snoozeTaskReminder(dueTask.id, 15);
+            await snoozeReminderRef.current?.(dueTask.id, 15);
           },
           '15 dk Ertele'
         );
@@ -268,6 +278,14 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => clearInterval(interval);
   }, [todayStr]);
+
+  useEffect(() => {
+    const onLocalSync = () => {
+      settingsRepo.getSettings().then(setSettings);
+    };
+    window.addEventListener('dali:storage-synced', onLocalSync);
+    return () => window.removeEventListener('dali:storage-synced', onLocalSync);
+  }, []);
 
   // Seçili tarih değişince yükle
   useEffect(() => {
@@ -321,6 +339,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             end_date: dto.recurrence_end_date,
             start_date: targetDate,
             reminder_at: dto.reminder_at || null,
+            remind_before_minutes: dto.remind_before_minutes ?? null,
+            project_id: dto.project_id ?? null,
+            priority: dto.priority ?? null,
+            icon: dto.icon ?? null,
+            estimated_minutes: dto.estimated_minutes ?? null,
           },
           todayStr
         );
@@ -417,7 +440,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       await loadTasksForDate(selectedDate);
     } catch (err: any) {
-      setFeedback(err.message);
+      const msg = err?.message?.includes('Past days are read-only')
+        ? 'Geçmiş günlere ait görevler güncellenemez.'
+        : err.message;
+      setFeedback(msg);
       throw err;
     }
   };
@@ -439,6 +465,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           notes: taskToDelete.notes,
           scheduled_date: taskToDelete.scheduled_date,
           reminder_at: taskToDelete.reminder_at,
+          remind_before_minutes: taskToDelete.remind_before_minutes,
+          recurrence_rule_id: taskToDelete.recurrence_rule_id,
           sort_order: taskToDelete.sort_order,
           created_at: taskToDelete.created_at,
           updated_at: new Date().toISOString(),
@@ -446,12 +474,24 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           priority: taskToDelete.priority,
           subtasks: taskToDelete.subtasks,
           project_id: taskToDelete.project_id,
+          estimated_minutes: taskToDelete.estimated_minutes,
+          board_stage: taskToDelete.board_stage,
         });
+        if (taskToDelete.status === 'completed' || (taskToDelete.actual_minutes || 0) > 0) {
+          await taskRepo.update(taskToDelete.id, {
+            status: taskToDelete.status,
+            completed_at: taskToDelete.completed_at,
+            actual_minutes: taskToDelete.actual_minutes,
+          });
+        }
         await loadTasksForDate(selectedDate);
         setFeedback('İşlem geri alındı.');
       });
     } catch (err: any) {
-      setFeedback(err.message);
+      const msg = err?.message?.includes('Past days are read-only')
+        ? 'Geçmiş günlere ait görevler silinemez.'
+        : err.message;
+      setFeedback(msg);
       throw err;
     }
   };
@@ -497,6 +537,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await loadTasksForDate(selectedDate);
     setFeedback(`Hatırlatıcı ${newTime} saatine (${minutes} dk) ertelendi.`);
   };
+
+  snoozeReminderRef.current = snoozeTaskReminder;
+  feedbackFnRef.current = setFeedback;
 
   const bulkCompleteTasks = async (ids: string[]) => {
     await taskService.bulkComplete(ids, todayStr);

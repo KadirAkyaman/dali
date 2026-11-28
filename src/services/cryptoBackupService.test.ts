@@ -31,10 +31,11 @@ describe('cryptoBackupService', () => {
     await expect(decryptBackup(JSON.stringify(parsed), 'DogruSifre')).rejects.toThrow();
   });
 
-  it('hashes and verifies 4-6 digit PINs with salted SHA-256', async () => {
+  it('hashes and verifies 4-6 digit PINs with salted PBKDF2 and remains backward compatible', async () => {
     const h1 = await hashPin('2468');
     const h2 = await hashPin('2468');
 
+    expect(h1.startsWith('pbkdf2:')).toBe(true);
     // Different random salts produce different hashes for same PIN
     expect(h1).not.toBe(h2);
     expect(await verifyPin('2468', h1)).toBe(true);

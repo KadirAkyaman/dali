@@ -1,3 +1,4 @@
+import { addMonths, addYears, format, parseISO } from 'date-fns';
 import { Expense } from '../types/expense';
 import { persistCollection } from '../services/storageBridge';
 
@@ -60,13 +61,10 @@ export class LocalExpenseRepository {
       created_at: new Date().toISOString(),
     };
 
-    const anchor = new Date(`${template.next_renewal_date || paidDate}T12:00:00`);
-    if (template.recurrence_cycle === 'yearly') {
-      anchor.setFullYear(anchor.getFullYear() + 1);
-    } else {
-      anchor.setMonth(anchor.getMonth() + 1);
-    }
-    const nextRenewalStr = anchor.toISOString().slice(0, 10);
+    const anchor = parseISO(template.next_renewal_date || paidDate);
+    const nextRenewal =
+      template.recurrence_cycle === 'yearly' ? addYears(anchor, 1) : addMonths(anchor, 1);
+    const nextRenewalStr = format(nextRenewal, 'yyyy-MM-dd');
 
     const updatedList = expenses.map((e) =>
       e.id === id ? { ...e, next_renewal_date: nextRenewalStr } : e

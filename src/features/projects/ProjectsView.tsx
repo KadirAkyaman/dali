@@ -24,6 +24,7 @@ import { DaliNote } from '../../types/note';
 import { LocalProjectRepository } from '../../repositories/localProjectRepository';
 import { localClientRepository } from '../../repositories/localClientRepository';
 import { localFocusRepository } from '../../repositories/localFocusRepository';
+import { isPastDate } from '../../domain/date/dateService';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { useDialog } from '../../app/providers/DialogProvider';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -52,6 +53,7 @@ export const ProjectsView: React.FC = () => {
     updateTask,
     deleteTask,
     todayStr,
+    setFeedback,
     refreshProjects: refreshContextProjects,
   } = useTasks();
   const { confirm } = useDialog();
@@ -237,6 +239,10 @@ export const ProjectsView: React.FC = () => {
   const handleMoveStage = async (taskId: string, nextStage: TaskBoardStage) => {
     const task = projectTasks.find((t) => t.id === taskId);
     if (!task) return;
+    if (isPastDate(task.scheduled_date, todayStr)) {
+      setFeedback('Geçmiş günlere ait görevlerin aşaması değiştirilemez.');
+      return;
+    }
     if (nextStage === 'done' && task.status !== 'completed') {
       await toggleTask(taskId);
     } else if (nextStage !== 'done' && task.status === 'completed') {
@@ -456,36 +462,43 @@ export const ProjectsView: React.FC = () => {
 
               {detailTab === 'list' && (
                 <div className={styles.tasksList}>
-                  {projectTasks.map((t) => (
-                    <div
-                      key={t.id}
-                      className={`${styles.taskRow} ${t.status === 'completed' ? styles.taskRowCompleted : ''}`}
-                    >
-                      <button
-                        type="button"
-                        className={styles.taskCheck}
-                        onClick={() => toggleTask(t.id)}
+                  {projectTasks.map((t) => {
+                    const pastLocked = isPastDate(t.scheduled_date, todayStr);
+                    return (
+                      <div
+                        key={t.id}
+                        className={`${styles.taskRow} ${t.status === 'completed' ? styles.taskRowCompleted : ''}`}
                       >
-                        {t.status === 'completed' ? (
-                          <CheckCircle2 size={16} color="var(--success)" />
-                        ) : (
-                          <Circle size={16} />
+                        <button
+                          type="button"
+                          className={styles.taskCheck}
+                          disabled={pastLocked}
+                          title={pastLocked ? 'Geçmiş gün görevi salt okunur' : undefined}
+                          onClick={() => !pastLocked && toggleTask(t.id)}
+                        >
+                          {t.status === 'completed' ? (
+                            <CheckCircle2 size={16} color="var(--success)" />
+                          ) : (
+                            <Circle size={16} />
+                          )}
+                        </button>
+                        <span className={styles.taskTitleText}>{t.title}</span>
+                        <span className={styles.taskDateBadge}>
+                          {t.scheduled_date || 'Havuz'}
+                        </span>
+                        {!pastLocked && (
+                          <button
+                            type="button"
+                            className={styles.iconBtn}
+                            onClick={() => deleteTask(t.id)}
+                            title="Görevi sil"
+                          >
+                            <Trash2 size={12} />
+                          </button>
                         )}
-                      </button>
-                      <span className={styles.taskTitleText}>{t.title}</span>
-                      <span className={styles.taskDateBadge}>
-                        {t.scheduled_date || 'Havuz'}
-                      </span>
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        onClick={() => deleteTask(t.id)}
-                        title="Görevi sil"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  ))}
+                      </div>
+                    );
+                  })}
                   {projectTasks.length === 0 && (
                     <EmptyState
                       icon={<FolderKanban size={18} />}
@@ -525,34 +538,39 @@ export const ProjectsView: React.FC = () => {
                           <Badge tone="neutral">{colTasks.length}</Badge>
                         </div>
 
-                        {colTasks.map((t) => (
-                          <div
-                            key={t.id}
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData('text/kanban-task-id', t.id);
-                              e.dataTransfer.effectAllowed = 'move';
-                            }}
-                            className={styles.kanbanCard}
-                          >
-                            <span className={styles.kanbanCardTitle}>{t.title}</span>
-                            <div className={styles.kanbanCardFooter}>
-                              <span className={styles.taskDateBadge}>
-                                {t.scheduled_date || 'Havuz'}
-                              </span>
-                              <select
-                                className={styles.stageSelect}
-                                value={t.board_stage || (t.status === 'completed' ? 'done' : 'todo')}
-                                onChange={(e) => handleMoveStage(t.id, e.target.value as TaskBoardStage)}
-                                aria-label="Aşama değiştir"
-                              >
-                                <option value="todo">Yapılacak</option>
-                                <option value="in_progress">Devam Ediyor</option>
-                                <option value="done">Tamamlandı</option>
-                              </select>
+                        {colTasks.map((t) => {
+                          const pastLocked = isPastDate(t.scheduled_date, todayStr);
+                          return (
+                            <div
+                              key={t.id}
+                              draggable={!pastLocked}
+                              onDragStart={(e) => {
+                                if (pastLocked) return;
+                                e.dataTransfer.setData('text/kanban-task-id', t.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                              }}
+                              className={styles.kanbanCard}
+                            >
+                              <span className={styles.kanbanCardTitle}>{t.title}</span>
+                              <div className={styles.kanbanCardFooter}>
+                                <span className={styles.taskDateBadge}>
+                                  {t.scheduled_date || 'Havuz'}
+                                </span>
+                                <select
+                                  className={styles.stageSelect}
+                                  disabled={pastLocked}
+                                  value={t.board_stage || (t.status === 'completed' ? 'done' : 'todo')}
+                                  onChange={(e) => handleMoveStage(t.id, e.target.value as TaskBoardStage)}
+                                  aria-label="Aşama değiştir"
+                                >
+                                  <option value="todo">Yapılacak</option>
+                                  <option value="in_progress">Devam Ediyor</option>
+                                  <option value="done">Tamamlandı</option>
+                                </select>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     );
                   })}

@@ -33,10 +33,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   useEffect(() => {
-    // Load initial setting
-    settingsRepo.getSettings().then((settings) => {
-      setThemeState(settings.theme);
-    });
+    const syncTheme = () => {
+      settingsRepo.getSettings().then((settings) => {
+        setThemeState(settings.theme);
+      });
+    };
+    syncTheme();
+
+    window.addEventListener('dali:storage-synced', syncTheme);
 
     // Listen to system preference changes
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -46,8 +50,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
 
       mediaQuery.addEventListener('change', handleChange);
-      return () => mediaQuery.removeEventListener('change', handleChange);
+      return () => {
+        window.removeEventListener('dali:storage-synced', syncTheme);
+        mediaQuery.removeEventListener('change', handleChange);
+      };
     }
+
+    return () => {
+      window.removeEventListener('dali:storage-synced', syncTheme);
+    };
   }, []);
 
   const resolvedTheme: ResolvedTheme =

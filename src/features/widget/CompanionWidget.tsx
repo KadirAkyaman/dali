@@ -18,14 +18,20 @@ import { useTheme } from '../../app/providers/ThemeProvider';
 import { useFocus } from '../../app/providers/FocusProvider';
 import { formatDisplayDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
-import { LocalSettingsRepository } from '../../repositories/localRepository';
 import styles from './CompanionWidget.module.css';
-
-const settingsRepo = new LocalSettingsRepository();
 
 interface CompanionWidgetProps {
   onExpandToFull: () => void;
 }
+
+const DARK_THEME_IDS = new Set([
+  'dark',
+  'oled',
+  'midnight',
+  'forest',
+  'amethyst',
+  'espresso',
+]);
 
 const WIDGET_SIZES = [
   { id: 'small', label: 'Küçük', width: 300, height: 420 },
@@ -36,21 +42,35 @@ const WIDGET_SIZES = [
 const OPACITY_OPTIONS = [50, 70, 85, 95, 100];
 
 export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull }) => {
-  const { todayStr, selectedDate, setSelectedDate, tasks, settings, toggleTask, addTask, refreshTasks } = useTasks();
+  const {
+    todayStr,
+    selectedDate,
+    setSelectedDate,
+    tasks,
+    settings,
+    updateSettings,
+    toggleTask,
+    addTask,
+    refreshTasks,
+  } = useTasks();
   const { resolvedTheme } = useTheme();
   const focus = useFocus();
   const [remoteFocus, setRemoteFocus] = useState<{
     isRunning: boolean;
     timeLeft: number;
     mode: string;
+    durationMinutes?: number;
   } | null>(null);
 
   useEffect(() => {
     if (!isTauri()) return;
     let unlisten: (() => void) | undefined;
-    listen<{ isRunning: boolean; timeLeft: number; mode: string }>('dali://focus-tick', (event) => {
-      setRemoteFocus(event.payload);
-    }).then((fn) => {
+    listen<{ isRunning: boolean; timeLeft: number; mode: string; durationMinutes?: number }>(
+      'dali://focus-tick',
+      (event) => {
+        setRemoteFocus(event.payload);
+      }
+    ).then((fn) => {
       unlisten = fn;
     });
     return () => {
@@ -58,10 +78,15 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
     };
   }, []);
 
-  const effectiveFocus =
-    remoteFocus && (remoteFocus.isRunning || remoteFocus.timeLeft > 0)
-      ? remoteFocus
-      : focus.isRunning || focus.timeLeft < focus.totalSeconds
+  const remoteDefaultSecs = (remoteFocus?.durationMinutes || 25) * 60;
+  const remoteIsActive =
+    Boolean(remoteFocus) &&
+    (Boolean(remoteFocus?.isRunning) ||
+      (remoteFocus!.timeLeft > 0 && remoteFocus!.timeLeft < remoteDefaultSecs));
+
+  const effectiveFocus = remoteIsActive
+    ? remoteFocus
+    : focus.isRunning || (focus.timeLeft > 0 && focus.timeLeft < focus.totalSeconds)
       ? { isRunning: focus.isRunning, timeLeft: focus.timeLeft, mode: focus.mode }
       : null;
 
@@ -71,26 +96,31 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
       ).padStart(2, '0')}`
     : null;
 
-  // Widget moduna geçildiğinde her zaman bugünü garantiye al ve görevleri tazele
   useEffect(() => {
     if (selectedDate !== todayStr) {
       setSelectedDate(todayStr);
     }
     refreshTasks();
-    settingsRepo.getSettings().then((s) => {
-      if (s.widget_opacity) {
-        setOpacity(s.widget_opacity);
-      }
-      if (s.widget_always_on_top !== undefined) {
-        setIsPinned(s.widget_always_on_top);
-        invokeTauri('set_always_on_top', { alwaysOnTop: s.widget_always_on_top });
-      }
-      if (s.widget_size) {
-        const mappedSize = s.widget_size === 'compact' ? 'small' : s.widget_size === 'large' ? 'large' : 'medium';
-        setActiveSize(mappedSize);
-      }
-    });
   }, [todayStr, selectedDate, setSelectedDate, refreshTasks]);
+
+  useEffect(() => {
+    if (settings.widget_opacity) {
+      setOpacity(settings.widget_opacity);
+    }
+    if (settings.widget_always_on_top !== undefined) {
+      setIsPinned(settings.widget_always_on_top);
+      invokeTauri('set_always_on_top', { alwaysOnTop: settings.widget_always_on_top });
+    }
+    if (settings.widget_size) {
+      const mappedSize =
+        settings.widget_size === 'compact'
+          ? 'small'
+          : settings.widget_size === 'large'
+            ? 'large'
+            : 'medium';
+      setActiveSize(mappedSize);
+    }
+  }, [settings.widget_opacity, settings.widget_always_on_top, settings.widget_size]);
 
   const [newTitle, setNewTitle] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -153,6 +183,7 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
     const nextPinned = !isPinned;
     setIsPinned(nextPinned);
     localStorage.setItem('dali_widget_pinned', String(nextPinned));
+    await updateSettings({ widget_always_on_top: nextPinned });
     await invokeTauri('set_always_on_top', { alwaysOnTop: nextPinned });
   };
 
@@ -178,6 +209,9 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
     const size = WIDGET_SIZES.find((s) => s.id === sizeId);
     if (!size) return;
     setActiveSize(sizeId);
+    const mappedSetting =
+      sizeId === 'small' ? 'compact' : sizeId === 'large' ? 'large' : 'standard';
+    await updateSettings({ widget_size: mappedSetting });
     if (isMiniBar) {
       setIsMiniBar(false);
       localStorage.setItem('dali_widget_is_mini', 'false');
@@ -185,9 +219,10 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
     await invokeTauri('set_widget_size', { width: size.width, height: size.height });
   };
 
-  const handleSetOpacity = (val: number) => {
+  const handleSetOpacity = async (val: number) => {
     setOpacity(val);
     localStorage.setItem('dali_widget_opacity', String(val));
+    await updateSettings({ widget_opacity: val });
   };
 
   const handleToggleShowQuote = () => {
@@ -209,11 +244,10 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
     await invokeTauri('close_window');
   };
 
-  // Dynamically calculate background color with opacity based on theme
-  const widgetBg =
-    resolvedTheme === 'dark'
-      ? `rgba(32, 33, 31, ${opacity / 100})`
-      : `rgba(255, 255, 255, ${opacity / 100})`;
+  const isDarkTheme = DARK_THEME_IDS.has(resolvedTheme);
+  const widgetBg = isDarkTheme
+    ? `color-mix(in srgb, var(--surface) ${opacity}%, transparent)`
+    : `rgba(255, 255, 255, ${opacity / 100})`;
 
   // ==========================================
   // ULTRA-MINI BAR MODU RENDER

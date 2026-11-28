@@ -36,11 +36,13 @@
 /* Compatibility aliases */
 :root {
   --text-main: var(--text-primary);
+  --text-muted: var(--text-tertiary);
   --color-accent: var(--accent);
   --bg-surface: var(--surface);
   --bg-input: var(--surface-subtle);
   --border-color: var(--border);
   --error: var(--danger);
+  --shadow-floating: var(--shadow-popover);
 }
 
 /* 2. Dark Theme */

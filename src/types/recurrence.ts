@@ -1,3 +1,5 @@
+import { TaskPriority } from './task';
+
 export type RecurrenceFrequency = 'daily' | 'weekdays' | 'weekly' | 'monthly';
 
 export interface RecurrenceRule {
@@ -11,6 +13,11 @@ export interface RecurrenceRule {
   end_date: string | null; // YYYY-MM-DD or null (indefinite)
   is_active: boolean;
   reminder_at: string | null;
+  remind_before_minutes?: number | null;
+  project_id?: string | null;
+  priority?: TaskPriority | null;
+  icon?: string | null;
+  estimated_minutes?: number | null;
   created_at: string;
 }
 
@@ -23,4 +30,9 @@ export interface CreateRecurrenceRuleDTO {
   start_date: string;
   end_date?: string | null;
   reminder_at?: string | null;
+  remind_before_minutes?: number | null;
+  project_id?: string | null;
+  priority?: TaskPriority | null;
+  icon?: string | null;
+  estimated_minutes?: number | null;
 }

@@ -307,6 +307,11 @@ export class LocalRecurrenceRepository implements IRecurrenceRepository {
       end_date: ruleData.end_date || null,
       is_active: true,
       reminder_at: ruleData.reminder_at || null,
+      remind_before_minutes: ruleData.remind_before_minutes ?? null,
+      project_id: ruleData.project_id ?? null,
+      priority: ruleData.priority ?? null,
+      icon: ruleData.icon ?? null,
+      estimated_minutes: ruleData.estimated_minutes ?? null,
       created_at: ruleData.created_at,
     };
     rules.push(newRule);

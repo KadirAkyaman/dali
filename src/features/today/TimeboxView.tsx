@@ -14,6 +14,7 @@ import styles from './TimeboxView.module.css';
 interface TimeboxViewProps {
   tasks: Task[];
   isToday: boolean;
+  isReadOnly?: boolean;
   onToggleTask: (taskId: string) => Promise<void>;
   onUpdateTask: (taskId: string, updates: Partial<Task>) => Promise<void>;
   onAddTaskAtHour: (hourStr: string, title?: string, estimatedMinutes?: number) => Promise<void> | void;
@@ -27,6 +28,7 @@ const HOURS = Array.from({ length: 16 }, (_, idx) => `${String(idx + 7).padStart
 export const TimeboxView: React.FC<TimeboxViewProps> = ({
   tasks,
   isToday,
+  isReadOnly = false,
   onToggleTask,
   onUpdateTask,
   onAddTaskAtHour,
@@ -164,10 +166,14 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
           ref={canvasRef}
           className={styles.gridCanvas}
           onDragOver={(e) => {
+            if (isReadOnly) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
           }}
-          onDrop={handleCanvasDrop}
+          onDrop={(e) => {
+            if (isReadOnly) return;
+            handleCanvasDrop(e);
+          }}
         >
           {HOURS.map((hour, idx) => {
             const slotStart = DAY_START + idx * 60;
@@ -176,6 +182,7 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
                 key={hour}
                 className={styles.hourRowSlot}
                 onClick={async (e) => {
+                  if (isReadOnly) return;
                   if (assigningTaskId) {
                     const targetMin = computeMinutesFromPointerY(e.clientY);
                     await onUpdateTask(assigningTaskId, { reminder_at: minutesToTimeString(targetMin) });
@@ -187,9 +194,11 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
                 }}
               >
                 <div className={styles.halfHourLine} />
-                <span className={styles.slotHint}>
-                  {assigningTaskId ? `${formatClock(hour)} saatine ata` : '+ Görev ekle'}
-                </span>
+                {!isReadOnly && (
+                  <span className={styles.slotHint}>
+                    {assigningTaskId ? `${formatClock(hour)} saatine ata` : '+ Görev ekle'}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -257,8 +266,9 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
               return (
                 <div
                   key={task.id}
-                  draggable
+                  draggable={!isReadOnly}
                   onDragStart={(e) => {
+                    if (isReadOnly) return;
                     e.dataTransfer.setData('text/timebox-task-id', task.id);
                     e.dataTransfer.effectAllowed = 'move';
                   }}
@@ -274,8 +284,9 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
                   <div className={styles.blockHeader}>
                     <button
                       type="button"
+                      disabled={isReadOnly}
                       className={`${styles.blockCheck} ${isDone ? styles.blockCheckDone : ''}`}
-                      onClick={() => onToggleTask(task.id)}
+                      onClick={() => !isReadOnly && onToggleTask(task.id)}
                       aria-label={isDone ? 'Yeniden aç' : 'Tamamla'}
                     >
                       {isDone && <Check size={10} />}
@@ -283,7 +294,7 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
                     <span className={`${styles.blockTitle} ${isDone ? styles.blockTitleDone : ''}`}>
                       {task.title}
                     </span>
-                    {onStartFocus && !isDone && (
+                    {onStartFocus && !isDone && !isReadOnly && (
                       <button
                         type="button"
                         className={styles.blockAction}
@@ -305,11 +316,13 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
                     </div>
                   )}
 
-                  <div
-                    className={styles.resizeHandle}
-                    title="Süreyi ayarlamak için sürükle (15 dk adımlarla)"
-                    onPointerDown={(e) => handleStartResize(e, task, durationMinutes)}
-                  />
+                  {!isReadOnly && (
+                    <div
+                      className={styles.resizeHandle}
+                      title="Süreyi ayarlamak için sürükle (15 dk adımlarla)"
+                      onPointerDown={(e) => handleStartResize(e, task, durationMinutes)}
+                    />
+                  )}
                 </div>
               );
             })}

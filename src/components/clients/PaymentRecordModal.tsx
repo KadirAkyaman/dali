@@ -408,14 +408,26 @@ export const PaymentRecordModal: React.FC<PaymentRecordModalProps> = ({
                           onChange={(e) => setEditDate(e.target.value)}
                           className={styles.input}
                         />
-                        <input
-                          type="text"
-                          value={editNote}
-                          onChange={(e) => setEditNote(e.target.value)}
-                          className={styles.input}
-                          placeholder="Not"
-                        />
+                        <select
+                          value={editMethod}
+                          onChange={(e) => setEditMethod(e.target.value)}
+                          className={styles.select}
+                          aria-label="Ödeme yöntemi"
+                        >
+                          <option value="Havale/EFT">Havale / EFT</option>
+                          <option value="Kredi Kartı">Kredi Kartı</option>
+                          <option value="Nakit">Nakit</option>
+                          <option value="Wise / Payoneer">Wise / Payoneer</option>
+                          <option value="Kripto">Kripto</option>
+                        </select>
                       </div>
+                      <input
+                        type="text"
+                        value={editNote}
+                        onChange={(e) => setEditNote(e.target.value)}
+                        className={styles.input}
+                        placeholder="Not / Açıklama"
+                      />
                       <div className={styles.instEditActions}>
                         <button
                           type="button"

@@ -126,23 +126,13 @@ export function hydrateFromFullState(state: DbFullState): void {
     localStorage.setItem('dali_tasks', JSON.stringify(state.tasks || []));
     localStorage.setItem('dali_task_events', JSON.stringify(state.events || []));
     localStorage.setItem('dali_recurrence_rules', JSON.stringify(state.recurrence_rules || []));
-    if (state.projects && state.projects.length > 0) {
-      localStorage.setItem('dali_projects', JSON.stringify(state.projects));
-    } else if (!localStorage.getItem('dali_projects')) {
-      localStorage.setItem('dali_projects', '[]');
-    }
+    localStorage.setItem('dali_projects', JSON.stringify(state.projects || []));
     localStorage.setItem('dali_clients', JSON.stringify(state.clients || []));
     localStorage.setItem('dali_expenses', JSON.stringify(state.expenses || []));
     localStorage.setItem('dali_one_time_incomes', JSON.stringify(state.incomes || []));
-    if (state.notes && state.notes.length > 0) {
-      localStorage.setItem('dali_notes_collection', JSON.stringify(state.notes));
-    }
-    if (state.habits && state.habits.length > 0) {
-      localStorage.setItem('dali_habits', JSON.stringify(state.habits));
-    }
-    if (state.routines && state.routines.length > 0) {
-      localStorage.setItem('dali_weekly_routines', JSON.stringify(state.routines));
-    }
+    localStorage.setItem('dali_notes_collection', JSON.stringify(state.notes || []));
+    localStorage.setItem('dali_habits', JSON.stringify(state.habits || []));
+    localStorage.setItem('dali_weekly_routines', JSON.stringify(state.routines || []));
     localStorage.setItem('dali_focus_session_records', JSON.stringify(state.focus_sessions || []));
     if (state.settings && typeof state.settings === 'object') {
       localStorage.setItem('dali_settings', JSON.stringify(state.settings));

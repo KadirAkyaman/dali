@@ -134,4 +134,35 @@ describe('RecurrenceService (Tekrarlanan Görevler Motoru)', () => {
     expect(recurrenceService.isRuleApplicableOnDate(monthlyFixed, '2026-11-28')).toBe(true);
     expect(recurrenceService.isRuleApplicableOnDate(monthlyFixed, '2026-11-10')).toBe(false);
   });
+
+  it('preserves project, priority, icon, estimate and lead time metadata on spawned recurring tasks', async () => {
+    const { initialTask } = await recurrenceService.createRule(
+      {
+        title: 'Haftalık Senkronizasyon',
+        frequency: 'daily',
+        start_date: today,
+        reminder_at: '10:00',
+        remind_before_minutes: 15,
+        project_id: 'proj-42',
+        priority: 'high',
+        icon: 'calendar',
+        estimated_minutes: 45,
+      },
+      today
+    );
+
+    expect(initialTask).not.toBeNull();
+    expect(initialTask?.project_id).toBe('proj-42');
+    expect(initialTask?.priority).toBe('high');
+    expect(initialTask?.icon).toBe('calendar');
+    expect(initialTask?.estimated_minutes).toBe(45);
+    expect(initialTask?.remind_before_minutes).toBe(15);
+
+    const nextDay = '2026-11-14';
+    const [nextSpawned] = await recurrenceService.syncRecurringTasksForDate(nextDay, today);
+    expect(nextSpawned.project_id).toBe('proj-42');
+    expect(nextSpawned.priority).toBe('high');
+    expect(nextSpawned.estimated_minutes).toBe(45);
+    expect(nextSpawned.remind_before_minutes).toBe(15);
+  });
 });

@@ -536,10 +536,27 @@
   .statusBar {
     display: none !important;
   }
+  :global(aside),
+  :global(header),
+  :global([data-tauri-drag-region]) {
+    display: none !important;
+  }
+  :global(body),
+  :global(#root),
+  :global(main),
   .container {
     display: block !important;
     border: none !important;
     box-shadow: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .editorPane,
+  .previewBox {
+    overflow: visible !important;
     height: auto !important;
   }
 }

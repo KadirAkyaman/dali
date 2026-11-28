@@ -77,6 +77,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   );
   const [saving, setSaving] = useState(false);
 
+  React.useEffect(() => {
+    if (!isOpen) return;
+    setStep(1);
+    setPreset('full');
+    setModules({
+      ...DEFAULT_ENABLED_MODULES,
+      ...(initialSettings.enabled_modules || {}),
+    });
+    setWeekStartsOn(initialSettings.week_starts_on ?? 1);
+    setTimeFormat(initialSettings.time_format ?? '24h');
+    setAutoRollover(initialSettings.auto_rollover_enabled ?? true);
+  }, [isOpen, initialSettings]);
+
   const handleSelectPreset = (nextPreset: PresetId) => {
     setPreset(nextPreset);
     setModules({ ...PRESET_MODULES[nextPreset] });

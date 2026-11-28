@@ -156,27 +156,72 @@ export async function hashPin(pin: string): Promise<string> {
   const subtle = getSubtleCrypto();
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const saltHex = bytesToHex(salt);
-  const digest = await subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(`${saltHex}:${pin}`)
+  const enc = new TextEncoder();
+  const baseKey = await subtle.importKey('raw', enc.encode(pin), { name: 'PBKDF2' }, false, [
+    'deriveBits',
+  ]);
+  const derivedBits = await subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: salt as BufferSource,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    baseKey,
+    256
   );
-  return `${saltHex}:${bytesToHex(new Uint8Array(digest))}`;
+  return `pbkdf2:${saltHex}:${bytesToHex(new Uint8Array(derivedBits))}`;
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.length % 2 === 0 ? hex : '';
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
 }
 
 export async function verifyPin(pin: string, storedHash: string): Promise<boolean> {
-  const parts = storedHash.split(':');
-  if (parts.length !== 2) return false;
-  const [saltHex, expectedHex] = parts;
-  if (!saltHex || !expectedHex) return false;
-
   const subtle = getSubtleCrypto();
-  const digest = await subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(`${saltHex}:${pin}`)
-  );
-  const actualHex = bytesToHex(new Uint8Array(digest));
-  if (actualHex.length !== expectedHex.length) return false;
+  const parts = storedHash.split(':');
+  let actualHex = '';
+  let expectedHex = '';
 
+  if (parts.length === 3 && parts[0] === 'pbkdf2') {
+    const [, saltHex, expHex] = parts;
+    if (!saltHex || !expHex) return false;
+    expectedHex = expHex;
+    const salt = hexToBytes(saltHex);
+    const enc = new TextEncoder();
+    const baseKey = await subtle.importKey('raw', enc.encode(pin), { name: 'PBKDF2' }, false, [
+      'deriveBits',
+    ]);
+    const derivedBits = await subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: salt as BufferSource,
+        iterations: PBKDF2_ITERATIONS,
+        hash: 'SHA-256',
+      },
+      baseKey,
+      256
+    );
+    actualHex = bytesToHex(new Uint8Array(derivedBits));
+  } else if (parts.length === 2) {
+    const [saltHex, expHex] = parts;
+    if (!saltHex || !expHex) return false;
+    expectedHex = expHex;
+    const digest = await subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(`${saltHex}:${pin}`)
+    );
+    actualHex = bytesToHex(new Uint8Array(digest));
+  } else {
+    return false;
+  }
+
+  if (actualHex.length !== expectedHex.length) return false;
   let diff = 0;
   for (let i = 0; i < actualHex.length; i += 1) {
     diff |= actualHex.charCodeAt(i) ^ expectedHex.charCodeAt(i);

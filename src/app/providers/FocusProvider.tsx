@@ -125,29 +125,35 @@ export const FocusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [allTasks, billable, clientId, durationMinutes, mode, refreshSessions, selectedProjectId, selectedTaskId, updateTask]);
 
+  const finalizeRef = useRef(finalizeSession);
+  useEffect(() => {
+    finalizeRef.current = finalizeSession;
+  }, [finalizeSession]);
+
   useEffect(() => {
     if (!isRunning) return;
     if (!startedAtRef.current) {
       startedAtRef.current = new Date().toISOString();
     }
+    const deadlineMs = Date.now() + timeLeft * 1000;
 
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          setIsRunning(false);
-          void finalizeSession();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      const remaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      setTimeLeft(remaining);
+      if (remaining <= 0) {
+        clearInterval(timer);
+        setIsRunning(false);
+        void finalizeRef.current();
+      }
+    }, 500);
 
     return () => clearInterval(timer);
-  }, [isRunning, finalizeSession]);
+  }, [isRunning]);
 
-  // Broadcast live timer tick across multi-window widget/main instances
+  // Broadcast live timer tick across multi-window widget/main instances only when active or altered
   useEffect(() => {
     if (!isTauri()) return;
+    if (!isRunning && timeLeft === durationMinutes * 60) return;
     emit('dali://focus-tick', {
       isRunning,
       timeLeft,

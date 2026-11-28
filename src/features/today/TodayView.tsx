@@ -126,20 +126,28 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
   };
 
   const handleMoveUp = async (index: number) => {
-    if (index <= 0) return;
+    const task = displayedTasks[index];
+    const prevTask = displayedTasks[index - 1];
+    if (!task || !prevTask) return;
+    const idxA = sortedTasks.findIndex((t) => t.id === task.id);
+    const idxB = sortedTasks.findIndex((t) => t.id === prevTask.id);
+    if (idxA === -1 || idxB === -1) return;
     const reordered = [...sortedTasks];
-    const item = reordered[index];
-    reordered[index] = reordered[index - 1];
-    reordered[index - 1] = item;
+    const [moved] = reordered.splice(idxA, 1);
+    reordered.splice(idxB, 0, moved);
     await reorderTasks(reordered.map((t) => t.id));
   };
 
   const handleMoveDown = async (index: number) => {
-    if (index >= sortedTasks.length - 1) return;
+    const task = displayedTasks[index];
+    const nextTask = displayedTasks[index + 1];
+    if (!task || !nextTask) return;
+    const idxA = sortedTasks.findIndex((t) => t.id === task.id);
+    const idxB = sortedTasks.findIndex((t) => t.id === nextTask.id);
+    if (idxA === -1 || idxB === -1) return;
     const reordered = [...sortedTasks];
-    const item = reordered[index];
-    reordered[index] = reordered[index + 1];
-    reordered[index + 1] = item;
+    const [moved] = reordered.splice(idxA, 1);
+    reordered.splice(idxB, 0, moved);
     await reorderTasks(reordered.map((t) => t.id));
   };
 
@@ -150,9 +158,25 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
       return;
     }
 
+    const draggedTask = displayedTasks[draggedIndex];
+    const targetTask = displayedTasks[targetIndex];
+    if (!draggedTask || !targetTask) {
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+
+    const idxA = sortedTasks.findIndex((t) => t.id === draggedTask.id);
+    const idxB = sortedTasks.findIndex((t) => t.id === targetTask.id);
+    if (idxA === -1 || idxB === -1) {
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+
     const reordered = [...sortedTasks];
-    const [movedItem] = reordered.splice(draggedIndex, 1);
-    reordered.splice(targetIndex, 0, movedItem);
+    const [movedItem] = reordered.splice(idxA, 1);
+    reordered.splice(idxB, 0, movedItem);
 
     setDraggedIndex(null);
     setDragOverIndex(null);
@@ -374,6 +398,7 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
         <TimeboxView
           tasks={tasks}
           isToday={isCurrentToday}
+          isReadOnly={isReadOnly}
           onToggleTask={toggleTask}
           onUpdateTask={(id, updates) => updateTask(id, updates)}
           onAddTaskAtHour={(hourStr, titleText, estMinutes) =>

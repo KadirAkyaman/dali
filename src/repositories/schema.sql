@@ -51,6 +51,11 @@ CREATE TABLE IF NOT EXISTS recurrence_rules (
   end_date TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
   reminder_at TEXT,
+  remind_before_minutes INTEGER,
+  project_id TEXT,
+  priority TEXT,
+  icon TEXT,
+  estimated_minutes INTEGER,
   created_at TEXT NOT NULL
 );
 
