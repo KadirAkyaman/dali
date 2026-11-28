@@ -1,6 +1,13 @@
 import { Task, TaskEvent, CreateTaskDTO } from '../types/task';
-import { AppSettings, DEFAULT_APP_SETTINGS } from '../types/settings';
+import { DEFAULT_FINANCE_SETTINGS, FinanceSettings } from '../types/finance';
+import {
+  AppSettings,
+  DEFAULT_AI_SETTINGS,
+  DEFAULT_APP_SETTINGS,
+  DEFAULT_ENABLED_MODULES,
+} from '../types/settings';
 import { RecurrenceRule, CreateRecurrenceRuleDTO } from '../types/recurrence';
+import { persistCollection } from '../services/storageBridge';
 import {
   ITaskRepository,
   ITaskEventRepository,
@@ -30,7 +37,28 @@ export class LocalTaskRepository implements ITaskRepository {
   }
 
   private saveTasks(tasks: Task[]): void {
-    localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+    persistCollection('dali_tasks', tasks);
+  }
+
+  async findAll(): Promise<Task[]> {
+    return this.getTasks().sort((a, b) => {
+      const dateCompare = (a.scheduled_date || '9999-99-99').localeCompare(
+        b.scheduled_date || '9999-99-99'
+      );
+      if (dateCompare !== 0) return dateCompare;
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      return a.created_at.localeCompare(b.created_at);
+    });
+  }
+
+  async findBacklog(): Promise<Task[]> {
+    return this.getTasks()
+      .filter((t) => !t.scheduled_date)
+      .sort((a, b) => {
+        if (a.status !== b.status) return a.status === 'completed' ? 1 : -1;
+        if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+        return a.created_at.localeCompare(b.created_at);
+      });
   }
 
   async findById(id: string): Promise<Task | null> {
@@ -61,7 +89,9 @@ export class LocalTaskRepository implements ITaskRepository {
 
   async findOpenTasksBeforeDate(date: string): Promise<Task[]> {
     const tasks = this.getTasks();
-    return tasks.filter((t) => t.status === 'open' && t.scheduled_date < date);
+    return tasks.filter(
+      (t) => t.status === 'open' && Boolean(t.scheduled_date) && (t.scheduled_date as string) < date
+    );
   }
 
   async findAllCompleted(): Promise<Task[]> {
@@ -77,19 +107,23 @@ export class LocalTaskRepository implements ITaskRepository {
       id: taskData.id,
       title: taskData.title,
       notes: taskData.notes || null,
-      scheduled_date: taskData.scheduled_date,
+      scheduled_date: taskData.scheduled_date ?? null,
       status: 'open',
-      sort_order: taskData.sort_order ?? tasks.filter((t) => t.scheduled_date === taskData.scheduled_date).length,
+      sort_order: taskData.sort_order ?? tasks.filter((t) => t.scheduled_date === (taskData.scheduled_date ?? null)).length,
       created_at: taskData.created_at,
       updated_at: taskData.updated_at,
       completed_at: null,
       source_task_id: null,
       rollover_count: 0,
       reminder_at: taskData.reminder_at || null,
+      remind_before_minutes: taskData.remind_before_minutes ?? 0,
       recurrence_rule_id: taskData.recurrence_rule_id || null,
       icon: taskData.icon || null,
       priority: taskData.priority || null,
       project_id: taskData.project_id || null,
+      estimated_minutes: taskData.estimated_minutes ?? null,
+      actual_minutes: 0,
+      board_stage: taskData.board_stage ?? 'todo',
       subtasks: taskData.subtasks || [],
     };
     tasks.push(newTask);
@@ -131,7 +165,7 @@ export class LocalTaskRepository implements ITaskRepository {
     const result: Record<string, { total: number; completed: number }> = {};
 
     tasks.forEach((task) => {
-      if (task.scheduled_date.startsWith(yearMonth)) {
+      if (task.scheduled_date && task.scheduled_date.startsWith(yearMonth)) {
         if (!result[task.scheduled_date]) {
           result[task.scheduled_date] = { total: 0, completed: 0 };
         }
@@ -157,7 +191,7 @@ export class LocalTaskEventRepository implements ITaskEventRepository {
   }
 
   private saveEvents(events: TaskEvent[]): void {
-    localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(events));
+    persistCollection('dali_task_events', events);
   }
 
   async create(eventData: Omit<TaskEvent, 'id'> & { id: string }): Promise<TaskEvent> {
@@ -178,7 +212,28 @@ export class LocalSettingsRepository implements ISettingsRepository {
   async getSettings(): Promise<AppSettings> {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      return data ? { ...DEFAULT_APP_SETTINGS, ...JSON.parse(data) } : DEFAULT_APP_SETTINGS;
+      if (!data) return DEFAULT_APP_SETTINGS;
+      const parsed = JSON.parse(data);
+      return {
+        ...DEFAULT_APP_SETTINGS,
+        ...parsed,
+        enabled_modules: {
+          ...DEFAULT_ENABLED_MODULES,
+          ...(parsed?.enabled_modules || {}),
+        },
+        ai_settings: {
+          ...DEFAULT_AI_SETTINGS,
+          ...(parsed?.ai_settings || {}),
+        },
+        finance_settings: {
+          ...DEFAULT_FINANCE_SETTINGS,
+          ...(parsed?.finance_settings || {}),
+          rates_to_base: {
+            ...DEFAULT_FINANCE_SETTINGS.rates_to_base,
+            ...(parsed?.finance_settings?.rates_to_base || {}),
+          },
+        },
+      };
     } catch {
       return DEFAULT_APP_SETTINGS;
     }
@@ -186,8 +241,29 @@ export class LocalSettingsRepository implements ISettingsRepository {
 
   async updateSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
     const current = await this.getSettings();
-    const updated = { ...current, ...settings };
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(updated));
+    const currentFinance = current.finance_settings || DEFAULT_FINANCE_SETTINGS;
+    const nextFinance: Partial<FinanceSettings> = settings.finance_settings || {};
+    const updated: AppSettings = {
+      ...current,
+      ...settings,
+      enabled_modules: {
+        ...current.enabled_modules,
+        ...(settings.enabled_modules || {}),
+      },
+      ai_settings: {
+        ...current.ai_settings,
+        ...(settings.ai_settings || {}),
+      },
+      finance_settings: {
+        ...currentFinance,
+        ...nextFinance,
+        rates_to_base: {
+          ...currentFinance.rates_to_base,
+          ...(nextFinance.rates_to_base || {}),
+        },
+      },
+    };
+    persistCollection('dali_settings', updated);
     return updated;
   }
 }
@@ -203,7 +279,7 @@ export class LocalRecurrenceRepository implements IRecurrenceRepository {
   }
 
   private saveRules(rules: RecurrenceRule[]): void {
-    localStorage.setItem(STORAGE_KEYS.RECURRENCE, JSON.stringify(rules));
+    persistCollection('dali_recurrence_rules', rules);
   }
 
   async findById(id: string): Promise<RecurrenceRule | null> {
@@ -231,6 +307,11 @@ export class LocalRecurrenceRepository implements IRecurrenceRepository {
       end_date: ruleData.end_date || null,
       is_active: true,
       reminder_at: ruleData.reminder_at || null,
+      remind_before_minutes: ruleData.remind_before_minutes ?? null,
+      project_id: ruleData.project_id ?? null,
+      priority: ruleData.priority ?? null,
+      icon: ruleData.icon ?? null,
+      estimated_minutes: ruleData.estimated_minutes ?? null,
       created_at: ruleData.created_at,
     };
     rules.push(newRule);

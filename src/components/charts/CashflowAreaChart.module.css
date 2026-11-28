@@ -1,0 +1,140 @@
+.chartWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+
+.chartHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dotIncome,
+.dotExpense,
+.dotNet {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dotIncome {
+  background: var(--success);
+}
+
+.dotExpense {
+  background: var(--danger);
+}
+
+.dotNet {
+  background: var(--accent);
+}
+
+.svgHost {
+  position: relative;
+  width: 100%;
+}
+
+.svg {
+  width: 100%;
+  height: 220px;
+  overflow: visible;
+  display: block;
+}
+
+.gridLine {
+  stroke: var(--border);
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+}
+
+.axisLabel {
+  fill: var(--text-tertiary);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.incomeLine {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.expenseLine {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.incomeArea {
+  fill: color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.activeGuide {
+  stroke: var(--border-strong, var(--border));
+  stroke-width: 1;
+}
+
+.tooltip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltipMonth {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.tooltipMetrics {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.valIncome {
+  color: var(--success);
+  font-weight: 650;
+}
+
+.valExpense {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.valNet {
+  color: var(--accent);
+  font-weight: 700;
+}

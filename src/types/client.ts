@@ -43,6 +43,8 @@ export interface Client {
   status: 'active' | 'paused' | 'archived';
   notes?: string | null;
   created_at: string;
+  hourly_rate?: number | null;
+  billing_model?: 'retainer' | 'variable' | 'hourly';
   records: Record<string, MonthlyBillingRecord>; // key: "YYYY-MM"
 }
 

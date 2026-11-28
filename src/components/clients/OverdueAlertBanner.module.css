@@ -1,130 +1,116 @@
 .container {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.12) 0%, rgba(245, 158, 11, 0.08) 100%);
-  border: 1px solid rgba(239, 68, 68, 0.28);
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border));
   border-radius: 14px;
-  padding: 1.15rem 1.35rem;
-  margin-bottom: 1.5rem;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  box-shadow: 0 4px 20px -4px rgba(239, 68, 68, 0.15);
+  gap: 12px;
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 4px;
 }
 
 .titleWrapper {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 8px;
 }
 
 .alertIconPulse {
-  color: #ef4444;
-  display: flex;
+  color: var(--danger);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  animation: pulseIcon 2s infinite ease-in-out;
-}
-
-@keyframes pulseIcon {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.15); opacity: 0.8; }
 }
 
 .title {
-  font-size: 0.95rem;
+  font-size: 14px;
   font-weight: 700;
-  color: #f87171;
-  letter-spacing: -0.01em;
+  color: var(--danger);
 }
 
 .subtext {
-  font-size: 0.78rem;
-  color: var(--text-secondary, #cbd5e1);
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .alertList {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 8px;
 }
 
 .alertCard {
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(239, 68, 68, 0.2);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, var(--border));
   border-radius: 10px;
-  padding: 0.75rem 1rem;
+  padding: 12px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 14px;
   flex-wrap: wrap;
-  transition: transform 0.15s, border-color 0.15s;
-}
-
-.alertCard:hover {
-  border-color: rgba(239, 68, 68, 0.4);
-  transform: translateY(-1px);
 }
 
 .cardLeft {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 5px;
 }
 
 .clientInfo {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 8px;
 }
 
 .clientName {
-  font-size: 0.92rem;
-  color: var(--text-main, #f0f0f2);
+  font-size: 14px;
+  color: var(--text-primary);
   font-weight: 700;
 }
 
 .monthTag {
-  background: rgba(255, 255, 255, 0.08);
-  padding: 0.15rem 0.5rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
   border-radius: 6px;
-  font-size: 0.72rem;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--text-secondary, #cbd5e1);
+  color: var(--text-secondary);
 }
 
 .overdueDetails {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  font-size: 0.75rem;
+  gap: 10px;
+  font-size: 12px;
   flex-wrap: wrap;
 }
 
 .daysOverdue {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  color: #f87171;
-  font-weight: 600;
-  background: rgba(239, 68, 68, 0.15);
-  padding: 0.15rem 0.45rem;
-  border-radius: 5px;
+  gap: 4px;
+  color: var(--danger);
+  font-weight: 650;
+  background: var(--danger-soft);
+  padding: 2px 8px;
+  border-radius: 6px;
 }
 
 .dateRule {
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
 }
 
 .cardRight {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: 16px;
 }
 
 .amountBox {
@@ -134,57 +120,35 @@
 }
 
 .amountLabel {
-  font-size: 0.68rem;
-  color: var(--text-secondary, #94a3b8);
-  text-transform: uppercase;
+  font-size: 11px;
+  color: var(--text-tertiary);
 }
 
 .amountVal {
-  font-size: 1rem;
-  font-weight: 800;
-  color: #fca5a5;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
 }
 
 .actionBtn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  background: rgba(239, 68, 68, 0.2);
-  border: 1px solid rgba(239, 68, 68, 0.4);
-  color: #fca5a5;
-  padding: 0.45rem 0.85rem;
+  gap: 6px;
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+  color: var(--danger);
+  padding: 8px 12px;
   border-radius: 8px;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 }
 
 .actionBtn:hover {
-  background: #ef4444;
+  background: var(--danger);
   color: #fff;
-  border-color: #ef4444;
+  border-color: var(--danger);
 }
-
-.container {
-  gap: 12px;
-  padding: 14px 15px;
-  margin-bottom: 0;
-  background: var(--danger-soft);
-  border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--border));
-  border-radius: 14px;
-  box-shadow: none;
-}
-.title { color: var(--danger); font-size: 12px; }
-.alertIconPulse { color: var(--danger); animation: none; }
-.subtext { color: var(--text-secondary); font-size: 10px; }
-.alertList { gap: 7px; }
-.alertCard { padding: 10px 12px; background: var(--surface); border-color: color-mix(in srgb, var(--danger) 18%, var(--border)); border-radius: 10px; }
-.alertCard:hover { border-color: color-mix(in srgb, var(--danger) 36%, var(--border)); transform: none; }
-.clientName { color: var(--text-primary); font-size: 12px; }
-.monthTag { color: var(--text-secondary); background: var(--surface-subtle); font-size: 9px; }
-.daysOverdue { color: var(--danger); background: var(--danger-soft); }
-.dateRule, .amountLabel { color: var(--text-secondary); font-size: 9px; }
-.amountVal { color: var(--danger); font-size: 14px; }
-.actionBtn { padding: 7px 10px; color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 24%, var(--border)); border-radius: 8px; font-size: 10px; }
-.actionBtn:hover { color: #fff; background: var(--danger); border-color: var(--danger); }

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { X } from 'lucide-react';
 import { Sidebar, ActiveTab } from './Sidebar';
 import { Titlebar } from './Titlebar';
 import { useTasks } from '../../app/providers/TaskProvider';
@@ -8,6 +9,9 @@ interface AppLayoutProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   onToggleWidgetMode?: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenQuickCapture?: () => void;
+  focusBadge?: React.ReactNode;
   immersive?: boolean;
   wide?: boolean;
   children: React.ReactNode;
@@ -17,11 +21,39 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   activeTab,
   onTabChange,
   onToggleWidgetMode,
+  onOpenCommandPalette,
+  onOpenQuickCapture,
+  focusBadge,
   immersive = false,
   wide = false,
   children,
 }) => {
-  const { feedback, clearFeedback, setSelectedDate, todayStr } = useTasks();
+  const { feedback, clearFeedback, setSelectedDate, todayStr, settings, updateSettings } = useTasks();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      if (settings.sidebar_collapsed !== undefined) return settings.sidebar_collapsed;
+      return localStorage.getItem('dali_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  React.useEffect(() => {
+    if (settings.sidebar_collapsed !== undefined) {
+      setSidebarCollapsed(settings.sidebar_collapsed);
+    }
+  }, [settings.sidebar_collapsed]);
+
+  const handleToggleCollapse = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    void updateSettings({ sidebar_collapsed: next });
+    try {
+      localStorage.setItem('dali_sidebar_collapsed', String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleTabChange = (tab: ActiveTab) => {
     if (tab === 'today') {
@@ -32,21 +64,30 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   return (
     <div className={`${styles.layout} ${immersive ? styles.immersive : ''} ${wide ? styles.wide : ''}`}>
-      <Titlebar immersive={immersive} />
+      <Titlebar
+        immersive={immersive}
+        onOpenCommandPalette={onOpenCommandPalette}
+        onOpenQuickCapture={onOpenQuickCapture}
+        focusBadge={focusBadge}
+      />
       <div className={styles.bodyWrapper}>
-        {!immersive && <Sidebar
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          onToggleWidgetMode={onToggleWidgetMode}
-        />}
+        {!immersive && (
+          <Sidebar
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            onToggleWidgetMode={onToggleWidgetMode}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={handleToggleCollapse}
+          />
+        )}
         <main className={styles.contentWrapper}>
           <div className={styles.content}>
             {children}
             <div className={styles.bottomSpacer} />
           </div>
           {feedback && (
-            <div className={styles.toast} onClick={clearFeedback}>
-              <span>{feedback.message}</span>
+            <div className={styles.toast} role="status">
+              <span className={styles.toastMessage}>{feedback.message}</span>
               {feedback.onUndo && (
                 <button
                   type="button"
@@ -58,9 +99,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     }
                   }}
                 >
-                  Geri Al
+                  {feedback.actionLabel || 'Geri Al'}
                 </button>
               )}
+              <button
+                type="button"
+                className={styles.toastClose}
+                onClick={clearFeedback}
+                aria-label="Bildirimi kapat"
+              >
+                <X size={13} />
+              </button>
             </div>
           )}
         </main>

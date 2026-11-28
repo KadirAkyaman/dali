@@ -1,19 +1,19 @@
 .container {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-5);
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 5px;
 }
 
 .title {
-  font-size: var(--text-2xl);
-  font-weight: var(--font-semibold);
-  letter-spacing: -0.02em;
+  font-size: clamp(22px, 2.5vw, 28px);
+  font-weight: var(--font-bold);
+  letter-spacing: -0.035em;
   color: var(--text-primary);
 }
 
@@ -26,89 +26,123 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background-color: var(--surface);
+  padding: var(--space-5);
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-card);
 }
 
 .sectionTitle {
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: var(--font-semibold);
   color: var(--text-primary);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
 }
 
 .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
 }
 
 .labelCol {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
 }
 
 .label {
   font-size: var(--text-sm);
   color: var(--text-primary);
-  font-weight: var(--font-medium);
+  font-weight: var(--font-semibold);
 }
 
 .description {
   font-size: var(--text-xs);
   color: var(--text-secondary);
+  line-height: 1.45;
 }
 
 .segmentedControl {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  background-color: var(--surface-subtle);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 3px;
   gap: 2px;
 }
 
 .segmentButton {
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-xs);
+  padding: 5px 12px;
+  border-radius: calc(var(--radius-sm) - 3px);
   font-size: var(--text-xs);
-  font-weight: var(--font-medium);
+  font-weight: var(--font-semibold);
   color: var(--text-secondary);
   transition: all var(--transition-fast);
 }
 
 .segmentButtonActive {
-  background-color: var(--surface);
+  background: var(--surface);
   color: var(--text-primary);
   box-shadow: var(--shadow-subtle);
 }
 
+.timeInput {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.timeInput:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.timeRangeGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-tertiary);
+}
+
 .toggleSwitch {
-  width: 40px;
-  height: 22px;
-  background-color: var(--border);
+  width: 42px;
+  height: 24px;
+  background: var(--surface-hover);
+  border: 1px solid var(--border-focus);
   border-radius: var(--radius-full);
   position: relative;
   cursor: pointer;
-  transition: background-color var(--transition-fast);
-  border: none;
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .toggleSwitchChecked {
-  background-color: var(--accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .toggleThumb {
-  width: 16px;
-  height: 16px;
-  background-color: #ffffff;
+  width: 18px;
+  height: 18px;
+  background: #ffffff;
   border-radius: var(--radius-full);
   position: absolute;
-  top: 3px;
-  left: 3px;
+  top: 2px;
+  left: 2px;
   transition: transform var(--transition-fast);
   box-shadow: var(--shadow-subtle);
 }
@@ -118,49 +152,47 @@
 }
 
 .actionButtonOutline {
+  height: 34px;
   font-size: var(--text-xs);
-  font-weight: var(--font-medium);
-  padding: 6px 12px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border-focus);
+  font-weight: var(--font-semibold);
+  padding: 0 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
   color: var(--text-primary);
-  background-color: var(--surface);
-  transition: all var(--transition-fast);
-  cursor: pointer;
-  display: flex;
+  background: var(--surface-subtle);
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  transition: all var(--transition-fast);
 }
 
 .actionButtonOutline:hover {
-  background-color: var(--surface-hover);
+  background: var(--surface-hover);
   border-color: var(--accent);
 }
 
 .actionButtonPrimary {
+  height: 34px;
   font-size: var(--text-xs);
-  font-weight: var(--font-medium);
-  padding: 6px 12px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--accent);
-  color: #ffffff;
-  background-color: var(--accent);
-  transition: all var(--transition-fast);
-  cursor: pointer;
-  display: flex;
+  font-weight: var(--font-semibold);
+  padding: 0 13px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-contrast);
+  background: var(--accent);
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
 .actionButtonPrimary:hover {
-  opacity: 0.9;
+  background: var(--accent-hover);
 }
 
 .updateCard {
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
   padding: var(--space-3);
-  background-color: var(--surface-subtle);
-  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -170,15 +202,14 @@
 .progressBarTrack {
   width: 100%;
   height: 6px;
-  background-color: var(--border);
+  background: var(--border);
   border-radius: var(--radius-full);
   overflow: hidden;
-  margin-top: var(--space-1);
 }
 
 .progressBarFill {
   height: 100%;
-  background-color: var(--accent);
+  background: var(--accent);
   border-radius: var(--radius-full);
   transition: width 0.3s ease;
 }
@@ -195,7 +226,7 @@
 
 .themeGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
   gap: 10px;
   width: 100%;
 }
@@ -204,11 +235,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px 8px;
-  border-radius: var(--radius-sm);
+  gap: 7px;
+  padding: 10px;
+  border-radius: var(--radius-md);
   border: 1.5px solid var(--border);
-  background-color: var(--surface-subtle);
+  background: var(--surface-subtle);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
@@ -220,30 +251,30 @@
 
 .themeCardActive {
   border-color: var(--accent) !important;
-  background-color: var(--surface);
-  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-subtle);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-subtle);
 }
 
 .themeSwatch {
   width: 100%;
-  height: 28px;
-  border-radius: 4px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  height: 30px;
+  border-radius: var(--radius-xs);
+  border: 1px solid rgba(128, 128, 128, 0.22);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .themeSwatchDot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
 }
 
 .themeLabel {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
   color: var(--text-primary);
 }
 
@@ -262,12 +293,132 @@
 }
 
 .sliderBadge {
-  font-size: 11px;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
   color: var(--accent);
-  background-color: var(--accent-soft);
-  padding: 2px 8px;
+  background: var(--accent-soft);
+  padding: 3px 9px;
   border-radius: var(--radius-xs);
-  min-width: 44px;
+  min-width: 48px;
   text-align: center;
 }
+
+.moduleGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.moduleChip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.moduleChip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.moduleChipActive {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-primary);
+  font-weight: var(--font-semibold);
+}
+
+.snapshotList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.snapshotItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.snapshotMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.snapshotName {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  font-weight: var(--font-semibold);
+}
+
+.snapshotSub {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.inlineForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.textInput {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+}
+
+.textInput:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.modalField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.modalInput {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.modalInput:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+

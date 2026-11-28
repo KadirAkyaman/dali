@@ -14,7 +14,7 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
 
     expect(screen.getByText('dali')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Günlük Akış|Bugün/i })).toBeInTheDocument();
-    expect(screen.getByText('Bugüne yer aç.')).toBeInTheDocument();
+    expect(screen.getByText(/Bugüne yer aç/i)).toBeInTheDocument();
   });
 
   it('yeni görev ekleme, tamamlama ve ilerleme çubuğu akışını sorunsuz çalıştırır', async () => {
@@ -40,8 +40,8 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
       expect(screen.getByText('Minimalist arayüzü tasarla')).toBeInTheDocument();
     });
 
-    // İlerleme metninin "0 / 1 tamamlandı" olduğunu doğrula
-    expect(screen.getByText('0 / 1 tamamlandı')).toBeInTheDocument();
+    // İlerleme metninin "0 / 1 görev tamamlandı" olduğunu doğrula
+    expect(screen.getByText(/0 \/ 1.*tamamlandı/i)).toBeInTheDocument();
 
     // Görevi tamamla (checkbox)
     const checkbox = screen.getByRole('button', { name: /görevi tamamla/i });
@@ -49,9 +49,9 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
       fireEvent.click(checkbox);
     });
 
-    // İlerlemenin "1 / 1 tamamlandı" olduğunu doğrula
+    // İlerlemenin "1 / 1 görev tamamlandı" olduğunu doğrula
     await waitFor(() => {
-      expect(screen.getByText('1 / 1 tamamlandı')).toBeInTheDocument();
+      expect(screen.getByText(/1 \/ 1.*tamamlandı/i)).toBeInTheDocument();
     });
     expect(screen.getByText(/tüm görevler tamamlandı/i)).toBeInTheDocument();
   });

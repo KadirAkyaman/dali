@@ -4,6 +4,8 @@ export type TaskStatus = 'open' | 'completed';
 
 export type TaskPriority = 'low' | 'medium' | 'high';
 
+export type TaskBoardStage = 'todo' | 'in_progress' | 'done';
+
 export interface Subtask {
   id: string;
   title: string;
@@ -14,7 +16,7 @@ export interface Task {
   id: string;
   title: string;
   notes: string | null;
-  scheduled_date: string; // YYYY-MM-DD
+  scheduled_date: string | null; // YYYY-MM-DD or null for Inbox / Backlog
   status: TaskStatus;
   sort_order: number;
   created_at: string;
@@ -23,10 +25,14 @@ export interface Task {
   source_task_id: string | null;
   rollover_count: number;
   reminder_at: string | null;
+  remind_before_minutes?: number | null; // 0, 5, 15, 30
   recurrence_rule_id: string | null;
   icon?: string | null;
   priority?: TaskPriority | null;
   project_id?: string | null;
+  estimated_minutes?: number | null;
+  actual_minutes?: number;
+  board_stage?: TaskBoardStage;
   subtasks?: Subtask[];
 }
 
@@ -50,26 +56,34 @@ export interface TaskEvent {
 
 export interface CreateTaskDTO {
   title: string;
-  scheduled_date: string; // YYYY-MM-DD
+  scheduled_date: string | null; // YYYY-MM-DD or null for Backlog
   notes?: string | null;
   reminder_at?: string | null;
+  remind_before_minutes?: number | null;
   recurrence_rule_id?: string | null;
   recurrence_frequency?: RecurrenceFrequency | null;
   sort_order?: number;
   icon?: string | null;
   priority?: TaskPriority | null;
   project_id?: string | null;
+  estimated_minutes?: number | null;
+  board_stage?: TaskBoardStage;
   subtasks?: Subtask[];
 }
 
 export interface UpdateTaskDTO {
   title?: string;
   notes?: string | null;
+  scheduled_date?: string | null;
   reminder_at?: string | null;
+  remind_before_minutes?: number | null;
   recurrence_frequency?: RecurrenceFrequency | null;
   sort_order?: number;
   icon?: string | null;
   priority?: TaskPriority | null;
   project_id?: string | null;
+  estimated_minutes?: number | null;
+  actual_minutes?: number;
+  board_stage?: TaskBoardStage;
   subtasks?: Subtask[];
 }

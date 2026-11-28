@@ -1,4 +1,5 @@
 import { OneTimeIncome } from '../types/income';
+import { persistCollection } from '../services/storageBridge';
 
 const STORAGE_KEY = 'dali_one_time_incomes';
 
@@ -16,7 +17,7 @@ export class LocalIncomeRepository {
 
   saveIncomes(incomes: OneTimeIncome[]): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(incomes));
+      persistCollection('dali_one_time_incomes', incomes);
     } catch (error) {
       console.error('Ek gelirler kaydedilemedi:', error);
     }
@@ -32,6 +33,16 @@ export class LocalIncomeRepository {
     incomes.unshift(income);
     this.saveIncomes(incomes);
     return income;
+  }
+
+  updateIncome(id: string, updates: Partial<OneTimeIncome>): OneTimeIncome {
+    const incomes = this.getIncomes();
+    const index = incomes.findIndex((i) => i.id === id);
+    if (index === -1) throw new Error(`Income ${id} not found`);
+    const updated = { ...incomes[index], ...updates };
+    incomes[index] = updated;
+    this.saveIncomes(incomes);
+    return updated;
   }
 
   deleteIncome(id: string): boolean {

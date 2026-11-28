@@ -1,3 +1,10 @@
+export interface ProjectMilestone {
+  id: string;
+  title: string;
+  completed: boolean;
+  due_date?: string | null;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -7,6 +14,8 @@ export interface Project {
   description?: string | null;
   created_at: string;
   archived?: boolean;
+  client_id?: string | null;
+  milestones?: ProjectMilestone[];
 }
 
 export const DEFAULT_PROJECT_AREAS = ['İş', 'Kişisel', 'Müşteri', 'Eğitim', 'Diğer'] as const;

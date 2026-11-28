@@ -4,7 +4,70 @@ export interface DaliNote {
   content: string;
   dateStr: string; // 'YYYY-MM-DD'
   updatedAt: number;
+  tags?: string[];
+  pinned?: boolean;
+  project_id?: string | null;
+  client_id?: string | null;
+  is_template?: boolean;
 }
+
+export interface NoteTemplate {
+  id: string;
+  label: string;
+  title: string;
+  tags: string[];
+  content: string;
+}
+
+export const NOTE_TEMPLATES: NoteTemplate[] = [
+  {
+    id: 'tpl-meeting',
+    label: 'Toplantı Notu',
+    title: 'Toplantı Notları',
+    tags: ['toplantı'],
+    content: `# Toplantı Notları
+
+- **Katılımcılar:** 
+- **Tarih:** 
+
+## Gündem & Kararlar
+- 
+
+## Aksiyon Adımları
+- [ ] Takip e-postası gönder
+- [ ] Sonraki adım tarihini belirle`,
+  },
+  {
+    id: 'tpl-brief',
+    label: 'Proje Özeti',
+    title: 'Proje Başlangıç Özeti',
+    tags: ['proje', 'plan'],
+    content: `# Proje Kapsamı
+
+> Amaç: Bu doküman teslimat kapsamını ve kilometre taşlarını özetler.
+
+| Faz | Teslimat | Durum |
+| :--- | :--- | :--- |
+| Faz 1 | Tasarım & Mimari | Açık |
+| Faz 2 | Geliştirme | Bekliyor |
+
+## Açık Sorular
+- [ ] Kapsam onayı al`,
+  },
+  {
+    id: 'tpl-daily',
+    label: 'Günlük Yansıma',
+    title: 'Günlük Yansıma',
+    tags: ['günlük'],
+    content: `# Günün Özeti
+
+## Bugün Ne Başardım?
+- 
+
+## Yarın İçin Tek Odak
+- [ ] `,
+  },
+];
 
 export interface SlashCommand {
   id: string;

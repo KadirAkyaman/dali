@@ -102,4 +102,67 @@ describe('RecurrenceService (Tekrarlanan Görevler Motoru)', () => {
     const pastTasks = await taskRepo.findByDate(yesterday);
     expect(pastTasks).toHaveLength(0);
   });
+
+  it('gelişmiş aralık (interval), çoklu hafta günü, ayın günü ve bitiş tarihini uygular', async () => {
+    const { rule: multiWeek } = await recurrenceService.createRule(
+      {
+        title: 'İki haftada bir Pzt-Çar-Cum',
+        frequency: 'weekly',
+        interval: 2,
+        weekdays: [1, 3, 5],
+        start_date: '2026-11-09', // Pazartesi
+        end_date: '2026-11-23',
+      },
+      '2026-11-09'
+    );
+
+    expect(recurrenceService.isRuleApplicableOnDate(multiWeek, '2026-11-11')).toBe(true); // aynı hafta Çar
+    expect(recurrenceService.isRuleApplicableOnDate(multiWeek, '2026-11-16')).toBe(false); // 1. hafta atlanır (interval 2)
+    expect(recurrenceService.isRuleApplicableOnDate(multiWeek, '2026-11-23')).toBe(true); // 2. hafta Pzt
+    expect(recurrenceService.isRuleApplicableOnDate(multiWeek, '2026-11-25')).toBe(false); // end_date sonrası
+
+    const { rule: monthlyFixed } = await recurrenceService.createRule(
+      {
+        title: 'Fatura kesimi',
+        frequency: 'monthly',
+        interval: 1,
+        month_day: 28,
+        start_date: '2026-11-10',
+      },
+      '2026-11-10'
+    );
+    expect(recurrenceService.isRuleApplicableOnDate(monthlyFixed, '2026-11-28')).toBe(true);
+    expect(recurrenceService.isRuleApplicableOnDate(monthlyFixed, '2026-11-10')).toBe(false);
+  });
+
+  it('preserves project, priority, icon, estimate and lead time metadata on spawned recurring tasks', async () => {
+    const { initialTask } = await recurrenceService.createRule(
+      {
+        title: 'Haftalık Senkronizasyon',
+        frequency: 'daily',
+        start_date: today,
+        reminder_at: '10:00',
+        remind_before_minutes: 15,
+        project_id: 'proj-42',
+        priority: 'high',
+        icon: 'calendar',
+        estimated_minutes: 45,
+      },
+      today
+    );
+
+    expect(initialTask).not.toBeNull();
+    expect(initialTask?.project_id).toBe('proj-42');
+    expect(initialTask?.priority).toBe('high');
+    expect(initialTask?.icon).toBe('calendar');
+    expect(initialTask?.estimated_minutes).toBe(45);
+    expect(initialTask?.remind_before_minutes).toBe(15);
+
+    const nextDay = '2026-11-14';
+    const [nextSpawned] = await recurrenceService.syncRecurringTasksForDate(nextDay, today);
+    expect(nextSpawned.project_id).toBe('proj-42');
+    expect(nextSpawned.priority).toBe('high');
+    expect(nextSpawned.estimated_minutes).toBe(45);
+    expect(nextSpawned.remind_before_minutes).toBe(15);
+  });
 });

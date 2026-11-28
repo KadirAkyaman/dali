@@ -1,21 +1,41 @@
-import React, { useState, useEffect } from 'react';
-import { CheckCircle, Sparkles, Timer, List, Clock, CalendarDays } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { addDays, format, parseISO } from 'date-fns';
+import {
+  AlertTriangle,
+  CheckCircle,
+  CheckSquare,
+  Inbox,
+  List,
+  Clock,
+  CalendarDays,
+  MoonStar,
+  Scissors,
+  Sparkles,
+  Timer,
+} from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { useDialog } from '../../app/providers/DialogProvider';
 import { Task, TaskPriority } from '../../types/task';
 import { RecurrenceFrequency } from '../../types/recurrence';
+import { getProcrastinatedTasks } from '../../domain/insights/insightService';
+import { Button } from '../../components/ui/Button';
 import { TaskItem } from '../../components/tasks/TaskItem';
 import { TaskInput } from '../../components/tasks/TaskInput';
 import { TaskFilterBar } from '../../components/tasks/TaskFilterBar';
 import { RoutineTemplatesModal } from '../../components/tasks/RoutineTemplatesModal';
 import { FocusTimerModal } from '../../components/focus/FocusTimerModal';
+import { AiAssistantDrawer } from '../../components/ai/AiAssistantDrawer';
 import { TimeboxView } from './TimeboxView';
 import { formatDisplayDate, isPastDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
 import styles from './TodayView.module.css';
 
-export const TodayView: React.FC = () => {
+export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
+  onOpenDailyShutdown,
+}) => {
   const {
     tasks,
+    settings,
     selectedDate,
     setSelectedDate,
     todayStr,
@@ -23,11 +43,24 @@ export const TodayView: React.FC = () => {
     toggleTask,
     updateTask,
     deleteTask,
+    moveTaskToDate,
     reorderTasks,
     snoozeTaskToTomorrow,
+    snoozeTaskReminder,
+    bulkCompleteTasks,
+    bulkMoveTasksToDate,
+    bulkDeleteTasks,
+    setFeedback,
   } = useTasks();
+  const { confirm } = useDialog();
 
   const [viewMode, setViewMode] = useState<'list' | 'timebox'>('list');
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const tomorrowStr = useMemo(
+    () => format(addDays(parseISO(todayStr), 1), 'yyyy-MM-dd'),
+    [todayStr]
+  );
 
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -36,6 +69,7 @@ export const TodayView: React.FC = () => {
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
   const [isFocusModalOpen, setIsFocusModalOpen] = useState(false);
+  const [aiBreakdownTaskTitle, setAiBreakdownTaskTitle] = useState<string | null>(null);
 
   useEffect(() => {
     setQuote(QuoteService.getDailyQuote(todayStr));
@@ -59,9 +93,9 @@ export const TodayView: React.FC = () => {
     new Set(tasks.map((t) => t.icon).filter(Boolean))
   ) as string[];
 
-  // Tamamlanmamış olanlar üstte, tamamlananlar altta
+  // Tamamlananları ayara göre alta taşı veya mevcut sırada tut
   const sortedTasks = [...tasks].sort((a, b) => {
-    if (a.status !== b.status) {
+    if (settings.move_completed_to_bottom && a.status !== b.status) {
       return a.status === 'completed' ? 1 : -1;
     }
     return a.sort_order - b.sort_order;
@@ -72,6 +106,10 @@ export const TodayView: React.FC = () => {
     : sortedTasks;
   const openTasks = displayedTasks.filter((task) => task.status === 'open');
   const completedTasks = displayedTasks.filter((task) => task.status === 'completed');
+  const procrastinatedTasks = useMemo(
+    () => (isReadOnly ? [] : getProcrastinatedTasks(tasks, 3).slice(0, 3)),
+    [tasks, isReadOnly]
+  );
 
   const handleDragStart = (index: number) => {
     setDraggedIndex(index);
@@ -88,20 +126,28 @@ export const TodayView: React.FC = () => {
   };
 
   const handleMoveUp = async (index: number) => {
-    if (index <= 0) return;
+    const task = displayedTasks[index];
+    const prevTask = displayedTasks[index - 1];
+    if (!task || !prevTask) return;
+    const idxA = sortedTasks.findIndex((t) => t.id === task.id);
+    const idxB = sortedTasks.findIndex((t) => t.id === prevTask.id);
+    if (idxA === -1 || idxB === -1) return;
     const reordered = [...sortedTasks];
-    const item = reordered[index];
-    reordered[index] = reordered[index - 1];
-    reordered[index - 1] = item;
+    const [moved] = reordered.splice(idxA, 1);
+    reordered.splice(idxB, 0, moved);
     await reorderTasks(reordered.map((t) => t.id));
   };
 
   const handleMoveDown = async (index: number) => {
-    if (index >= sortedTasks.length - 1) return;
+    const task = displayedTasks[index];
+    const nextTask = displayedTasks[index + 1];
+    if (!task || !nextTask) return;
+    const idxA = sortedTasks.findIndex((t) => t.id === task.id);
+    const idxB = sortedTasks.findIndex((t) => t.id === nextTask.id);
+    if (idxA === -1 || idxB === -1) return;
     const reordered = [...sortedTasks];
-    const item = reordered[index];
-    reordered[index] = reordered[index + 1];
-    reordered[index + 1] = item;
+    const [moved] = reordered.splice(idxA, 1);
+    reordered.splice(idxB, 0, moved);
     await reorderTasks(reordered.map((t) => t.id));
   };
 
@@ -112,9 +158,25 @@ export const TodayView: React.FC = () => {
       return;
     }
 
+    const draggedTask = displayedTasks[draggedIndex];
+    const targetTask = displayedTasks[targetIndex];
+    if (!draggedTask || !targetTask) {
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+
+    const idxA = sortedTasks.findIndex((t) => t.id === draggedTask.id);
+    const idxB = sortedTasks.findIndex((t) => t.id === targetTask.id);
+    if (idxA === -1 || idxB === -1) {
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+
     const reordered = [...sortedTasks];
-    const [movedItem] = reordered.splice(draggedIndex, 1);
-    reordered.splice(targetIndex, 0, movedItem);
+    const [movedItem] = reordered.splice(idxA, 1);
+    reordered.splice(idxB, 0, movedItem);
 
     setDraggedIndex(null);
     setDragOverIndex(null);
@@ -181,6 +243,20 @@ export const TodayView: React.FC = () => {
 
             {!isReadOnly && (
               <>
+                {viewMode === 'list' && totalCount > 0 && (
+                  <button
+                    type="button"
+                    className={`${styles.toolbarButton} ${selectionMode ? styles.toolbarButtonActive : ''}`}
+                    onClick={() => {
+                      setSelectionMode((prev) => !prev);
+                      setSelectedIds([]);
+                    }}
+                    title="Toplu seçim modu"
+                  >
+                    <CheckSquare size={15} />
+                    <span>{selectionMode ? 'Seçimi Bitir' : 'Toplu Seç'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className={styles.toolbarButton}
@@ -202,6 +278,17 @@ export const TodayView: React.FC = () => {
                   <Timer size={15} />
                   <span>Odaklan</span>
                 </button>
+                {isCurrentToday && onOpenDailyShutdown && (
+                  <button
+                    type="button"
+                    className={styles.toolbarButton}
+                    onClick={onOpenDailyShutdown}
+                    title="Gün sonu kapanış ritüelini başlat"
+                  >
+                    <MoonStar size={15} />
+                    <span>Kapanış</span>
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -245,6 +332,59 @@ export const TodayView: React.FC = () => {
         </section>
       )}
 
+      {procrastinatedTasks.length > 0 && (
+        <section className={styles.procrastinationBanner} aria-label="Erteleme radarı">
+          <div className={styles.procrastinationHeader}>
+            <AlertTriangle size={15} />
+            <strong>Erteleme Radarı ({procrastinatedTasks.length})</strong>
+            <span>3+ gündür devreden görevleri küçültmeyi veya havuza almayı dene.</span>
+          </div>
+          <div className={styles.procrastinationList}>
+            {procrastinatedTasks.map((t) => (
+              <div key={t.id} className={styles.procrastinationItem}>
+                <span className={styles.procrastinationTitle}>
+                  <b>{t.rollover_count}x</b> {t.title}
+                </span>
+                <div className={styles.procrastinationActions}>
+                  <button
+                    type="button"
+                    className={styles.radarBtn}
+                    onClick={async () => {
+                      await addTask({
+                        title: `${t.title} — 15 dk ilk adım`,
+                        scheduled_date: todayStr,
+                        estimated_minutes: 15,
+                        priority: 'high',
+                      });
+                      await moveTaskToDate(t.id, null);
+                      setFeedback('Görev 15 dakikalık başlangıç adımına bölündü.');
+                    }}
+                  >
+                    <Scissors size={12} /> 15dk Böl
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.radarBtn}
+                    onClick={() => moveTaskToDate(t.id, null)}
+                  >
+                    <Inbox size={12} /> Havuza Al
+                  </button>
+                  {settings.ai_settings?.enabled && (
+                    <button
+                      type="button"
+                      className={styles.radarBtn}
+                      onClick={() => setAiBreakdownTaskTitle(t.title)}
+                    >
+                      <Sparkles size={12} /> AI Parçala
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* İkon / Kategori Filtreleme Çubuğu */}
       {viewMode === 'list' && (
         <TaskFilterBar
@@ -258,12 +398,14 @@ export const TodayView: React.FC = () => {
         <TimeboxView
           tasks={tasks}
           isToday={isCurrentToday}
+          isReadOnly={isReadOnly}
           onToggleTask={toggleTask}
           onUpdateTask={(id, updates) => updateTask(id, updates)}
-          onAddTaskAtHour={(hourStr) =>
+          onAddTaskAtHour={(hourStr, titleText, estMinutes) =>
             addTask({
-              title: 'Yeni Görev',
+              title: titleText || 'Saatli Görev',
               reminder_at: hourStr,
+              estimated_minutes: estMinutes ?? 45,
             })
           }
           onStartFocus={(t) => {
@@ -302,10 +444,18 @@ export const TodayView: React.FC = () => {
                 index={index}
                 totalTasks={displayedTasks.length}
                 isReadOnly={isReadOnly}
+                selectionMode={selectionMode}
+                isSelected={selectedIds.includes(task.id)}
+                onToggleSelect={(id) =>
+                  setSelectedIds((prev) =>
+                    prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+                  )
+                }
                 onToggle={toggleTask}
                 onUpdate={(id, updates) => updateTask(id, updates)}
                 onDelete={deleteTask}
                 onSnooze={snoozeTaskToTomorrow}
+                onSnoozeReminder={(id) => snoozeTaskReminder(id, 15)}
                 onStartFocus={(t) => {
                   setFocusTask(t);
                   setIsFocusModalOpen(true);
@@ -329,7 +479,15 @@ export const TodayView: React.FC = () => {
               recurrenceFrequency?: RecurrenceFrequency | null,
               icon?: string | null,
               priority?: TaskPriority | null,
-              projectId?: string | null
+              projectId?: string | null,
+              extras?: {
+                estimated_minutes?: number | null;
+                remind_before_minutes?: number | null;
+                recurrence_interval?: number;
+                recurrence_weekdays?: number[];
+                recurrence_month_day?: number | null;
+                recurrence_end_date?: string | null;
+              }
             ) =>
               addTask({
                 title,
@@ -338,6 +496,12 @@ export const TodayView: React.FC = () => {
                 icon: icon || null,
                 priority: priority || null,
                 project_id: projectId || null,
+                estimated_minutes: extras?.estimated_minutes,
+                remind_before_minutes: extras?.remind_before_minutes,
+                recurrence_interval: extras?.recurrence_interval,
+                recurrence_weekdays: extras?.recurrence_weekdays,
+                recurrence_month_day: extras?.recurrence_month_day,
+                recurrence_end_date: extras?.recurrence_end_date,
               })
             }
             isReadOnly={isReadOnly}
@@ -413,6 +577,77 @@ export const TodayView: React.FC = () => {
         }}
         onTaskComplete={(taskId) => toggleTask(taskId)}
       />
+
+      {selectionMode && selectedIds.length > 0 && (
+        <div className={styles.bulkBar}>
+          <span className={styles.bulkCount}>{selectedIds.length} görev seçildi</span>
+          <div className={styles.bulkActions}>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={async () => {
+                await bulkCompleteTasks(selectedIds);
+                setSelectedIds([]);
+                setSelectionMode(false);
+              }}
+            >
+              Tamamla
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={async () => {
+                await bulkMoveTasksToDate(selectedIds, tomorrowStr);
+                setSelectedIds([]);
+                setSelectionMode(false);
+              }}
+            >
+              Yarına Ertele
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={async () => {
+                await bulkMoveTasksToDate(selectedIds, null);
+                setSelectedIds([]);
+                setSelectionMode(false);
+              }}
+            >
+              Havuza Al
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Seçili Görevleri Sil',
+                  message: `${selectedIds.length} görev kalıcı olarak silinecek.`,
+                  confirmLabel: 'Sil',
+                  tone: 'danger',
+                });
+                if (!ok) return;
+                await bulkDeleteTasks(selectedIds);
+                setSelectedIds([]);
+                setSelectionMode(false);
+              }}
+            >
+              Sil
+            </Button>
+          </div>
+        </div>
+      )}
+      {settings.ai_settings?.enabled && (
+        <AiAssistantDrawer
+          isOpen={aiBreakdownTaskTitle !== null}
+          onClose={() => setAiBreakdownTaskTitle(null)}
+          mode="breakdown-task"
+          sourceText={aiBreakdownTaskTitle || ''}
+        />
+      )}
     </div>
   );
 };

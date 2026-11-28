@@ -2,9 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Flame, Plus, Check, Trash2, Trophy, X } from 'lucide-react';
 import { Habit, DEFAULT_HABITS, HABIT_ICONS, calculateHabitStreak } from '../../types/habit';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
+import { useDialog } from '../../app/providers/DialogProvider';
+import { persistCollection } from '../../services/storageBridge';
 import styles from './HabitsView.module.css';
 
 export const HabitsView: React.FC = () => {
+  const { confirm } = useDialog();
   const todayStr = new Date().toISOString().split('T')[0];
 
   const [habits, setHabits] = useState<Habit[]>(() => {
@@ -26,11 +29,22 @@ export const HabitsView: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem('dali_habits', JSON.stringify(habits));
+      persistCollection('dali_habits', habits);
     } catch (e) {
       console.error('Alışkanlıklar kaydedilemedi:', e);
     }
   }, [habits]);
+
+  useEffect(() => {
+    const syncHandler = () => {
+      try {
+        const saved = localStorage.getItem('dali_habits');
+        if (saved) setHabits(JSON.parse(saved));
+      } catch {}
+    };
+    window.addEventListener('dali:storage-synced', syncHandler);
+    return () => window.removeEventListener('dali:storage-synced', syncHandler);
+  }, []);
 
   // Last 7 days for the dots
   const last7Days: { dateStr: string; label: string; isToday: boolean }[] = [];
@@ -83,8 +97,14 @@ export const HabitsView: React.FC = () => {
     setIsAddModalOpen(false);
   };
 
-  const handleDeleteHabit = (habitId: string, habitTitle: string) => {
-    if (window.confirm(`"${habitTitle}" alışkanlığını silmek istediğine emin misin?`)) {
+  const handleDeleteHabit = async (habitId: string, habitTitle: string) => {
+    const ok = await confirm({
+      title: 'Alışkanlığı Sil',
+      message: `"${habitTitle}" alışkanlığını silmek istediğine emin misin?`,
+      confirmLabel: 'Sil',
+      tone: 'danger',
+    });
+    if (ok) {
       setHabits((prev) => prev.filter((h) => h.id !== habitId));
     }
   };

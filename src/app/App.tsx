@@ -3,6 +3,9 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { ThemeProvider } from './providers/ThemeProvider';
 import { TaskProvider, useTasks } from './providers/TaskProvider';
+import { FocusProvider, useFocus } from './providers/FocusProvider';
+import { DialogProvider } from './providers/DialogProvider';
+import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { AppLayout } from '../components/layout/AppLayout';
 import { ActiveTab } from '../components/layout/Sidebar';
 import { TodayView } from '../features/today/TodayView';
@@ -16,21 +19,112 @@ import { CompletedView } from '../features/completed/CompletedView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { ProjectsView } from '../features/projects/ProjectsView';
 import { ClientsView } from '../features/clients/ClientsView';
+import { BacklogView } from '../features/backlog/BacklogView';
+import { WeeklyPlannerView } from '../features/weekly/WeeklyPlannerView';
 import { CompanionWidget } from '../features/widget/CompanionWidget';
 import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
+import { CommandPalette } from '../components/command/CommandPalette';
+import { PinLockOverlay } from '../components/security/PinLockOverlay';
+import { OnboardingModal } from '../components/onboarding/OnboardingModal';
+import { DailyShutdownModal } from '../components/rituals/DailyShutdownModal';
+import { WeeklyReviewModal } from '../components/rituals/WeeklyReviewModal';
 
 const DaliApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
-  const [isWidgetMode, setIsWidgetMode] = useState<boolean>(() => {
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isShutdownOpen, setIsShutdownOpen] = useState(false);
+  const [isWeeklyReviewOpen, setIsWeeklyReviewOpen] = useState(false);
+  const [windowMode] = useState<'main' | 'widget' | 'capture'>(() => {
     if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('mode') === 'widget';
+      const mode = new URLSearchParams(window.location.search).get('mode');
+      if (mode === 'widget') return 'widget';
+      if (mode === 'capture') return 'capture';
     }
-    return false;
+    return 'main';
   });
+  const [isSingleWindowWidget, setIsSingleWindowWidget] = useState(false);
+  const isWidgetMode = windowMode === 'widget' || isSingleWindowWidget;
 
-  const { addTask, todayStr, setSelectedDate } = useTasks();
+  const {
+    addTask,
+    todayStr,
+    setSelectedDate,
+    settings,
+    updateSettings,
+    allTasks,
+    isLoading,
+  } = useTasks();
+  const { timeLeft, totalSeconds, isRunning } = useFocus();
+
+  const focusBadge =
+    isRunning || timeLeft < totalSeconds ? (
+      <button
+        type="button"
+        onClick={() => setActiveTab('focus')}
+        title="Odak ekranına git"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          height: 26,
+          padding: '0 10px',
+          borderRadius: '999px',
+          border: '1px solid color-mix(in srgb, var(--accent) 45%, var(--border))',
+          background: 'var(--accent-soft)',
+          color: 'var(--accent)',
+          fontFamily: 'var(--font-mono)',
+          fontSize: '11px',
+          fontWeight: 600,
+          cursor: 'pointer',
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        <span
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            backgroundColor: isRunning ? 'var(--accent)' : 'var(--text-muted)',
+          }}
+        />
+        {`${String(Math.floor(timeLeft / 60)).padStart(2, '0')}:${String(timeLeft % 60).padStart(2, '0')}`}
+      </button>
+    ) : null;
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+  const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [hasAutoCheckedOnboarding, setHasAutoCheckedOnboarding] = useState(false);
+  const isPinLocked = Boolean(settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked);
+
+  useEffect(() => {
+    if (!settings.pin_lock_enabled || !settings.pin_hash) {
+      setPinUnlocked(true);
+    }
+  }, [settings.pin_lock_enabled, settings.pin_hash]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    invoke('set_pin_locked', { locked: isPinLocked }).catch(() => {});
+  }, [isPinLocked]);
+
+  useEffect(() => {
+    const handler = () => setIsWizardOpen(true);
+    window.addEventListener('dali:open-onboarding', handler);
+    return () => window.removeEventListener('dali:open-onboarding', handler);
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || hasAutoCheckedOnboarding) return;
+    setHasAutoCheckedOnboarding(true);
+    if (
+      isTauri() &&
+      !settings.onboarding_completed &&
+      allTasks.length === 0 &&
+      !isWidgetMode
+    ) {
+      setIsWizardOpen(true);
+    }
+  }, [isLoading, hasAutoCheckedOnboarding, settings.onboarding_completed, allTasks.length, isWidgetMode]);
 
   const invokeTauri = async (command: string) => {
     try {
@@ -51,14 +145,29 @@ const DaliApp: React.FC = () => {
   };
 
   const handleEnterWidgetMode = useCallback(async () => {
-    setIsWidgetMode(true);
+    if (isTauri()) {
+      try {
+        await invoke('open_widget_window');
+        return;
+      } catch {
+        // Fallback to resizing main window
+      }
+    }
+    setIsSingleWindowWidget(true);
     await invokeTauri('enter_widget_mode');
   }, []);
 
   const handleExitWidgetMode = useCallback(async () => {
-    setIsWidgetMode(false);
-    await invokeTauri('exit_widget_mode');
-  }, []);
+    if (windowMode === 'widget' && isTauri()) {
+      await invokeTauri('show_window');
+      await invokeTauri('close_widget_window');
+      return;
+    }
+    if (isSingleWindowWidget) {
+      setIsSingleWindowWidget(false);
+      await invokeTauri('exit_widget_mode');
+    }
+  }, [windowMode, isSingleWindowWidget]);
 
   const [wasMaxBeforeCapture, setWasMaxBeforeCapture] = useState(false);
 
@@ -94,6 +203,7 @@ const DaliApp: React.FC = () => {
     const setupTauriEvents = async () => {
       try {
         unlistenCapture = await listen('trigger-quick-capture', () => {
+          if (isPinLocked) return;
           handleOpenQuickCapture();
         });
       } catch (err) {
@@ -106,13 +216,17 @@ const DaliApp: React.FC = () => {
     return () => {
       if (unlistenCapture) unlistenCapture();
     };
-  }, [handleOpenQuickCapture]);
+  }, [handleOpenQuickCapture, isPinLocked]);
 
-  // Genel Klavye Kısayolları (Ctrl+Space, Ctrl+., Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+,, Ctrl+M)
+  // Genel Klavye Kısayolları (Ctrl+K, Ctrl+Space, Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+,, Ctrl+M)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isPinLocked) return;
       if (e.ctrlKey || e.metaKey) {
-        if (e.code === 'Space') {
+        if (e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          setIsCommandPaletteOpen((prev) => !prev);
+        } else if (e.code === 'Space') {
           e.preventDefault();
           if (isQuickCaptureOpen) {
             handleCloseQuickCapture();
@@ -148,7 +262,38 @@ const DaliApp: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isWidgetMode, handleEnterWidgetMode, handleExitWidgetMode]);
+  }, [
+    isPinLocked,
+    isQuickCaptureOpen,
+    handleOpenQuickCapture,
+    handleCloseQuickCapture,
+    isWidgetMode,
+    handleEnterWidgetMode,
+    handleExitWidgetMode,
+  ]);
+
+  if (isPinLocked && settings.pin_hash) {
+    return (
+      <PinLockOverlay
+        pinHash={settings.pin_hash}
+        onUnlock={() => setPinUnlocked(true)}
+      />
+    );
+  }
+
+  if (windowMode === 'capture') {
+    return (
+      <QuickCaptureModal
+        isOpen={true}
+        standalone={true}
+        todayStr={todayStr}
+        onClose={() => {
+          invokeTauri('close_quick_capture_window');
+        }}
+        onAddTask={addTask}
+      />
+    );
+  }
 
   if (isWidgetMode) {
     return <CompanionWidget onExpandToFull={handleExitWidgetMode} />;
@@ -159,10 +304,33 @@ const DaliApp: React.FC = () => {
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onToggleWidgetMode={handleEnterWidgetMode}
+      onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+      onOpenQuickCapture={handleOpenQuickCapture}
+      focusBadge={focusBadge}
       immersive={activeTab === 'clients'}
-      wide={activeTab === 'today' || activeTab === 'calendar' || activeTab === 'projects'}
+      wide={
+        activeTab === 'today' ||
+        activeTab === 'weekly' ||
+        activeTab === 'backlog' ||
+        activeTab === 'calendar' ||
+        activeTab === 'projects' ||
+        activeTab === 'notes' ||
+        activeTab === 'analytics'
+      }
     >
-      {activeTab === 'today' && <TodayView />}
+      {activeTab === 'today' && (
+        <TodayView onOpenDailyShutdown={() => setIsShutdownOpen(true)} />
+      )}
+      {activeTab === 'backlog' && <BacklogView onOpenToday={() => setActiveTab('today')} />}
+      {activeTab === 'weekly' && (
+        <WeeklyPlannerView
+          onOpenDayInTodayView={(dateStr) => {
+            setSelectedDate(dateStr);
+            setActiveTab('today');
+          }}
+          onOpenWeeklyReview={() => setIsWeeklyReviewOpen(true)}
+        />
+      )}
       {activeTab === 'calendar' && (
         <CalendarView
           onOpenDayInTodayView={(dateStr) => {
@@ -188,17 +356,64 @@ const DaliApp: React.FC = () => {
         onClose={handleCloseQuickCapture}
         onAddTask={addTask}
       />
+
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        onNavigate={setActiveTab}
+        onOpenQuickCapture={handleOpenQuickCapture}
+        onToggleWidgetMode={handleEnterWidgetMode}
+        onOpenOnboarding={() => setIsWizardOpen(true)}
+        onOpenDailyShutdown={() => setIsShutdownOpen(true)}
+        onOpenWeeklyReview={() => setIsWeeklyReviewOpen(true)}
+      />
+
+      <DailyShutdownModal
+        isOpen={isShutdownOpen}
+        onClose={() => setIsShutdownOpen(false)}
+      />
+
+      <WeeklyReviewModal
+        isOpen={isWeeklyReviewOpen}
+        onClose={() => setIsWeeklyReviewOpen(false)}
+      />
+
+      <OnboardingModal
+        isOpen={isWizardOpen}
+        initialSettings={settings}
+        onComplete={async (updates) => {
+          await updateSettings(updates);
+          setIsWizardOpen(false);
+        }}
+        onSkip={async () => {
+          await updateSettings({ onboarding_completed: true });
+          setIsWizardOpen(false);
+        }}
+      />
+
+      {settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked && (
+        <PinLockOverlay
+          pinHash={settings.pin_hash}
+          onUnlock={() => setPinUnlocked(true)}
+        />
+      )}
     </AppLayout>
   );
 };
 
 export const App: React.FC = () => {
   return (
-    <ThemeProvider>
-      <TaskProvider>
-        <DaliApp />
-      </TaskProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <DialogProvider>
+          <TaskProvider>
+            <FocusProvider>
+              <DaliApp />
+            </FocusProvider>
+          </TaskProvider>
+        </DialogProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 };
 

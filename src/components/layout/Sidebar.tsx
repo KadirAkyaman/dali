@@ -7,16 +7,25 @@ import {
   RotateCw,
   BarChart3,
   CalendarDays,
+  CalendarRange,
   CheckCircle2,
   Settings2,
   Minimize2,
   FolderKanban,
   CircleDollarSign,
+  Inbox,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
+import { useTasks } from '../../app/providers/TaskProvider';
+import { OptionalModuleKey } from '../../types/settings';
+import { localClientRepository } from '../../repositories/localClientRepository';
 import styles from './Sidebar.module.css';
 
 export type ActiveTab =
   | 'today'
+  | 'backlog'
+  | 'weekly'
   | 'calendar'
   | 'projects'
   | 'clients'
@@ -32,126 +41,169 @@ interface SidebarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   onToggleWidgetMode?: () => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onToggleWidgetMode }) => {
+interface NavEntry {
+  id: ActiveTab;
+  label: string;
+  icon: React.FC<{ className?: string }>;
+  moduleKey?: OptionalModuleKey;
+  badge?: number;
+  badgeTone?: 'accent' | 'danger';
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeTab,
+  onTabChange,
+  onToggleWidgetMode,
+  collapsed = false,
+  onToggleCollapse,
+}) => {
+  const { allTasks, backlogTasks, todayStr, settings } = useTasks();
+
+  const todayPendingCount = allTasks.filter(
+    (t) => t.scheduled_date === todayStr && t.status === 'open'
+  ).length;
+  const backlogPendingCount = backlogTasks.filter((t) => t.status === 'open').length;
+  const overdueClientsCount = localClientRepository.getOverdueAlerts(todayStr).length;
+
+  const groups: { title: string; items: NavEntry[] }[] = [
+    {
+      title: 'Planlama',
+      items: [
+        {
+          id: 'today',
+          label: 'Günlük Akış',
+          icon: CalendarCheck2,
+          badge: todayPendingCount || undefined,
+          badgeTone: 'accent',
+        },
+        {
+          id: 'backlog',
+          label: 'Bekleme Havuzu',
+          icon: Inbox,
+          moduleKey: 'backlog',
+          badge: backlogPendingCount || undefined,
+          badgeTone: 'accent',
+        },
+        { id: 'weekly', label: 'Haftalık Plan', icon: CalendarRange, moduleKey: 'weekly' },
+        { id: 'calendar', label: 'Takvim', icon: CalendarDays },
+        { id: 'routines', label: 'Tekrarlananlar', icon: RotateCw, moduleKey: 'routines' },
+      ],
+    },
+    {
+      title: 'Çalışma Alanı',
+      items: [
+        { id: 'projects', label: 'Projeler', icon: FolderKanban, moduleKey: 'projects' },
+        { id: 'notes', label: 'Notlar', icon: FileText, moduleKey: 'notes' },
+        { id: 'focus', label: 'Odaklan', icon: Timer, moduleKey: 'focus' },
+      ],
+    },
+    {
+      title: 'Takip & Finans',
+      items: [
+        { id: 'habits', label: 'Alışkanlıklar', icon: Flame, moduleKey: 'habits' },
+        {
+          id: 'clients',
+          label: 'Finans',
+          icon: CircleDollarSign,
+          moduleKey: 'clients',
+          badge: overdueClientsCount || undefined,
+          badgeTone: 'danger',
+        },
+        { id: 'analytics', label: 'İstatistikler', icon: BarChart3, moduleKey: 'analytics' },
+        { id: 'completed', label: 'Tamamlananlar', icon: CheckCircle2 },
+      ],
+    },
+  ];
+
+  const enabledModules = settings.enabled_modules;
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => !item.moduleKey || enabledModules?.[item.moduleKey] !== false
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
+
   return (
-    <aside className={styles.sidebar}>
-      <div>
-        <nav className={styles.navGroup}>
-          <button
-            className={`${styles.navItem} ${activeTab === 'today' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('today')}
-            aria-label="Günlük Akış"
-          >
-            <CalendarCheck2 className={styles.navItemIcon} />
-            <span>Günlük Akış</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'calendar' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('calendar')}
-            aria-label="Takvim"
-          >
-            <CalendarDays className={styles.navItemIcon} />
-            <span>Takvim</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'projects' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('projects')}
-            aria-label="Projeler"
-          >
-            <FolderKanban className={styles.navItemIcon} />
-            <span>Projeler</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'clients' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('clients')}
-            aria-label="Finans"
-          >
-            <CircleDollarSign className={styles.navItemIcon} />
-            <span>Finans</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'focus' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('focus')}
-            aria-label="Odaklan"
-          >
-            <Timer className={styles.navItemIcon} />
-            <span>Odaklan</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'habits' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('habits')}
-            aria-label="Alışkanlıklar"
-          >
-            <Flame className={styles.navItemIcon} />
-            <span>Alışkanlıklar</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'notes' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('notes')}
-            aria-label="Notlar"
-          >
-            <FileText className={styles.navItemIcon} />
-            <span>Notlar</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'routines' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('routines')}
-            aria-label="Tekrarlananlar"
-          >
-            <RotateCw className={styles.navItemIcon} />
-            <span>Tekrarlananlar</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'analytics' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('analytics')}
-            aria-label="İstatistikler"
-          >
-            <BarChart3 className={styles.navItemIcon} />
-            <span>İstatistikler</span>
-          </button>
-
-          <button
-            className={`${styles.navItem} ${activeTab === 'completed' ? styles.navItemActive : ''}`}
-            onClick={() => onTabChange('completed')}
-            aria-label="Tamamlananlar"
-          >
-            <CheckCircle2 className={styles.navItemIcon} />
-            <span>Tamamlananlar</span>
-          </button>
-        </nav>
+    <aside className={`${styles.sidebar} ${collapsed ? styles.sidebarCollapsed : ''}`}>
+      <div className={styles.scrollArea}>
+        {visibleGroups.map((group) => (
+          <div key={group.title} className={styles.section}>
+            {!collapsed && <span className={styles.sectionLabel}>{group.title}</span>}
+            <nav className={styles.navGroup} aria-label={group.title}>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
+                    onClick={() => onTabChange(item.id)}
+                    aria-label={item.label}
+                    title={collapsed ? item.label : undefined}
+                  >
+                    <Icon className={styles.navItemIcon} />
+                    {!collapsed && <span className={styles.navLabel}>{item.label}</span>}
+                    {!collapsed && item.badge !== undefined && (
+                      <span
+                        className={`${styles.badge} ${
+                          item.badgeTone === 'danger' ? styles.badgeDanger : styles.badgeAccent
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        ))}
       </div>
 
       <div className={styles.bottomGroup}>
         {onToggleWidgetMode && (
           <button
+            type="button"
             className={styles.navItem}
             onClick={onToggleWidgetMode}
             aria-label="Mini Pencere Modu"
             title="Mini pencere görünümüne geç (Ctrl + M)"
           >
             <Minimize2 className={styles.navItemIcon} />
-            <span>Mini Mod</span>
+            {!collapsed && <span className={styles.navLabel}>Mini Mod</span>}
           </button>
         )}
 
         <button
+          type="button"
           className={`${styles.navItem} ${activeTab === 'settings' ? styles.navItemActive : ''}`}
           onClick={() => onTabChange('settings')}
           aria-label="Ayarlar"
+          title={collapsed ? 'Ayarlar' : undefined}
         >
           <Settings2 className={styles.navItemIcon} />
-          <span>Ayarlar</span>
+          {!collapsed && <span className={styles.navLabel}>Ayarlar</span>}
         </button>
+
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className={styles.collapseBtn}
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? 'Kenar çubuğunu genişlet' : 'Kenar çubuğunu daralt'}
+            title={collapsed ? 'Kenar çubuğunu genişlet' : 'Kenar çubuğunu daralt'}
+          >
+            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+            {!collapsed && <span>Daralt</span>}
+          </button>
+        )}
       </div>
     </aside>
   );

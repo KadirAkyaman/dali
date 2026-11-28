@@ -9,9 +9,14 @@ export function getTodayDateString(referenceDate: Date = new Date()): string {
 }
 
 /**
- * Checks if a given date string ('YYYY-MM-DD') is before today's date
+ * Checks if a given date string ('YYYY-MM-DD') is before today's date.
+ * Unscheduled (null/empty) Backlog tasks are never considered past-day read-only.
  */
-export function isPastDate(targetDate: string, today: string = getTodayDateString()): boolean {
+export function isPastDate(
+  targetDate: string | null | undefined,
+  today: string = getTodayDateString()
+): boolean {
+  if (!targetDate) return false;
   if (targetDate === today) return false;
   return isBefore(startOfDay(parseISO(targetDate)), startOfDay(parseISO(today)));
 }
@@ -19,14 +24,22 @@ export function isPastDate(targetDate: string, today: string = getTodayDateStrin
 /**
  * Checks if a given date string is today
  */
-export function isTodayDate(targetDate: string, today: string = getTodayDateString()): boolean {
+export function isTodayDate(
+  targetDate: string | null | undefined,
+  today: string = getTodayDateString()
+): boolean {
+  if (!targetDate) return false;
   return targetDate === today || isSameDay(parseISO(targetDate), parseISO(today));
 }
 
 /**
  * Checks if a given date string is after today
  */
-export function isFutureDate(targetDate: string, today: string = getTodayDateString()): boolean {
+export function isFutureDate(
+  targetDate: string | null | undefined,
+  today: string = getTodayDateString()
+): boolean {
+  if (!targetDate) return false;
   if (targetDate === today) return false;
   return isAfter(startOfDay(parseISO(targetDate)), startOfDay(parseISO(today)));
 }
@@ -34,7 +47,8 @@ export function isFutureDate(targetDate: string, today: string = getTodayDateStr
 /**
  * Formats a date string for display in Turkish (e.g. "12 Kasım 2026, Perşembe")
  */
-export function formatDisplayDate(dateStr: string, includeYear: boolean = false): string {
+export function formatDisplayDate(dateStr: string | null | undefined, includeYear: boolean = false): string {
+  if (!dateStr) return 'Planlanmamış';
   try {
     const d = parseISO(dateStr);
     const pattern = includeYear ? 'd MMMM yyyy, EEEE' : 'd MMMM, EEEE';

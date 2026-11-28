@@ -1,13 +1,20 @@
 import { Task } from '../../types/task';
 import { AppSettings } from '../../types/settings';
 import { getTodayDateString } from '../date/dateService';
+import { NotificationService } from '../../services/notificationService';
+
+function parseHourMinute(hhmm: string): { h: number; m: number } | null {
+  const parts = hhmm.split(':');
+  if (parts.length < 2) return null;
+  const h = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return { h, m };
+}
 
 export class ReminderService {
   private static sentNotificationIds: Set<string> = new Set();
 
-  /**
-   * Checks if current time is inside quiet hours
-   */
   static isQuietHours(settings: AppSettings, now: Date = new Date()): boolean {
     if (!settings.quiet_hours_enabled) return false;
 
@@ -20,15 +27,41 @@ export class ReminderService {
 
     if (startMinutes <= endMinutes) {
       return currentMinutes >= startMinutes && currentMinutes <= endMinutes;
-    } else {
-      // Overnight (e.g. 22:00 to 08:00)
-      return currentMinutes >= startMinutes || currentMinutes <= endMinutes;
+    }
+    return currentMinutes >= startMinutes || currentMinutes <= endMinutes;
+  }
+
+  static getEffectiveTriggerTime(task: Pick<Task, 'reminder_at' | 'remind_before_minutes'>): string | null {
+    if (!task.reminder_at) return null;
+    const raw = task.reminder_at.includes('T')
+      ? task.reminder_at.substring(11, 16)
+      : task.reminder_at;
+    const parsed = parseHourMinute(raw);
+    if (!parsed) return raw;
+
+    const lead = Math.max(0, task.remind_before_minutes || 0);
+    const effectiveMinutes = Math.max(0, parsed.h * 60 + parsed.m - lead);
+    const hh = String(Math.floor(effectiveMinutes / 60)).padStart(2, '0');
+    const mm = String(effectiveMinutes % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  static computeSnoozedReminderTime(snoozeMinutes: number, now: Date = new Date()): string {
+    const currentTotal = now.getHours() * 60 + now.getMinutes();
+    const targetTotal = Math.min(23 * 60 + 59, Math.max(0, currentTotal + snoozeMinutes));
+    const hh = String(Math.floor(targetTotal / 60)).padStart(2, '0');
+    const mm = String(targetTotal % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  static clearTaskSentCache(taskId: string): void {
+    for (const key of Array.from(this.sentNotificationIds)) {
+      if (key.startsWith(`${taskId}_`)) {
+        this.sentNotificationIds.delete(key);
+      }
     }
   }
 
-  /**
-   * Evaluates due tasks for notification
-   */
   static getDueTasks(
     tasks: Task[],
     settings: AppSettings,
@@ -45,17 +78,14 @@ export class ReminderService {
     return tasks.filter((task) => {
       if (task.status === 'completed') return false;
       if (task.scheduled_date !== todayStr) return false;
-      if (!task.reminder_at) return false;
 
-      // task.reminder_at can be "HH:mm" or full ISO
-      const reminderTime = task.reminder_at.includes('T')
-        ? task.reminder_at.substring(11, 16)
-        : task.reminder_at;
+      const triggerTime = this.getEffectiveTriggerTime(task);
+      if (!triggerTime) return false;
 
-      const notificationKey = `${task.id}_${todayStr}_${reminderTime}`;
+      const notificationKey = `${task.id}_${todayStr}_${triggerTime}`;
       if (this.sentNotificationIds.has(notificationKey)) return false;
 
-      if (reminderTime === currentHourMin) {
+      if (triggerTime === currentHourMin) {
         this.sentNotificationIds.add(notificationKey);
         return true;
       }
@@ -63,17 +93,11 @@ export class ReminderService {
     });
   }
 
-  /**
-   * Dispatches system notification
-   */
   static async sendNotification(task: Task): Promise<void> {
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
-
-    if (Notification.permission === 'granted') {
-      new Notification('Dali Hatırlatıcı', {
-        body: task.title,
-        icon: '/vite.svg',
-      });
-    }
+    const body =
+      task.remind_before_minutes && task.remind_before_minutes > 0
+        ? `${task.title} (${task.remind_before_minutes} dk sonra)`
+        : task.title;
+    await NotificationService.sendNotification('Dali Hatırlatıcı', body);
   }
 }

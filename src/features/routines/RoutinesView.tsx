@@ -9,6 +9,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { useDialog } from '../../app/providers/DialogProvider';
+import { persistCollection } from '../../services/storageBridge';
 import {
   DayRoutine,
   DAYS_OF_WEEK,
@@ -23,7 +25,15 @@ import { ModernTimePicker } from '../../components/ui/ModernTimePicker';
 import styles from './RoutinesView.module.css';
 
 export const RoutinesView: React.FC = () => {
-  const { todayStr, addTask } = useTasks();
+  const {
+    todayStr,
+    addTask,
+    setFeedback,
+    recurrenceRules,
+    updateRecurrenceRule,
+    deleteRecurrenceRule,
+  } = useTasks();
+  const { confirm } = useDialog();
 
   // Load weekly routines
   const [routines, setRoutines] = useState<DayRoutine[]>(() => {
@@ -48,14 +58,28 @@ export const RoutinesView: React.FC = () => {
   const [newRepeatWeekly, setNewRepeatWeekly] = useState(true);
   const [syncedToday, setSyncedToday] = useState(false);
 
-  // Sync to localStorage
+  // Sync to localStorage & SQLite
   useEffect(() => {
     try {
-      localStorage.setItem('dali_weekly_routines', JSON.stringify(routines));
+      persistCollection('dali_weekly_routines', routines);
     } catch (e) {
       console.error('Haftalık rutinler kaydedilemedi:', e);
     }
   }, [routines]);
+
+  useEffect(() => {
+    const syncHandler = () => {
+      try {
+        const saved = localStorage.getItem('dali_weekly_routines');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length === 7) setRoutines(parsed);
+        }
+      } catch {}
+    };
+    window.addEventListener('dali:storage-synced', syncHandler);
+    return () => window.removeEventListener('dali:storage-synced', syncHandler);
+  }, []);
 
   // Determine current day of week (1 = Mon, ..., 7 = Sun)
   const currentDayOfWeek = (() => {
@@ -132,7 +156,7 @@ export const RoutinesView: React.FC = () => {
   const handleApplyTodayRoutines = async () => {
     const todayRoutine = routines.find((r) => r.dayNumber === currentDayOfWeek);
     if (!todayRoutine || todayRoutine.tasks.length === 0) {
-      alert('Bugün için kayıtlı bir tekrarlanan rutin görev bulunmuyor.');
+      setFeedback('Bugün için kayıtlı bir tekrarlanan rutin görev bulunmuyor.');
       return;
     }
 
@@ -340,6 +364,64 @@ export const RoutinesView: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Aktif Tekrar Kuralları Yönetimi (B5) */}
+      <section className={styles.rulesSection}>
+        <div className={styles.rulesHeader}>
+          <h2 className={styles.rulesTitle}>Otomatik Görev Tekrar Kuralları ({recurrenceRules.length})</h2>
+        </div>
+
+        {recurrenceRules.length === 0 ? (
+          <div className={styles.emptyState}>
+            Görev eklerken tekrar seçtiğinizde oluşan gelişmiş kurallar burada yönetilir.
+          </div>
+        ) : (
+          recurrenceRules.map((rule) => (
+            <div key={rule.id} className={styles.ruleRow}>
+              <div className={styles.ruleInfo}>
+                <span className={styles.ruleName}>
+                  {rule.title} {!rule.is_active ? '(Duraklatıldı)' : ''}
+                </span>
+                <span className={styles.ruleMeta}>
+                  {rule.frequency === 'daily'
+                    ? `Her ${rule.interval || 1} günde bir`
+                    : rule.frequency === 'weekdays'
+                    ? 'Hafta içi (Pzt-Cum)'
+                    : rule.frequency === 'weekly'
+                    ? `Her ${rule.interval || 1} haftada bir${rule.weekdays?.length ? ` · Günler: ${rule.weekdays.join(',')}` : ''}`
+                    : `Her ay ${rule.month_day || rule.start_date.slice(8)}. gün`}
+                  {rule.end_date ? ` · Bitiş: ${rule.end_date}` : ''}
+                </span>
+              </div>
+
+              <div className={styles.ruleActions}>
+                <button
+                  type="button"
+                  className={styles.ruleBtn}
+                  onClick={() => updateRecurrenceRule(rule.id, { is_active: !rule.is_active })}
+                >
+                  {rule.is_active ? 'Duraklat' : 'Devam Ettir'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.ruleBtn}
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: 'Tekrar Kuralını Sil',
+                      message: `"${rule.title}" tekrar kuralı kalıcı olarak kaldırılacak.`,
+                      confirmLabel: 'Sil',
+                      tone: 'danger',
+                    });
+                    if (ok) await deleteRecurrenceRule(rule.id);
+                  }}
+                >
+                  Sil
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </section>
     </div>
   );
 };

@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Search } from 'lucide-react';
+import { Check, CheckCircle2, Search } from 'lucide-react';
 import { Task } from '../../types/task';
 import { LocalTaskRepository } from '../../repositories/localRepository';
 import { formatDisplayDate } from '../../domain/date/dateService';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Badge } from '../../components/ui/Badge';
+import { EmptyState } from '../../components/ui/EmptyState';
 import styles from './CompletedView.module.css';
 
 const taskRepo = new LocalTaskRepository();
@@ -23,10 +26,9 @@ export const CompletedView: React.FC = () => {
     task.title.toLowerCase().includes(searchQuery.toLowerCase().trim())
   );
 
-  // Tarihe göre gruplandırma
   const groupedTasks: Record<string, Task[]> = {};
   filteredTasks.forEach((task) => {
-    const key = task.scheduled_date;
+    const key = task.scheduled_date || (task.completed_at ? task.completed_at.slice(0, 10) : 'Bekleme Havuzu');
     if (!groupedTasks[key]) {
       groupedTasks[key] = [];
     }
@@ -35,12 +37,17 @@ export const CompletedView: React.FC = () => {
 
   return (
     <div className={styles.container}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>Tamamlananlar</h1>
-        <span className={styles.subTitle}>
-          Tamamladığın işlerin sakin ve düzenli kaydı.
-        </span>
-      </header>
+      <PageHeader
+        eyebrow="Arşiv"
+        title="Tamamlananlar"
+        subtitle="Tamamladığın işlerin sakin ve düzenli kaydı."
+        icon={<CheckCircle2 size={18} />}
+        badge={
+          completedTasks.length > 0 ? (
+            <Badge tone="success">{completedTasks.length} görev</Badge>
+          ) : undefined
+        }
+      />
 
       {completedTasks.length > 0 && (
         <div className={styles.searchBar}>
@@ -56,33 +63,39 @@ export const CompletedView: React.FC = () => {
       )}
 
       {loading ? (
-        <div className={styles.emptyState}>Tamamlanan görevler yükleniyor...</div>
+        <EmptyState icon={<CheckCircle2 size={20} />} title="Tamamlanan görevler yükleniyor..." />
       ) : completedTasks.length === 0 ? (
-        <div className={styles.emptyState}>
-          Tamamladığın görevler burada görünecek.
-        </div>
+        <EmptyState
+          icon={<CheckCircle2 size={20} />}
+          title="Henüz tamamlanan görev yok"
+          description="Tamamladığın görevler burada tarih sırasıyla görünecek."
+        />
       ) : filteredTasks.length === 0 ? (
-        <div className={styles.emptyState}>
-          Bu aramayla eşleşen görev bulunamadı.
-        </div>
+        <EmptyState
+          icon={<Search size={20} />}
+          title="Eşleşen görev bulunamadı"
+          description="Farklı bir arama terimi deneyebilirsin."
+        />
       ) : (
         Object.entries(groupedTasks).map(([dateStr, tasks]) => (
           <div key={dateStr} className={styles.dateGroup}>
             <div className={styles.groupDateHeader}>{formatDisplayDate(dateStr)}</div>
-            {tasks.map((t) => (
-              <div key={t.id} className={styles.completedItem}>
-                <Check size={16} className={styles.checkIcon} strokeWidth={2.5} />
-                <span className={styles.taskTitle}>{t.title}</span>
-                {t.completed_at && (
-                  <span className={styles.time}>
-                    {new Date(t.completed_at).toLocaleTimeString('tr-TR', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                )}
-              </div>
-            ))}
+            <div className={styles.completedList}>
+              {tasks.map((t) => (
+                <div key={t.id} className={styles.completedItem}>
+                  <Check size={16} className={styles.checkIcon} strokeWidth={2.5} />
+                  <span className={styles.taskTitle}>{t.title}</span>
+                  {t.completed_at && (
+                    <span className={styles.time}>
+                      {new Date(t.completed_at).toLocaleTimeString('tr-TR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         ))
       )}

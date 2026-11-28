@@ -1,25 +1,50 @@
-import React, { useEffect, useState } from 'react';
-import { X, Plus, Trash2, CheckCircle2 } from 'lucide-react';
-import { Client, MonthlyBillingRecord, CURRENCY_SYMBOLS, MONTH_NAMES_TR } from '../../types/client';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Edit2,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  Client,
+  CURRENCY_SYMBOLS,
+  MONTH_NAMES_TR,
+  PaymentInstallment,
+} from '../../types/client';
+import { FocusSession } from '../../types/focus';
+import { computeBillableHoursAmount } from '../../domain/finance/financeService';
+import { useDialog } from '../../app/providers/DialogProvider';
 import styles from './PaymentRecordModal.module.css';
 
 interface PaymentRecordModalProps {
   client: Client;
-  yearMonth: string; // "YYYY-MM"
+  yearMonth: string; // e.g. "2026-11"
   todayStr: string;
+  focusSessions?: FocusSession[];
   onClose: () => void;
-  onAddPayment: (amount: number, paidDate: string, note?: string, method?: string) => void;
+  onAddPayment: (amount: number, paidDate: string, note: string, method: string) => void;
   onMarkFullPaid: () => void;
   onResetPayment: () => void;
   onToggleInvoice: (invoiceNumber?: string) => void;
-  onSaveMonthNotes: (notes: string) => void;
-  onSetMonthCollectionIncomplete: (incomplete: boolean, remainingAmount: number) => void;
+  onSaveMonthNotes?: (notes: string) => void;
+  onSetMonthCollectionIncomplete?: (incomplete: boolean, remainingAmount?: number) => void;
+  onUpdateInstallment?: (
+    installmentId: string,
+    updates: Partial<Pick<PaymentInstallment, 'amount' | 'paid_date' | 'note' | 'method'>>
+  ) => void;
+  onDeleteInstallment?: (installmentId: string) => void;
+  onImportBillableHours?: (amount: number, sessionIds: string[]) => void;
 }
 
 export const PaymentRecordModal: React.FC<PaymentRecordModalProps> = ({
   client,
   yearMonth,
   todayStr,
+  focusSessions = [],
   onClose,
   onAddPayment,
   onMarkFullPaid,
@@ -27,273 +52,479 @@ export const PaymentRecordModal: React.FC<PaymentRecordModalProps> = ({
   onToggleInvoice,
   onSaveMonthNotes,
   onSetMonthCollectionIncomplete,
+  onUpdateInstallment,
+  onDeleteInstallment,
+  onImportBillableHours,
 }) => {
+  const { confirm } = useDialog();
   const [yearStr, monthStr] = yearMonth.split('-');
-  const monthNum = parseInt(monthStr, 10);
-  const monthName = MONTH_NAMES_TR[monthNum - 1];
+  const year = parseInt(yearStr, 10);
+  const monthIdx = parseInt(monthStr, 10) - 1;
+  const monthName = `${MONTH_NAMES_TR[monthIdx]} ${year}`;
+  const currencySymbol = CURRENCY_SYMBOLS[client.currency] || '₺';
 
-  const record: MonthlyBillingRecord = client.records[yearMonth] || {
-    month: monthNum,
-    year: parseInt(yearStr, 10),
+  const record = client.records[yearMonth] || {
+    month: monthIdx + 1,
+    year,
     target_amount: client.is_variable_fee ? 0 : client.monthly_retainer,
     installments: [],
     status: 'pending',
+    is_invoiced: false,
   };
 
   const totalPaid = record.installments.reduce((sum, i) => sum + i.amount, 0);
+  const effectiveTarget = record.target_amount > 0 ? record.target_amount : totalPaid;
   const remaining = client.is_variable_fee
-    ? (record.is_collection_incomplete ? Math.max(0, record.remaining_amount ?? record.target_amount - totalPaid) : totalPaid > 0 ? 0 : null)
+    ? record.is_collection_incomplete
+      ? Math.max(0, record.remaining_amount ?? Math.max(0, effectiveTarget - totalPaid))
+      : Math.max(0, record.target_amount - totalPaid)
     : Math.max(0, record.target_amount - totalPaid);
-  const currencySymbol = CURRENCY_SYMBOLS[client.currency] || '₺';
 
-  // New partial payment form
-  const [amountInput, setAmountInput] = useState<string>(remaining !== null && remaining > 0 ? String(remaining) : '');
-  const [dateInput, setDateInput] = useState<string>(todayStr);
-  const [noteInput, setNoteInput] = useState<string>('');
-  const [methodInput, setMethodInput] = useState<string>('Havale/EFT');
-
-  // Invoice form
-  const [invoiceNo, setInvoiceNo] = useState<string>(record.invoice_number || '');
-  const [monthNotes, setMonthNotes] = useState<string>(record.custom_notes || '');
-  const [collectionIncomplete, setCollectionIncomplete] = useState(Boolean(record.is_collection_incomplete));
-  const [remainingInput, setRemainingInput] = useState(record.remaining_amount ? String(record.remaining_amount) : '');
+  const [amount, setAmount] = useState(remaining > 0 ? String(remaining) : '');
+  const [paidDate, setPaidDate] = useState(todayStr);
+  const [method, setMethod] = useState('Havale/EFT');
+  const [note, setNote] = useState('');
+  const [invoiceNumber, setInvoiceNumber] = useState(record.invoice_number || '');
+  const [monthNotes, setMonthNotes] = useState(record.custom_notes || '');
+  const [notesSaved, setNotesSaved] = useState(false);
+  const [collectionIncomplete, setCollectionIncomplete] = useState(
+    Boolean(record.is_collection_incomplete)
+  );
+  const [outstandingInput, setOutstandingInput] = useState(
+    record.remaining_amount ? String(record.remaining_amount) : ''
+  );
   const [collectionError, setCollectionError] = useState('');
 
+  // Taksit satır içi düzenleme durumu
+  const [editingInstId, setEditingInstId] = useState<string | null>(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editMethod, setEditMethod] = useState('Havale/EFT');
+  const [editNote, setEditNote] = useState('');
+
   useEffect(() => {
-    setCollectionIncomplete(Boolean(record.is_collection_incomplete));
-    setRemainingInput(record.remaining_amount ? String(record.remaining_amount) : '');
-  }, [client.id, yearMonth, record.is_collection_incomplete, record.remaining_amount]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-  const handleCreateInstallment = (e: React.FormEvent) => {
+  const unbilledBillable = useMemo(() => {
+    const rate = client.hourly_rate || 0;
+    if (!rate || rate <= 0) return null;
+    const result = computeBillableHoursAmount(focusSessions, client.id, rate, yearMonth);
+    return result.sessionIds.length > 0 ? result : null;
+  }, [focusSessions, client.id, client.hourly_rate, yearMonth]);
+
+  const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedAmount = parseFloat(amountInput);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) return;
-
-    onAddPayment(parsedAmount, dateInput, noteInput.trim() || undefined, methodInput);
-    setNoteInput('');
-    setAmountInput('');
+    const val = parseFloat(amount);
+    if (!val || val <= 0) return;
+    onAddPayment(val, paidDate, note, method);
+    setAmount('');
+    setNote('');
   };
 
-  const saveCollectionState = () => {
-    const outstanding = Number(remainingInput);
-    if (collectionIncomplete && (!Number.isFinite(outstanding) || outstanding <= 0)) {
-      setCollectionError('Kalan alacak tutarını gir.');
+  const handleSaveNotes = () => {
+    onSaveMonthNotes?.(monthNotes);
+    setNotesSaved(true);
+    setTimeout(() => setNotesSaved(false), 1600);
+  };
+
+  const handleSaveCollectionStatus = (incomplete: boolean) => {
+    const parsedRemaining = parseFloat(outstandingInput || '0');
+    if (incomplete && (!parsedRemaining || parsedRemaining <= 0)) {
+      setCollectionError('Lütfen kalan alacak tutarını girin.');
       return;
     }
     setCollectionError('');
-    onSetMonthCollectionIncomplete(collectionIncomplete, collectionIncomplete ? outstanding : 0);
+    onSetMonthCollectionIncomplete?.(incomplete, incomplete ? parsedRemaining : 0);
+  };
+
+  const startEditingInstallment = (inst: PaymentInstallment) => {
+    setEditingInstId(inst.id);
+    setEditAmount(String(inst.amount));
+    setEditDate(inst.paid_date);
+    setEditMethod(inst.method || 'Havale/EFT');
+    setEditNote(inst.note || '');
+  };
+
+  const saveEditedInstallment = (installmentId: string) => {
+    const parsed = parseFloat(editAmount);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    onUpdateInstallment?.(installmentId, {
+      amount: parsed,
+      paid_date: editDate || todayStr,
+      method: editMethod,
+      note: editNote.trim() || null,
+    });
+    setEditingInstId(null);
+  };
+
+  const handleDeleteInstallment = async (inst: PaymentInstallment) => {
+    const ok = await confirm({
+      title: 'Taksit Kaydını Sil',
+      message: `${inst.amount.toLocaleString('tr-TR')} ${currencySymbol} tutarındaki ödeme kaydını silmek istiyor musunuz?`,
+      confirmLabel: 'Sil',
+      cancelLabel: 'Vazgeç',
+      tone: 'danger',
+    });
+    if (ok) {
+      onDeleteInstallment?.(inst.id);
+    }
+  };
+
+  const handleResetAll = async () => {
+    const ok = await confirm({
+      title: 'Ay Tahsilatını Sıfırla',
+      message: 'Bu aya ait tüm taksit kayıtları temizlenecektir. Emin misiniz?',
+      confirmLabel: 'Sıfırla',
+      cancelLabel: 'Vazgeç',
+      tone: 'danger',
+    });
+    if (ok) onResetPayment();
   };
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+    <div
+      className={styles.backdrop}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className={styles.modal} role="dialog" aria-modal="true" aria-label={`${client.name} - ${monthName}`}>
         <div className={styles.header}>
           <div>
             <span className={styles.clientTag}>{client.name}</span>
-            <h3 className={styles.title}>
-              {monthName} {yearStr} Tahsilat & Ödeme Girişi
-            </h3>
+            <h2 className={styles.title}>{monthName} Tahsilat Detayı</h2>
           </div>
-          <button type="button" className={styles.closeBtn} onClick={onClose}>
-            <X size={16} />
+          <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Kapat">
+            <X size={18} />
           </button>
         </div>
 
-        {/* Tutar & İlerleme Özeti */}
         <div className={styles.summaryCard}>
           <div className={styles.summaryCol}>
-            <span className={styles.summaryLabel}>Hedef Ücret</span>
+            <span className={styles.summaryLabel}>Hedef Tutar</span>
             <span className={styles.summaryValue}>
-              {client.is_variable_fee && record.target_amount <= 0 ? 'Değişken' : `${record.target_amount.toLocaleString('tr-TR')} ${currencySymbol}`}
+              {record.target_amount > 0
+                ? `${record.target_amount.toLocaleString('tr-TR')} ${currencySymbol}`
+                : 'Değişken'}
             </span>
           </div>
-
           <div className={styles.summaryCol}>
             <span className={styles.summaryLabel}>Tahsil Edilen</span>
             <span className={styles.summaryValueSuccess}>
               {totalPaid.toLocaleString('tr-TR')} {currencySymbol}
             </span>
           </div>
-
           <div className={styles.summaryCol}>
             <span className={styles.summaryLabel}>Kalan Bakiye</span>
-            <span className={remaining !== null && remaining > 0 ? styles.summaryValueDanger : styles.summaryValueSuccess}>
-              {remaining === null ? 'Belirtilmedi' : `${remaining.toLocaleString('tr-TR')} ${currencySymbol}`}
+            <span className={remaining > 0 ? styles.summaryValueDanger : styles.summaryValueSuccess}>
+              {remaining.toLocaleString('tr-TR')} {currencySymbol}
             </span>
           </div>
         </div>
 
-        {/* Hızlı Aksiyonlar */}
-        <div className={styles.quickActionsRow}>
-          {remaining !== null && remaining > 0 ? (
+        {unbilledBillable && onImportBillableHours && (
+          <div className={styles.billableBanner}>
+            <div className={styles.billableCopy}>
+              <strong>Faturalanmamış Odak Çalışması Mevcut</strong>
+              <span>
+                {unbilledBillable.unbilledHours} saat ({unbilledBillable.unbilledMinutes} dk) ·{' '}
+                {unbilledBillable.amount.toLocaleString('tr-TR')} {currencySymbol}
+              </span>
+            </div>
             <button
               type="button"
-              className={styles.fullPayBtn}
-              onClick={onMarkFullPaid}
+              className={styles.billableBtn}
+              onClick={() =>
+                onImportBillableHours(unbilledBillable.amount, unbilledBillable.sessionIds)
+              }
             >
-              <CheckCircle2 size={13} />
-              <span>Kalan {remaining.toLocaleString('tr-TR')} {currencySymbol} tutarı bugün tahsil edildi olarak işaretle</span>
+              <Clock size={14} /> Odak Seanslarından Saat Aktar
             </button>
-          ) : client.is_variable_fee ? (
+          </div>
+        )}
+
+        <div className={styles.quickActionsRow}>
+          {remaining > 0 ? (
+            <button type="button" className={styles.fullPayBtn} onClick={onMarkFullPaid}>
+              <CheckCircle2 size={16} />
+              Kalan Bakiyeyi Tam Tahsil Et ({remaining.toLocaleString('tr-TR')} {currencySymbol})
+            </button>
+          ) : record.target_amount > 0 ? (
             <div className={styles.allPaidBanner}>
-              <CheckCircle2 size={14} color="var(--success)" />
-              <span>{totalPaid > 0 ? 'Eksik tahsilat işaretlenmedi; ödeme tamamlandı kabul ediliyor.' : 'Ödeme gelmediyse, ödeme gününden sonra uyarı oluşur.'}</span>
+              <CheckCircle2 size={16} />
+              Bu dönemin tahsilatı tamamlandı
             </div>
-          ) : (
-            <div className={styles.allPaidBanner}>
-              <CheckCircle2 size={14} color="var(--success)" />
-              <span>Bu ayın ödemesi eksiksiz tahsil edildi!</span>
-            </div>
-          )}
+          ) : null}
         </div>
 
-        {client.is_variable_fee && <section className={styles.variableCollectionSection}>
-          <label className={styles.variableCollectionToggle}><input type="checkbox" checked={collectionIncomplete} onChange={(event) => { setCollectionIncomplete(event.target.checked); setCollectionError(''); }}/><span><strong>Bu ayki ücretin tamamı alınmadı</strong><small>Kısmi ödeme yaptıysa, geriye kalan alacağı gir.</small></span></label>
-          {collectionIncomplete && <div className={styles.outstandingEditor}><label>Kalan alacak ({currencySymbol})<input type="number" min="0.01" step="any" value={remainingInput} onChange={(event) => setRemainingInput(event.target.value)} placeholder="Örn. 3.500"/></label><button type="button" onClick={saveCollectionState}>Kalan alacağı kaydet</button></div>}
-          {!collectionIncomplete && totalPaid > 0 && <button type="button" className={styles.settledButton} onClick={saveCollectionState}>Ücretin tamamı alındı olarak işaretle</button>}
-          {collectionError && <small className={styles.collectionError}>{collectionError}</small>}
-        </section>}
+        {client.is_variable_fee && onSetMonthCollectionIncomplete && (
+          <div className={styles.variableCollectionSection}>
+            <label className={styles.variableCollectionToggle}>
+              <input
+                type="checkbox"
+                checked={collectionIncomplete}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setCollectionIncomplete(checked);
+                  if (!checked) handleSaveCollectionStatus(false);
+                }}
+              />
+              <span>
+                <strong>Tahsilat tam değil (eksik ödeme bekliyor)</strong>
+                <small>
+                  Bu ayın ödemesinin tamamlanmadığını belirtir ve ana sayfada kalan tutarla uyarır.
+                </small>
+              </span>
+            </label>
+            {collectionIncomplete && (
+              <div className={styles.outstandingEditor}>
+                <label>
+                  Kalan alacak ({currencySymbol})
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={outstandingInput}
+                    onChange={(event) => {
+                      setOutstandingInput(event.target.value);
+                      setCollectionError('');
+                    }}
+                    placeholder="Örn: 5000"
+                  />
+                </label>
+                <button type="button" onClick={() => handleSaveCollectionStatus(true)}>
+                  Uyarıyı kaydet
+                </button>
+                <button
+                  type="button"
+                  className={styles.settledButton}
+                  onClick={() => {
+                    setCollectionIncomplete(false);
+                    setOutstandingInput('');
+                    handleSaveCollectionStatus(false);
+                  }}
+                >
+                  Tamamlandı
+                </button>
+              </div>
+            )}
+            {collectionError && <span className={styles.collectionError}>{collectionError}</span>}
+          </div>
+        )}
 
-        {/* Parçalı Ödeme Ekleme Formu */}
-        <form onSubmit={handleCreateInstallment} className={styles.installmentForm}>
-          <span className={styles.formSectionTitle}>
-            <Plus size={12} /> Parçalı Ödeme / Taksit Ekle
-          </span>
+        <form onSubmit={handleAdd} className={styles.installmentForm}>
+          <div className={styles.formSectionTitle}>
+            <Plus size={15} />
+            <span>Yeni Ödeme / Parçalı Taksit Ekle</span>
+          </div>
 
           <div className={styles.formGrid}>
             <div className={styles.field}>
-              <label>Tutar ({currencySymbol}) *</label>
+              <label>Tutar ({currencySymbol})</label>
               <input
                 type="number"
-                step="any"
-                required
-                value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
                 placeholder="Örn: 15000"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                min="1"
+                step="any"
                 className={styles.input}
               />
             </div>
 
             <div className={styles.field}>
-              <label>Ödeme Tarihi *</label>
+              <label>Tarih</label>
               <input
                 type="date"
-                required
-                value={dateInput}
-                onChange={(e) => setDateInput(e.target.value)}
+                value={paidDate}
+                onChange={(e) => setPaidDate(e.target.value)}
                 className={styles.input}
               />
             </div>
 
             <div className={styles.field}>
-              <label>Yöntem</label>
+              <label>Ödeme Yöntemi</label>
               <select
-                value={methodInput}
-                onChange={(e) => setMethodInput(e.target.value)}
+                value={method}
+                onChange={(e) => setMethod(e.target.value)}
                 className={styles.select}
               >
-                <option value="Havale/EFT">Havale/EFT</option>
+                <option value="Havale/EFT">Havale / EFT</option>
                 <option value="Kredi Kartı">Kredi Kartı</option>
                 <option value="Nakit">Nakit</option>
-                <option value="Kripto / Diğer">Kripto / Diğer</option>
+                <option value="Wise / Payoneer">Wise / Payoneer</option>
+                <option value="Kripto">Kripto</option>
               </select>
             </div>
           </div>
 
-          <div className={styles.field} style={{ marginTop: 8 }}>
-            <label>Açıklama / Dekont Notu (Opsiyonel)</label>
+          <div className={styles.field}>
+            <label>Not / Açıklama</label>
             <input
               type="text"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Örn: İlk yarısı ödendi, kalan ay sonu ödenecek..."
+              placeholder="Örn: 1. taksit ödemesi, kapora vb."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
               className={styles.input}
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={!amountInput || parseFloat(amountInput) <= 0}
-            className={styles.addInstallmentBtn}
-          >
-            <Plus size={13} />
-            <span>Parçalı Ödemeyi Kaydet</span>
+          <button type="submit" className={styles.addInstallmentBtn} disabled={!amount}>
+            <CreditCard size={15} />
+            Ödemeyi Kaydet
           </button>
         </form>
 
-        {/* Girilen Ödeme Geçmişi */}
         <div className={styles.historySection}>
-          <span className={styles.formSectionTitle}>
-            Bu Ay Alınan Ödemeler ({record.installments.length})
-          </span>
-
-          <div className={styles.installmentsList}>
-            {record.installments.map((inst, idx) => (
-              <div key={inst.id || idx} className={styles.installmentItem}>
-                <div className={styles.instLeft}>
-                  <span className={styles.instAmount}>
-                    +{inst.amount.toLocaleString('tr-TR')} {currencySymbol}
-                  </span>
-                  <span className={styles.instMeta}>
-                    {inst.paid_date} • {inst.method || 'Havale/EFT'}
-                  </span>
-                  {inst.note && <span className={styles.instNote}>"{inst.note}"</span>}
-                </div>
-              </div>
-            ))}
-
-            {record.installments.length === 0 && (
-              <div className={styles.emptyInstallments}>
-                Bu ay için henüz ödeme girişi yapılmadı.
-              </div>
-            )}
+          <div className={styles.formSectionTitle}>
+            <span>Tahsilat Geçmişi ({record.installments.length})</span>
           </div>
+
+          {record.installments.length === 0 ? (
+            <div className={styles.emptyInstallments}>Bu ay için henüz tahsilat girilmemiş.</div>
+          ) : (
+            <div className={styles.installmentsList}>
+              {record.installments.map((inst) => (
+                <div key={inst.id} className={styles.installmentItem}>
+                  {editingInstId === inst.id ? (
+                    <div className={styles.instEditForm}>
+                      <div className={styles.instEditGrid}>
+                        <input
+                          type="number"
+                          step="any"
+                          value={editAmount}
+                          onChange={(e) => setEditAmount(e.target.value)}
+                          className={styles.input}
+                          placeholder="Tutar"
+                        />
+                        <input
+                          type="date"
+                          value={editDate}
+                          onChange={(e) => setEditDate(e.target.value)}
+                          className={styles.input}
+                        />
+                        <select
+                          value={editMethod}
+                          onChange={(e) => setEditMethod(e.target.value)}
+                          className={styles.select}
+                          aria-label="Ödeme yöntemi"
+                        >
+                          <option value="Havale/EFT">Havale / EFT</option>
+                          <option value="Kredi Kartı">Kredi Kartı</option>
+                          <option value="Nakit">Nakit</option>
+                          <option value="Wise / Payoneer">Wise / Payoneer</option>
+                          <option value="Kripto">Kripto</option>
+                        </select>
+                      </div>
+                      <input
+                        type="text"
+                        value={editNote}
+                        onChange={(e) => setEditNote(e.target.value)}
+                        className={styles.input}
+                        placeholder="Not / Açıklama"
+                      />
+                      <div className={styles.instEditActions}>
+                        <button
+                          type="button"
+                          className={styles.miniBtn}
+                          onClick={() => setEditingInstId(null)}
+                        >
+                          Vazgeç
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.miniBtnPrimary}
+                          onClick={() => saveEditedInstallment(inst.id)}
+                        >
+                          Kaydet
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className={styles.instLeft}>
+                        <span className={styles.instAmount}>
+                          +{inst.amount.toLocaleString('tr-TR')} {currencySymbol}
+                        </span>
+                        <span className={styles.instMeta}>
+                          {inst.paid_date} · {inst.method || 'Havale/EFT'}
+                        </span>
+                        {inst.note && <span className={styles.instNote}>&ldquo;{inst.note}&rdquo;</span>}
+                      </div>
+
+                      {(onUpdateInstallment || onDeleteInstallment) && (
+                        <div className={styles.instActions}>
+                          {onUpdateInstallment && (
+                            <button
+                              type="button"
+                              className={styles.iconBtn}
+                              title="Taksiti düzenle"
+                              onClick={() => startEditingInstallment(inst)}
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                          )}
+                          {onDeleteInstallment && (
+                            <button
+                              type="button"
+                              className={styles.iconBtnDanger}
+                              title="Taksiti sil"
+                              onClick={() => handleDeleteInstallment(inst)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className={styles.monthNotesSection}>
-          <label htmlFor="month-notes">{monthName} ayı kurum / iş notu</label>
-          <textarea id="month-notes" value={monthNotes} onChange={(event) => setMonthNotes(event.target.value)} placeholder="Örn: SEO teknik denetimi tamamlandı, reklam kampanyası yenilendi…" />
-          <button type="button" onClick={() => onSaveMonthNotes(monthNotes)}>Aylık notu kaydet</button>
+          <label>Bu ay ile ilgili özel notlar</label>
+          <textarea
+            value={monthNotes}
+            onChange={(event) => setMonthNotes(event.target.value)}
+            rows={2}
+            placeholder="Kurumla ilgili not, teslim durumu veya ek fatura bilgisi..."
+          />
+          <button type="button" onClick={handleSaveNotes}>
+            {notesSaved ? 'Kaydedildi' : 'Notu kaydet'}
+          </button>
         </div>
 
-        {/* Fatura Durumu & Sıfırlama */}
         <div className={styles.footerRow}>
           <div className={styles.invoiceRow}>
             <label className={styles.checkboxLabel}>
               <input
                 type="checkbox"
-                checked={Boolean(record.is_invoiced)}
-                onChange={() => onToggleInvoice(invoiceNo)}
+                checked={!!record.is_invoiced}
+                onChange={() => onToggleInvoice(invoiceNumber)}
               />
               <span>Fatura Kesildi</span>
             </label>
-            {record.is_invoiced && (
-              <input
-                type="text"
-                placeholder="Fatura No..."
-                value={invoiceNo}
-                onChange={(e) => {
-                  setInvoiceNo(e.target.value);
-                  onToggleInvoice(e.target.value);
-                }}
-                className={styles.invoiceInput}
-              />
-            )}
+            <input
+              type="text"
+              placeholder="Fatura No"
+              value={invoiceNumber}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+              className={styles.invoiceInput}
+            />
           </div>
 
           {record.installments.length > 0 && (
-            <button
-              type="button"
-              className={styles.resetBtn}
-              onClick={() => {
-                if (confirm('Bu aya ait tüm ödeme kayıtlarını sıfırlamak istediğinize emin misiniz?')) {
-                  onResetPayment();
-                }
-              }}
-              title="Ödemeleri sıfırla"
-            >
-              <Trash2 size={12} />
-              <span>Kayıtları Sıfırla</span>
+            <button type="button" className={styles.resetBtn} onClick={handleResetAll}>
+              <RotateCcw size={14} />
+              Ayı Sıfırla
             </button>
           )}
         </div>

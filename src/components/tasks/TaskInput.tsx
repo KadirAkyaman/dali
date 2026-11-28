@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { RecurrenceFrequency } from '../../types/recurrence';
 import { TaskPriority } from '../../types/task';
 import { ModernTimePicker } from '../ui/ModernTimePicker';
-import { ModernRepeatSelect } from '../ui/ModernRepeatSelect';
+import { DetailedRecurrenceConfig, ModernRepeatSelect } from '../ui/ModernRepeatSelect';
 import { ModernIconPicker } from '../ui/ModernIconPicker';
 import { ModernPrioritySelect } from '../ui/ModernPrioritySelect';
 import { ModernProjectSelect } from '../ui/ModernProjectSelect';
@@ -16,7 +16,15 @@ interface TaskInputProps {
     recurrenceFrequency?: RecurrenceFrequency | null,
     icon?: string | null,
     priority?: TaskPriority | null,
-    projectId?: string | null
+    projectId?: string | null,
+    extras?: {
+      estimated_minutes?: number | null;
+      remind_before_minutes?: number | null;
+      recurrence_interval?: number;
+      recurrence_weekdays?: number[];
+      recurrence_month_day?: number | null;
+      recurrence_end_date?: string | null;
+    }
   ) => Promise<void>;
   isReadOnly: boolean;
 }
@@ -25,7 +33,10 @@ export const TaskInput: React.FC<TaskInputProps> = ({ onAddTask, isReadOnly }) =
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [reminderTime, setReminderTime] = useState('');
+  const [remindBefore, setRemindBefore] = useState<number>(0);
+  const [estimatedMinutes, setEstimatedMinutes] = useState<number | null>(null);
   const [recurrence, setRecurrence] = useState<RecurrenceFrequency | ''>('');
+  const [recurrenceDetail, setRecurrenceDetail] = useState<DetailedRecurrenceConfig>({ frequency: '' });
   const [icon, setIcon] = useState('');
   const [priority, setPriority] = useState<TaskPriority | ''>('');
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -60,7 +71,10 @@ export const TaskInput: React.FC<TaskInputProps> = ({ onAddTask, isReadOnly }) =
   const handleClose = () => {
     setTitle('');
     setReminderTime('');
+    setRemindBefore(0);
+    setEstimatedMinutes(null);
     setRecurrence('');
+    setRecurrenceDetail({ frequency: '' });
     setIcon('');
     setPriority('');
     setProjectId(null);
@@ -80,11 +94,22 @@ export const TaskInput: React.FC<TaskInputProps> = ({ onAddTask, isReadOnly }) =
         recurrence || null,
         icon || null,
         priority || null,
-        projectId || null
+        projectId || null,
+        {
+          estimated_minutes: estimatedMinutes,
+          remind_before_minutes: reminderTime ? remindBefore : 0,
+          recurrence_interval: recurrenceDetail.interval,
+          recurrence_weekdays: recurrenceDetail.weekdays,
+          recurrence_month_day: recurrenceDetail.month_day,
+          recurrence_end_date: recurrenceDetail.end_date,
+        }
       );
       setTitle('');
       setReminderTime('');
+      setRemindBefore(0);
+      setEstimatedMinutes(null);
       setRecurrence('');
+      setRecurrenceDetail({ frequency: '' });
       setIcon('');
       setPriority('');
       setProjectId(null);
@@ -152,9 +177,40 @@ export const TaskInput: React.FC<TaskInputProps> = ({ onAddTask, isReadOnly }) =
               onChange={setReminderTime}
             />
 
+            {reminderTime && (
+              <select
+                className={styles.inlineSelect}
+                value={remindBefore}
+                onChange={(e) => setRemindBefore(Number(e.target.value))}
+                aria-label="Hatırlatma ön süresi"
+              >
+                <option value={0}>Tam vaktinde</option>
+                <option value={5}>5 dk önce</option>
+                <option value={15}>15 dk önce</option>
+                <option value={30}>30 dk önce</option>
+              </select>
+            )}
+
+            <select
+              className={styles.inlineSelect}
+              value={estimatedMinutes ?? ''}
+              onChange={(e) => setEstimatedMinutes(e.target.value ? Number(e.target.value) : null)}
+              aria-label="Tahmini süre"
+            >
+              <option value="">Süre: Opsiyonel</option>
+              <option value="15">15 dk</option>
+              <option value="30">30 dk</option>
+              <option value="45">45 dk</option>
+              <option value="60">60 dk</option>
+              <option value="90">90 dk</option>
+              <option value="120">120 dk</option>
+            </select>
+
             <ModernRepeatSelect
               value={recurrence}
               onChange={setRecurrence}
+              detailedValue={recurrenceDetail}
+              onChangeDetailed={setRecurrenceDetail}
             />
 
             <ModernProjectSelect

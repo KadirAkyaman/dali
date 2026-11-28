@@ -1,4 +1,6 @@
+import { addMonths, addYears, format, parseISO } from 'date-fns';
 import { Expense } from '../types/expense';
+import { persistCollection } from '../services/storageBridge';
 
 const STORAGE_KEY = 'dali_expenses';
 
@@ -16,7 +18,7 @@ export class LocalExpenseRepository {
 
   saveExpenses(expenses: Expense[]): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+      persistCollection('dali_expenses', expenses);
     } catch (error) {
       console.error('Giderler kaydedilemedi:', error);
     }
@@ -32,6 +34,44 @@ export class LocalExpenseRepository {
     expenses.unshift(expense);
     this.saveExpenses(expenses);
     return expense;
+  }
+
+  updateExpense(id: string, updates: Partial<Expense>): Expense {
+    const expenses = this.getExpenses();
+    const index = expenses.findIndex((e) => e.id === id);
+    if (index === -1) throw new Error(`Expense ${id} not found`);
+    const updated = { ...expenses[index], ...updates };
+    expenses[index] = updated;
+    this.saveExpenses(expenses);
+    return updated;
+  }
+
+  recordRecurringRenewal(id: string, paidDate: string): Expense {
+    const expenses = this.getExpenses();
+    const template = expenses.find((e) => e.id === id);
+    if (!template) throw new Error(`Expense ${id} not found`);
+
+    const copy: Expense = {
+      ...template,
+      id: `expense-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      spent_at: paidDate,
+      is_recurring: false,
+      recurrence_cycle: null,
+      next_renewal_date: null,
+      created_at: new Date().toISOString(),
+    };
+
+    const anchor = parseISO(template.next_renewal_date || paidDate);
+    const nextRenewal =
+      template.recurrence_cycle === 'yearly' ? addYears(anchor, 1) : addMonths(anchor, 1);
+    const nextRenewalStr = format(nextRenewal, 'yyyy-MM-dd');
+
+    const updatedList = expenses.map((e) =>
+      e.id === id ? { ...e, next_renewal_date: nextRenewalStr } : e
+    );
+    updatedList.unshift(copy);
+    this.saveExpenses(updatedList);
+    return copy;
   }
 
   deleteExpense(id: string): boolean {
