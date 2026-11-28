@@ -6,10 +6,9 @@ describe('LocalClientRepository', () => {
     localStorage.clear();
   });
 
-  it('should return initial default clients', () => {
+  it('should return empty clients list by default without demo data', () => {
     const clients = localClientRepository.getClients();
-    expect(clients.length).toBeGreaterThan(0);
-    expect(clients.some((c) => c.name.includes('Acme'))).toBe(true);
+    expect(clients).toEqual([]);
   });
 
   it('should create a new client with payment schedule', () => {
@@ -94,7 +93,7 @@ describe('LocalClientRepository', () => {
   });
 
   it('should correctly calculate overdue alerts when day passes billing_end_day', () => {
-    // Client has billing between day 1 and 5
+    // Client has billing between day 1 and 5, created in October so November is billable
     const client = localClientRepository.createClient({
       name: 'Geciken Kurum',
       monthly_retainer: 40000,
@@ -103,6 +102,7 @@ describe('LocalClientRepository', () => {
       billing_end_day: 5,
       status: 'active',
     });
+    localClientRepository.updateClient(client.id, { created_at: '2026-10-15T10:00:00.000Z' });
 
     // Today is 2026-11-17 (day 17 > billing_end_day 5), and nothing paid yet
     const alerts = localClientRepository.getOverdueAlerts('2026-11-17');

@@ -1,4 +1,4 @@
-param (
+﻿param (
     [string]$Version,
     [string]$ReleaseNotes
 )
@@ -40,8 +40,18 @@ Write-Host "1. Versiyon numaraları güncellendi." -ForegroundColor Green
 
 # 4. Derleme (Build)
 Write-Host "2. Dali NSIS ve Updater paketleri derleniyor..." -ForegroundColor Cyan
-$env:TAURI_SIGNING_PRIVATE_KEY = "dW50cnVzdGVkIGNvbW1lbnQ6IHJzaWduIGVuY3J5cHRlZCBzZWNyZXQga2V5ClJXUlRZMEl5NEpmRHpJMGt5K0NPQnlrU2Joa2tPTVpIUFRiUzJrbzRCdSthN2lZVUhwSUFBQkFBQUFBQUFBQUFBQUlBQUFBQWhyVWtpZVVJeTYzUVdEaVk0YUpzZmZxR1E1OTA5bnJoOHpITEtYTWhIK2NIQjZJKzc0OUlUaUFHUDUxclBFN24xTzFVUjV2ekRkWDA2UHF0bkN5djZEQ1ZkL2wrVWY2cFVSaWRKZkRlMmliSTJxVElKS0ZnVW9YbHVMcmRacEhIaFJCRTlCNmY0NlE9Cg=="
-$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+    $localKeyPath = "src-tauri/dali.key"
+    if (Test-Path $localKeyPath) {
+        $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content $localKeyPath -Raw).Trim()
+    } else {
+        Write-Host "HATA: TAURI_SIGNING_PRIVATE_KEY ortam degiskeni tanimli degil ve src-tauri/dali.key bulunamadi." -ForegroundColor Red
+        exit 1
+    }
+}
+if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) {
+    $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+}
 npm run tauri build
 
 if ($LASTEXITCODE -ne 0) {

@@ -38,3 +38,7 @@ Thumbs.db
 
 # Auto updater generated metadata
 latest.json
+
+# Agent scratch & worktree workspaces
+.superpowers/
+.worktrees/
