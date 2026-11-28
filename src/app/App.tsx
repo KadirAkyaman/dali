@@ -26,11 +26,15 @@ import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
 import { CommandPalette } from '../components/command/CommandPalette';
 import { PinLockOverlay } from '../components/security/PinLockOverlay';
 import { OnboardingModal } from '../components/onboarding/OnboardingModal';
+import { DailyShutdownModal } from '../components/rituals/DailyShutdownModal';
+import { WeeklyReviewModal } from '../components/rituals/WeeklyReviewModal';
 
 const DaliApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isShutdownOpen, setIsShutdownOpen] = useState(false);
+  const [isWeeklyReviewOpen, setIsWeeklyReviewOpen] = useState(false);
   const [windowMode] = useState<'main' | 'widget' | 'capture'>(() => {
     if (typeof window !== 'undefined') {
       const mode = new URLSearchParams(window.location.search).get('mode');
@@ -289,7 +293,9 @@ const DaliApp: React.FC = () => {
         activeTab === 'analytics'
       }
     >
-      {activeTab === 'today' && <TodayView />}
+      {activeTab === 'today' && (
+        <TodayView onOpenDailyShutdown={() => setIsShutdownOpen(true)} />
+      )}
       {activeTab === 'backlog' && <BacklogView onOpenToday={() => setActiveTab('today')} />}
       {activeTab === 'weekly' && (
         <WeeklyPlannerView
@@ -297,6 +303,7 @@ const DaliApp: React.FC = () => {
             setSelectedDate(dateStr);
             setActiveTab('today');
           }}
+          onOpenWeeklyReview={() => setIsWeeklyReviewOpen(true)}
         />
       )}
       {activeTab === 'calendar' && (
@@ -332,6 +339,18 @@ const DaliApp: React.FC = () => {
         onOpenQuickCapture={handleOpenQuickCapture}
         onToggleWidgetMode={handleEnterWidgetMode}
         onOpenOnboarding={() => setIsWizardOpen(true)}
+        onOpenDailyShutdown={() => setIsShutdownOpen(true)}
+        onOpenWeeklyReview={() => setIsWeeklyReviewOpen(true)}
+      />
+
+      <DailyShutdownModal
+        isOpen={isShutdownOpen}
+        onClose={() => setIsShutdownOpen(false)}
+      />
+
+      <WeeklyReviewModal
+        isOpen={isWeeklyReviewOpen}
+        onClose={() => setIsWeeklyReviewOpen(false)}
       />
 
       <OnboardingModal

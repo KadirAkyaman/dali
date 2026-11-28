@@ -537,6 +537,86 @@ fn spawn_background_reminder_loop(app: AppHandle) {
     });
 }
 
+#[tauri::command]
+async fn ai_chat_completion(
+    provider: String,
+    endpoint: String,
+    model: String,
+    api_key: Option<String>,
+    messages: Vec<serde_json::Value>,
+) -> Result<String, String> {
+    let trimmed_endpoint = endpoint.trim().trim_end_matches('/');
+    let is_local_http = trimmed_endpoint.starts_with("http://localhost")
+        || trimmed_endpoint.starts_with("http://127.0.0.1")
+        || trimmed_endpoint.starts_with("http://[::1]");
+    let is_https = trimmed_endpoint.starts_with("https://");
+
+    if !is_local_http && !is_https {
+        return Err(
+            "Güvenlik: Yalnızca yerel localhost HTTP veya HTTPS uç noktalarına izin verilir."
+                .to_string(),
+        );
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(45))
+        .build()
+        .map_err(|e| format!("HTTP istemcisi başlatılamadı: {}", e))?;
+
+    if provider == "ollama" {
+        let url = format!("{}/api/chat", trimmed_endpoint);
+        let payload = serde_json::json!({
+            "model": model,
+            "messages": messages,
+            "stream": false
+        });
+        let resp = client
+            .post(&url)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Ollama bağlantı hatası: {}", e))?
+            .error_for_status()
+            .map_err(|e| format!("Ollama yanıt hatası: {}", e))?;
+        let data: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("Ollama JSON ayrıştırma hatası: {}", e))?;
+        let text = data["message"]["content"]
+            .as_str()
+            .or_else(|| data["response"].as_str())
+            .unwrap_or("")
+            .to_string();
+        return Ok(text);
+    }
+
+    let url = format!("{}/v1/chat/completions", trimmed_endpoint);
+    let payload = serde_json::json!({
+        "model": model,
+        "messages": messages,
+        "temperature": 0.3
+    });
+    let mut req = client.post(&url).json(&payload);
+    if let Some(key) = api_key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
+        req = req.bearer_auth(key);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("AI API bağlantı hatası: {}", e))?
+        .error_for_status()
+        .map_err(|e| format!("AI API yanıt hatası: {}", e))?;
+    let data: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("AI API JSON ayrıştırma hatası: {}", e))?;
+    let text = data["choices"][0]["message"]["content"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    Ok(text)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -710,6 +790,7 @@ pub fn run() {
             db_restore_snapshot,
             autostart_set,
             autostart_is_enabled,
+            ai_chat_completion,
             exit_app
         ])
         .run(tauri::generate_context!())

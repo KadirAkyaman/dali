@@ -1,49 +1,87 @@
 import React, { useMemo } from 'react';
-import { BarChart3, CheckCircle2, Flame, Timer, TrendingUp, Calendar, Zap } from 'lucide-react';
+import {
+  BarChart3,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Flame,
+  FolderKanban,
+  Timer,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
+import { format, parseISO, subDays } from 'date-fns';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { localFocusRepository } from '../../repositories/localFocusRepository';
+import { localClientRepository } from '../../repositories/localClientRepository';
+import { localExpenseRepository } from '../../repositories/localExpenseRepository';
+import { localIncomeRepository } from '../../repositories/localIncomeRepository';
+import { DEFAULT_FINANCE_SETTINGS } from '../../types/finance';
+import { CURRENCY_SYMBOLS } from '../../types/client';
+import { Habit } from '../../types/habit';
+import { calculateTaxSummary, convertToBaseCurrency } from '../../domain/finance/financeService';
+import {
+  buildContributionHeatmap,
+  buildPeakHoursDistribution,
+  buildProjectTimeAllocation,
+} from '../../domain/insights/insightService';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Card } from '../../components/ui/Card';
+import { Badge } from '../../components/ui/Badge';
 import { WeeklyStatsCard } from '../../components/stats/WeeklyStatsCard';
+import { ContributionHeatmap } from '../../components/charts/ContributionHeatmap';
 import styles from './AnalyticsView.module.css';
 
 export const AnalyticsView: React.FC = () => {
-  const { allTasks: tasks, todayStr } = useTasks();
+  const { allTasks: tasks, projects, settings, todayStr } = useTasks();
 
-  // Metrics
+  const focusSessions = useMemo(() => localFocusRepository.getSessions(), [tasks, todayStr]);
+
+  const habits = useMemo<Habit[]>(() => {
+    try {
+      const raw = localStorage.getItem('dali_habits');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }, [todayStr]);
+
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.status === 'completed').length;
   const overallRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
-  // Focus time from unified LocalFocusRepository
-  const totalFocusMinutes = localFocusRepository.getTotalFocusMinutes();
+  const totalFocusMinutes = focusSessions
+    .filter((s) => s.mode === 'focus')
+    .reduce((sum, s) => sum + (s.duration_minutes || 0), 0);
 
-  // Current streak calculation
   const currentStreak = useMemo(() => {
     const completedDates = new Set(
-      tasks.filter((t) => t.status === 'completed').map((t) => t.scheduled_date)
+      tasks
+        .filter((t) => t.status === 'completed')
+        .map((t) => t.completed_at?.slice(0, 10) || t.scheduled_date)
+        .filter(Boolean) as string[]
     );
 
     let streak = 0;
-    const checkDate = new Date(todayStr);
+    let checkDate = parseISO(todayStr);
 
     if (completedDates.has(todayStr)) {
       streak += 1;
-      checkDate.setDate(checkDate.getDate() - 1);
+      checkDate = subDays(checkDate, 1);
     } else {
-      const yesterday = new Date(todayStr);
-      yesterday.setDate(yesterday.getDate() - 1);
-      const yesterdayStr = yesterday.toISOString().split('T')[0];
+      const yesterdayStr = format(subDays(checkDate, 1), 'yyyy-MM-dd');
       if (completedDates.has(yesterdayStr)) {
-        checkDate.setDate(checkDate.getDate() - 1);
+        checkDate = subDays(checkDate, 1);
       } else {
         return 0;
       }
     }
 
     while (true) {
-      const dStr = checkDate.toISOString().split('T')[0];
+      const dStr = format(checkDate, 'yyyy-MM-dd');
       if (completedDates.has(dStr)) {
         streak += 1;
-        checkDate.setDate(checkDate.getDate() - 1);
+        checkDate = subDays(checkDate, 1);
       } else {
         break;
       }
@@ -52,155 +90,273 @@ export const AnalyticsView: React.FC = () => {
     return streak;
   }, [tasks, todayStr]);
 
-  // Son 28 Gün (4 Hafta) - Kaydırma gerektirmeyen, ekrana %100 sığan grid
-  const recent28Days = useMemo(() => {
-    const countsByDate: Record<string, { total: number; completed: number }> = {};
+  const heatmapDays = useMemo(
+    () =>
+      buildContributionHeatmap({
+        tasks,
+        focusSessions,
+        habits,
+        todayStr,
+        days: 365,
+      }),
+    [tasks, focusSessions, habits, todayStr]
+  );
 
-    tasks.forEach((t) => {
-      if (t.scheduled_date) {
-        if (!countsByDate[t.scheduled_date]) {
-          countsByDate[t.scheduled_date] = { total: 0, completed: 0 };
-        }
-        countsByDate[t.scheduled_date].total += 1;
-        if (t.status === 'completed') {
-          countsByDate[t.scheduled_date].completed += 1;
-        }
+  const peakHours = useMemo(
+    () => buildPeakHoursDistribution(tasks, focusSessions),
+    [tasks, focusSessions]
+  );
+
+  const peakWindow = useMemo(() => {
+    const sorted = [...peakHours].sort((a, b) => b.score - a.score);
+    return sorted[0]?.score > 0 ? sorted[0] : null;
+  }, [peakHours]);
+
+  const maxHourScore = useMemo(
+    () => peakHours.reduce((m, b) => Math.max(m, b.score), 1),
+    [peakHours]
+  );
+
+  const projectAllocation = useMemo(
+    () => buildProjectTimeAllocation(focusSessions, projects).slice(0, 6),
+    [focusSessions, projects]
+  );
+
+  const financeSnapshot = useMemo(() => {
+    const finSettings = settings.finance_settings || DEFAULT_FINANCE_SETTINGS;
+    const baseSym = CURRENCY_SYMBOLS[finSettings.base_currency] || '₺';
+    const monthKey = todayStr.slice(0, 7);
+
+    const clients = localClientRepository.getClients();
+    const expenses = localExpenseRepository.getExpenses();
+    const incomes = localIncomeRepository.getIncomes();
+
+    let grossInBase = 0;
+    for (const c of clients) {
+      const rec = c.records[monthKey];
+      if (!rec) continue;
+      const paid = rec.installments.reduce((s, i) => s + i.amount, 0);
+      grossInBase += convertToBaseCurrency(paid, c.currency, finSettings);
+    }
+    for (const inc of incomes) {
+      if (inc.received_at.startsWith(monthKey)) {
+        grossInBase += convertToBaseCurrency(inc.amount, inc.currency, finSettings);
       }
-    });
-
-    const days: { dateStr: string; dayNum: number; count: number; isToday: boolean; level: number }[] = [];
-    const today = new Date(todayStr);
-
-    for (let i = 27; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const dStr = d.toISOString().split('T')[0];
-      const data = countsByDate[dStr] || { total: 0, completed: 0 };
-      const count = data.completed;
-
-      let level = 0;
-      if (count === 1) level = 1;
-      else if (count >= 2 && count <= 3) level = 2;
-      else if (count >= 4 && count <= 5) level = 3;
-      else if (count >= 6) level = 4;
-
-      days.push({
-        dateStr: dStr,
-        dayNum: d.getDate(),
-        count,
-        isToday: dStr === todayStr,
-        level,
-      });
+    }
+    let expenseInBase = 0;
+    for (const exp of expenses) {
+      if (exp.spent_at.startsWith(monthKey)) {
+        expenseInBase += convertToBaseCurrency(exp.amount, exp.currency, finSettings);
+      }
     }
 
-    return days;
-  }, [tasks, todayStr]);
+    const summary = calculateTaxSummary({
+      grossIncomeInBase: grossInBase,
+      expensesInBase: expenseInBase,
+      vatRatePercent: finSettings.default_vat_rate,
+      withholdingRatePercent: finSettings.default_withholding_rate,
+    });
+
+    return { baseSym, currency: finSettings.base_currency, summary };
+  }, [settings.finance_settings, todayStr]);
 
   return (
     <div className={styles.container}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>
-          <BarChart3 size={24} color="var(--accent)" /> Derin Verimlilik & İstatistikler
-        </h1>
-        <p className={styles.subTitle}>
-          Zaman içindeki ivmeni, odak alışkanlıklarını ve haftalık başarı ritmini incele.
-        </p>
-      </header>
+      <PageHeader
+        eyebrow="VERİMLİLİK ANALİTİĞİ"
+        title="Derin Analitik & İçgörüler"
+        subtitle="365 günlük çalışma izin, en verimli saat dilimlerin, proje zaman dağılımı ve aylık finans özeti."
+        icon={<BarChart3 size={20} />}
+      />
 
-      {/* Özet Metrik Kartları */}
       <div className={styles.metricsGrid}>
-        <div className={styles.metricCard}>
+        <Card className={styles.metricCard}>
           <span className={styles.metricLabel}>Tamamlanan Görev</span>
           <span className={styles.metricValue}>
-            <CheckCircle2 size={16} color="var(--success)" />
+            <CheckCircle2 size={20} color="var(--success)" />
             {completedTasks}
           </span>
-        </div>
+          <span className={styles.metricSub}>Toplam {totalTasks} görev içinde</span>
+        </Card>
 
-        <div className={styles.metricCard}>
-          <span className={styles.metricLabel}>Genel Başarı Oranı</span>
+        <Card className={styles.metricCard}>
+          <span className={styles.metricLabel}>Tamamlama Oranı</span>
           <span className={styles.metricValue}>
-            <TrendingUp size={16} color="var(--accent)" />
+            <TrendingUp size={20} color="var(--accent)" />
             %{overallRate}
           </span>
-        </div>
+          <span className={styles.metricSub}>Genel plan gerçekleşme ivmesi</span>
+        </Card>
 
-        <div className={styles.metricCard}>
+        <Card className={styles.metricCard}>
           <span className={styles.metricLabel}>Kesintisiz Seri</span>
           <span className={styles.metricValue}>
-            <Flame size={16} color="#f59e0b" />
+            <Flame size={20} color="var(--warning)" />
             {currentStreak} gün
           </span>
-        </div>
+          <span className={styles.metricSub}>Günlük tamamlama zinciri</span>
+        </Card>
 
-        <div className={styles.metricCard}>
+        <Card className={styles.metricCard}>
           <span className={styles.metricLabel}>Toplam Derin Odak</span>
           <span className={styles.metricValue}>
-            <Timer size={16} color="var(--accent)" />
-            {totalFocusMinutes > 60
+            <Timer size={20} color="var(--accent)" />
+            {totalFocusMinutes >= 60
               ? `${Math.floor(totalFocusMinutes / 60)} sa ${totalFocusMinutes % 60} dk`
               : `${totalFocusMinutes} dk`}
           </span>
-        </div>
-      </div>
-
-      {/* Günlük Akış'tan Taşınan Haftalık Ritim & İstatistikler */}
-      <section className={styles.sectionBlock}>
-        <WeeklyStatsCard tasks={tasks} todayStr={todayStr} />
-      </section>
-
-      {/* Son 4 Hafta (28 Gün) Tam Ekran Sabit Üretkenlik Matrisi */}
-      <div className={styles.cleanHeatmapCard}>
-        <div className={styles.cardTitleRow}>
-          <span className={styles.cardTitle}>
-            <Calendar size={15} /> Son 4 Haftalık Üretkenlik Matrisi (28 Gün)
+          <span className={styles.metricSub}>
+            {focusSessions.filter((s) => s.mode === 'focus').length} odak oturumu
           </span>
-
-          <div className={styles.legendRow}>
-            <span>Az</span>
-            <div className={styles.legendBoxes}>
-              <div className={`${styles.legendBox} ${styles.level0}`} />
-              <div className={`${styles.legendBox} ${styles.level1}`} />
-              <div className={`${styles.legendBox} ${styles.level2}`} />
-              <div className={`${styles.legendBox} ${styles.level3}`} />
-              <div className={`${styles.legendBox} ${styles.level4}`} />
-            </div>
-            <span>Çok</span>
-          </div>
-        </div>
-
-        {/* Kaydırmasız, doğrudan kart genişliğini dolduran 7 sütun x 4 satır modern grid */}
-        <div className={styles.matrixContainer}>
-          <div className={styles.matrixGrid}>
-            {recent28Days.map((d) => (
-              <div
-                key={d.dateStr}
-                className={`${styles.matrixCell} ${styles[`level${d.level}`]} ${
-                  d.isToday ? styles.matrixCellToday : ''
-                }`}
-                title={`${d.dateStr}: ${d.count} görev tamamlandı ${d.isToday ? '(Bugün)' : ''}`}
-              >
-                <span className={styles.cellDayNum}>{d.dayNum}</span>
-                {d.count > 0 && <span className={styles.cellCountDot}>{d.count}</span>}
-              </div>
-            ))}
-          </div>
-        </div>
+        </Card>
       </div>
 
-      {/* Verimlilik İpuçları & Başarı Rozeti */}
-      <div className={styles.insightCard}>
-        <div className={styles.insightIconCol}>
-          <Zap size={20} color="var(--accent)" />
+      <Card>
+        <div className={styles.cardTitleRow}>
+          <h2>
+            <Calendar size={17} color="var(--accent)" /> 365 Günlük Katkı Haritası
+          </h2>
+          <span className={styles.cardSub}>
+            Görev tamamlama + odak seansı + alışkanlık izleri
+          </span>
         </div>
-        <div className={styles.insightTextCol}>
-          <span className={styles.insightTitle}>Ritim Notu</span>
-          <p className={styles.insightDesc}>
-            {currentStreak > 2
-              ? `Harika bir ivme yakaladın! ${currentStreak} gündür kesintisiz olarak planlarını tamamlıyorsun.`
-              : 'Her gün küçük bir görevi tamamlamak bile alışkanlık halkasını güçlü tutar. Bugün odaklanmak istediğin ana göreve başla.'}
-          </p>
-        </div>
+        <ContributionHeatmap days={heatmapDays} />
+      </Card>
+
+      <div className={styles.splitGrid}>
+        <Card>
+          <div className={styles.cardTitleRow}>
+            <h2>
+              <Clock size={17} color="var(--accent)" /> En Verimli Saatler
+            </h2>
+            {peakWindow && (
+              <Badge tone="accent">Zirve Saat: {peakWindow.label}</Badge>
+            )}
+          </div>
+          <svg
+            className={styles.hoursSvg}
+            viewBox="0 0 600 175"
+            role="img"
+            aria-label="Saatlere göre verimlilik dağılımı"
+          >
+            {peakHours.map((b, idx) => {
+              const barW = 16;
+              const gap = 8;
+              const x = 14 + idx * (barW + gap);
+              const maxH = 128;
+              const h = b.score > 0 ? Math.max(8, (b.score / maxHourScore) * maxH) : 4;
+              const y = 142 - h;
+              const isPeak = peakWindow && peakWindow.hour === b.hour;
+              return (
+                <g key={b.hour}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width={barW}
+                    height={h}
+                    className={`${styles.hoursBar} ${isPeak ? styles.hoursBarPeak : ''}`}
+                  >
+                    <title>
+                      {b.label} — {b.focusMinutes} dk odak, {b.completedTasks} tamamlanan görev
+                    </title>
+                  </rect>
+                  {b.hour % 3 === 0 && (
+                    <text x={x + barW / 2} y={162} textAnchor="middle" className={styles.hoursAxisText}>
+                      {String(b.hour).padStart(2, '0')}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        </Card>
+
+        <Card>
+          <div className={styles.cardTitleRow}>
+            <h2>
+              <FolderKanban size={17} color="var(--accent)" /> Proje Zaman Dağılımı
+            </h2>
+            <span className={styles.cardSub}>Odak seanslarına göre</span>
+          </div>
+          {projectAllocation.length === 0 ? (
+            <div className={styles.emptyBlock}>
+              Henüz projeye bağlı odak seansı kaydedilmemiş.
+            </div>
+          ) : (
+            <div className={styles.projectList}>
+              {projectAllocation.map((p) => (
+                <div key={p.projectId || 'general'} className={styles.projectRow}>
+                  <div className={styles.projectRowTop}>
+                    <span className={styles.projectNameWrap}>
+                      <span
+                        className={styles.projectDot}
+                        style={{ backgroundColor: p.color }}
+                      />
+                      <span>{p.name}</span>
+                    </span>
+                    <span className={styles.projectHours}>
+                      {p.minutes} dk (%{p.sharePercent})
+                    </span>
+                  </div>
+                  <div className={styles.projectBarTrack}>
+                    <div
+                      className={styles.projectBarFill}
+                      style={{ width: `${p.sharePercent}%`, backgroundColor: p.color }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div className={styles.bottomGrid}>
+        <WeeklyStatsCard tasks={tasks} todayStr={todayStr} />
+
+        {settings.enabled_modules?.clients !== false && (
+          <Card>
+            <div className={styles.cardTitleRow}>
+              <h2>
+                <Wallet size={17} color="var(--accent)" /> Bu Ay Finans Özeti
+              </h2>
+              <Badge>{financeSnapshot.currency}</Badge>
+            </div>
+            <div className={styles.financeSummaryGrid}>
+              <div className={styles.financeStat}>
+                <span className={styles.financeStatLabel}>Brüt Tahsilat</span>
+                <span className={styles.financeStatVal} style={{ color: 'var(--success)' }}>
+                  {Math.round(financeSnapshot.summary.grossIncome).toLocaleString('tr-TR')}{' '}
+                  {financeSnapshot.baseSym}
+                </span>
+              </div>
+              <div className={styles.financeStat}>
+                <span className={styles.financeStatLabel}>Giderler</span>
+                <span className={styles.financeStatVal} style={{ color: 'var(--danger)' }}>
+                  {Math.round(financeSnapshot.summary.expenses).toLocaleString('tr-TR')}{' '}
+                  {financeSnapshot.baseSym}
+                </span>
+              </div>
+              <div className={styles.financeStat}>
+                <span className={styles.financeStatLabel}>Vergi + KDV Rezervi</span>
+                <span className={styles.financeStatVal}>
+                  {Math.round(
+                    financeSnapshot.summary.estimatedVatReserve +
+                      financeSnapshot.summary.estimatedIncomeTaxReserve
+                  ).toLocaleString('tr-TR')}{' '}
+                  {financeSnapshot.baseSym}
+                </span>
+              </div>
+              <div className={styles.financeStat}>
+                <span className={styles.financeStatLabel}>Net Kalan</span>
+                <span className={styles.financeStatVal} style={{ color: 'var(--accent)' }}>
+                  {Math.round(financeSnapshot.summary.takeHomeAfterTax).toLocaleString('tr-TR')}{' '}
+                  {financeSnapshot.baseSym}
+                </span>
+              </div>
+            </div>
+          </Card>
+        )}
       </div>
     </div>
   );

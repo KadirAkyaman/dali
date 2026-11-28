@@ -7,11 +7,13 @@ import {
   CalendarRange,
   CheckCircle2,
   CircleDollarSign,
+  ClipboardCheck,
   FileText,
   Flame,
   FolderKanban,
   Inbox,
   Minimize2,
+  MoonStar,
   Plus,
   RotateCw,
   Search,
@@ -42,6 +44,8 @@ interface CommandPaletteProps {
   onOpenQuickCapture: () => void;
   onToggleWidgetMode: () => void;
   onOpenOnboarding?: () => void;
+  onOpenDailyShutdown?: () => void;
+  onOpenWeeklyReview?: () => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -51,6 +55,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenQuickCapture,
   onToggleWidgetMode,
   onOpenOnboarding,
+  onOpenDailyShutdown,
+  onOpenWeeklyReview,
 }) => {
   const { allTasks, projects, settings, setSelectedDate, todayStr } = useTasks();
   const [query, setQuery] = useState('');
@@ -227,6 +233,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         icon: <Minimize2 size={15} />,
         run: onToggleWidgetMode,
       },
+      ...(onOpenDailyShutdown
+        ? [
+            {
+              id: 'act-daily-shutdown',
+              group: 'Hızlı İşlemler' as const,
+              title: 'Gün Sonu Kapanışını Başlat',
+              subtitle: 'Kalan görevleri taşı ve yarına hazırlan',
+              icon: <MoonStar size={15} />,
+              run: onOpenDailyShutdown,
+            },
+          ]
+        : []),
+      ...(onOpenWeeklyReview
+        ? [
+            {
+              id: 'act-weekly-review',
+              group: 'Hızlı İşlemler' as const,
+              title: 'Haftalık İnceleme Raporu',
+              subtitle: 'Haftalık başarı, odak ve erteleme radarı',
+              icon: <ClipboardCheck size={15} />,
+              run: onOpenWeeklyReview,
+            },
+          ]
+        : []),
       ...(onOpenOnboarding
         ? [
             {

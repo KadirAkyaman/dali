@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { addDays, addWeeks, format, parseISO, startOfWeek } from 'date-fns';
 import { tr } from 'date-fns/locale';
-import { CalendarRange, Check, ChevronLeft, ChevronRight, Clock, Plus } from 'lucide-react';
+import { CalendarRange, Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Plus } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { isPastDate } from '../../domain/date/dateService';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -13,9 +13,13 @@ const DAILY_CAPACITY_MINUTES = 480; // 8 saatlik planlama kapasitesi
 
 interface WeeklyPlannerViewProps {
   onOpenDayInTodayView: (dateStr: string) => void;
+  onOpenWeeklyReview?: () => void;
 }
 
-export const WeeklyPlannerView: React.FC<WeeklyPlannerViewProps> = ({ onOpenDayInTodayView }) => {
+export const WeeklyPlannerView: React.FC<WeeklyPlannerViewProps> = ({
+  onOpenDayInTodayView,
+  onOpenWeeklyReview,
+}) => {
   const {
     allTasks,
     backlogTasks,
@@ -106,6 +110,17 @@ export const WeeklyPlannerView: React.FC<WeeklyPlannerViewProps> = ({ onOpenDayI
             <span className={styles.weekRangeLabel}>
               {weekDays[0].shortDate} – {weekDays[6].shortDate}
             </span>
+            {onOpenWeeklyReview && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                icon={<ClipboardCheck size={14} />}
+                onClick={onOpenWeeklyReview}
+              >
+                Haftalık İnceleme
+              </Button>
+            )}
           </div>
         }
       />

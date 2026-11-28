@@ -1,22 +1,38 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
-import { CheckCircle, CheckSquare, Sparkles, Timer, List, Clock, CalendarDays } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle,
+  CheckSquare,
+  Inbox,
+  List,
+  Clock,
+  CalendarDays,
+  MoonStar,
+  Scissors,
+  Sparkles,
+  Timer,
+} from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { useDialog } from '../../app/providers/DialogProvider';
 import { Task, TaskPriority } from '../../types/task';
 import { RecurrenceFrequency } from '../../types/recurrence';
+import { getProcrastinatedTasks } from '../../domain/insights/insightService';
 import { Button } from '../../components/ui/Button';
 import { TaskItem } from '../../components/tasks/TaskItem';
 import { TaskInput } from '../../components/tasks/TaskInput';
 import { TaskFilterBar } from '../../components/tasks/TaskFilterBar';
 import { RoutineTemplatesModal } from '../../components/tasks/RoutineTemplatesModal';
 import { FocusTimerModal } from '../../components/focus/FocusTimerModal';
+import { AiAssistantDrawer } from '../../components/ai/AiAssistantDrawer';
 import { TimeboxView } from './TimeboxView';
 import { formatDisplayDate, isPastDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
 import styles from './TodayView.module.css';
 
-export const TodayView: React.FC = () => {
+export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
+  onOpenDailyShutdown,
+}) => {
   const {
     tasks,
     settings,
@@ -27,12 +43,14 @@ export const TodayView: React.FC = () => {
     toggleTask,
     updateTask,
     deleteTask,
+    moveTaskToDate,
     reorderTasks,
     snoozeTaskToTomorrow,
     snoozeTaskReminder,
     bulkCompleteTasks,
     bulkMoveTasksToDate,
     bulkDeleteTasks,
+    setFeedback,
   } = useTasks();
   const { confirm } = useDialog();
 
@@ -51,6 +69,7 @@ export const TodayView: React.FC = () => {
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
   const [isFocusModalOpen, setIsFocusModalOpen] = useState(false);
+  const [aiBreakdownTaskTitle, setAiBreakdownTaskTitle] = useState<string | null>(null);
 
   useEffect(() => {
     setQuote(QuoteService.getDailyQuote(todayStr));
@@ -87,6 +106,10 @@ export const TodayView: React.FC = () => {
     : sortedTasks;
   const openTasks = displayedTasks.filter((task) => task.status === 'open');
   const completedTasks = displayedTasks.filter((task) => task.status === 'completed');
+  const procrastinatedTasks = useMemo(
+    () => (isReadOnly ? [] : getProcrastinatedTasks(tasks, 3).slice(0, 3)),
+    [tasks, isReadOnly]
+  );
 
   const handleDragStart = (index: number) => {
     setDraggedIndex(index);
@@ -231,6 +254,17 @@ export const TodayView: React.FC = () => {
                   <Timer size={15} />
                   <span>Odaklan</span>
                 </button>
+                {isCurrentToday && onOpenDailyShutdown && (
+                  <button
+                    type="button"
+                    className={styles.toolbarButton}
+                    onClick={onOpenDailyShutdown}
+                    title="Gün sonu kapanış ritüelini başlat"
+                  >
+                    <MoonStar size={15} />
+                    <span>Kapanış</span>
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -270,6 +304,59 @@ export const TodayView: React.FC = () => {
               className={styles.progressBarFill}
               style={{ width: `${progressPercent}%` }}
             />
+          </div>
+        </section>
+      )}
+
+      {procrastinatedTasks.length > 0 && (
+        <section className={styles.procrastinationBanner} aria-label="Erteleme radarı">
+          <div className={styles.procrastinationHeader}>
+            <AlertTriangle size={15} />
+            <strong>Erteleme Radarı ({procrastinatedTasks.length})</strong>
+            <span>3+ gündür devreden görevleri küçültmeyi veya havuza almayı dene.</span>
+          </div>
+          <div className={styles.procrastinationList}>
+            {procrastinatedTasks.map((t) => (
+              <div key={t.id} className={styles.procrastinationItem}>
+                <span className={styles.procrastinationTitle}>
+                  <b>{t.rollover_count}x</b> {t.title}
+                </span>
+                <div className={styles.procrastinationActions}>
+                  <button
+                    type="button"
+                    className={styles.radarBtn}
+                    onClick={async () => {
+                      await addTask({
+                        title: `${t.title} — 15 dk ilk adım`,
+                        scheduled_date: todayStr,
+                        estimated_minutes: 15,
+                        priority: 'high',
+                      });
+                      await moveTaskToDate(t.id, null);
+                      setFeedback('Görev 15 dakikalık başlangıç adımına bölündü.');
+                    }}
+                  >
+                    <Scissors size={12} /> 15dk Böl
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.radarBtn}
+                    onClick={() => moveTaskToDate(t.id, null)}
+                  >
+                    <Inbox size={12} /> Havuza Al
+                  </button>
+                  {settings.ai_settings?.enabled && (
+                    <button
+                      type="button"
+                      className={styles.radarBtn}
+                      onClick={() => setAiBreakdownTaskTitle(t.title)}
+                    >
+                      <Sparkles size={12} /> AI Parçala
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       )}
@@ -527,6 +614,14 @@ export const TodayView: React.FC = () => {
             </Button>
           </div>
         </div>
+      )}
+      {settings.ai_settings?.enabled && (
+        <AiAssistantDrawer
+          isOpen={aiBreakdownTaskTitle !== null}
+          onClose={() => setAiBreakdownTaskTitle(null)}
+          mode="breakdown-task"
+          sourceText={aiBreakdownTaskTitle || ''}
+        />
       )}
     </div>
   );

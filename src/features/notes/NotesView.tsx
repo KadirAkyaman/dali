@@ -23,6 +23,7 @@ import {
   Plus,
   Printer,
   Quote,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import { DaliNote, NOTE_TEMPLATES, NoteTemplate, SLASH_COMMANDS, SlashCommand } 
 import { formatDisplayDate } from '../../domain/date/dateService';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
+import { AiAssistantDrawer } from '../../components/ai/AiAssistantDrawer';
 import { renderMarkdownSafe, toggleMarkdownCheckboxAtIndex } from './markdownEngine';
 import styles from './NotesView.module.css';
 
@@ -58,8 +60,9 @@ const DEFAULT_INITIAL_NOTES: DaliNote[] = [
 ];
 
 export const NotesView: React.FC = () => {
-  const { todayStr, addTask, tasks, projects, setFeedback } = useTasks();
+  const { todayStr, addTask, tasks, projects, settings, setFeedback } = useTasks();
   const { confirm } = useDialog();
+  const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
 
   const [notes, setNotes] = useState<DaliNote[]>(() => {
     try {
@@ -483,6 +486,17 @@ export const NotesView: React.FC = () => {
             <ListPlus size={13} />
             <span>Göreve Çevir</span>
           </button>
+          {settings.ai_settings?.enabled && (
+            <button
+              type="button"
+              className={styles.toolBtn}
+              onClick={() => setIsAiDrawerOpen(true)}
+              title="AI ile nottan görev maddeleri çıkar"
+            >
+              <Sparkles size={13} />
+              <span>AI Görev Çıkar</span>
+            </button>
+          )}
           <button type="button" className={styles.toolBtn} onClick={handleDownloadMarkdown} title=".md olarak indir">
             <Download size={13} />
           </button>
@@ -779,6 +793,15 @@ export const NotesView: React.FC = () => {
           ))}
         </div>
       </Modal>
+
+      {settings.ai_settings?.enabled && (
+        <AiAssistantDrawer
+          isOpen={isAiDrawerOpen}
+          onClose={() => setIsAiDrawerOpen(false)}
+          mode="extract-note"
+          sourceText={activeNote.content}
+        />
+      )}
     </>
   );
 };

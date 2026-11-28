@@ -27,6 +27,7 @@ dali-db = { path = "dali-db" }
 rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 tauri-plugin-autostart = "2.0.0"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 
 
 

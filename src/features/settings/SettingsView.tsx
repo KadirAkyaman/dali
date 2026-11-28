@@ -15,7 +15,7 @@ import {
 import { isTauri } from '@tauri-apps/api/core';
 import { useTheme } from '../../app/providers/ThemeProvider';
 import { useTasks } from '../../app/providers/TaskProvider';
-import { ThemeMode, OptionalModuleKey, DEFAULT_ENABLED_MODULES } from '../../types/settings';
+import { ThemeMode, OptionalModuleKey, DEFAULT_ENABLED_MODULES, DEFAULT_AI_SETTINGS } from '../../types/settings';
 import { UpdaterService, UpdateStatus } from '../../services/updaterService';
 import { NotificationService } from '../../services/notificationService';
 import { useDialog } from '../../app/providers/DialogProvider';
@@ -779,6 +779,142 @@ export const SettingsView: React.FC = () => {
             </form>
           )}
         </div>
+      </section>
+
+      {/* Yapay Zeka Asistanı (Opsiyonel · Varsayılan Kapalı) */}
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>Yapay Zeka Asistanı (Opsiyonel · BYOK / Yerel)</h2>
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>AI Yardımcısını Etkinleştir</span>
+            <span className={styles.description}>
+              Notlardan görev çıkarma, görev parçalama ve haftalık özet için yerel Ollama veya kendi API anahtarını bağla. Varsayılan olarak kapalıdır ve dışa veri sızdırmaz.
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className={`${styles.toggleSwitch} ${
+              settings.ai_settings?.enabled ? styles.toggleSwitchChecked : ''
+            }`}
+            onClick={() =>
+              updateSettings({
+                ai_settings: {
+                  ...(settings.ai_settings || DEFAULT_AI_SETTINGS),
+                  enabled: !settings.ai_settings?.enabled,
+                },
+              })
+            }
+            aria-label="Yapay Zeka Asistanını aç veya kapat"
+          >
+            <div className={styles.toggleThumb} />
+          </button>
+        </div>
+
+        {settings.ai_settings?.enabled && (
+          <>
+            <div className={styles.row}>
+              <div className={styles.labelCol}>
+                <span className={styles.label}>Sağlayıcı</span>
+                <span className={styles.description}>
+                  Ücretsiz çevrimdışı kullanım için Ollama veya harici uyumlu uç nokta seçin.
+                </span>
+              </div>
+              <select
+                aria-label="AI Sağlayıcı"
+                className={styles.textInput}
+                value={settings.ai_settings.provider}
+                onChange={(e) => {
+                  const provider = e.target.value as 'ollama' | 'openai_compatible';
+                  updateSettings({
+                    ai_settings: {
+                      ...settings.ai_settings,
+                      provider,
+                      endpoint:
+                        provider === 'ollama'
+                          ? 'http://localhost:11434'
+                          : settings.ai_settings.endpoint === 'http://localhost:11434'
+                            ? 'https://api.openai.com'
+                            : settings.ai_settings.endpoint,
+                      model:
+                        provider === 'ollama'
+                          ? 'llama3.1:8b'
+                          : settings.ai_settings.model === 'llama3.1:8b'
+                            ? 'gpt-4o-mini'
+                            : settings.ai_settings.model,
+                    },
+                  });
+                }}
+              >
+                <option value="ollama">Yerel Ollama (Offline)</option>
+                <option value="openai_compatible">OpenAI Uyumlu (BYOK)</option>
+              </select>
+            </div>
+
+            <div className={styles.row}>
+              <div className={styles.labelCol}>
+                <span className={styles.label}>Uç Nokta URL (Endpoint)</span>
+                <span className={styles.description}>
+                  Yalnızca yerel localhost HTTP veya güvenli HTTPS adresleri kabul edilir.
+                </span>
+              </div>
+              <input
+                type="url"
+                aria-label="AI Endpoint URL"
+                className={styles.textInput}
+                value={settings.ai_settings.endpoint}
+                onChange={(e) =>
+                  updateSettings({
+                    ai_settings: { ...settings.ai_settings, endpoint: e.target.value },
+                  })
+                }
+                placeholder="http://localhost:11434"
+              />
+            </div>
+
+            <div className={styles.row}>
+              <div className={styles.labelCol}>
+                <span className={styles.label}>Model Adı</span>
+                <span className={styles.description}>Örn: llama3.1:8b, mistral, gpt-4o-mini</span>
+              </div>
+              <input
+                type="text"
+                aria-label="AI Model Adı"
+                className={styles.textInput}
+                value={settings.ai_settings.model}
+                onChange={(e) =>
+                  updateSettings({
+                    ai_settings: { ...settings.ai_settings, model: e.target.value },
+                  })
+                }
+                placeholder="llama3.1:8b"
+              />
+            </div>
+
+            {settings.ai_settings.provider === 'openai_compatible' && (
+              <div className={styles.row}>
+                <div className={styles.labelCol}>
+                  <span className={styles.label}>API Anahtarı (Opsiyonel)</span>
+                  <span className={styles.description}>
+                    Yalnızca yerel veritabanınızda saklanır ve seçtiğiniz uç noktaya iletilir.
+                  </span>
+                </div>
+                <input
+                  type="password"
+                  aria-label="AI API Anahtarı"
+                  className={styles.textInput}
+                  value={settings.ai_settings.api_key || ''}
+                  onChange={(e) =>
+                    updateSettings({
+                      ai_settings: { ...settings.ai_settings, api_key: e.target.value },
+                    })
+                  }
+                  placeholder="sk-..."
+                />
+              </div>
+            )}
+          </>
+        )}
       </section>
 
       {/* Veri Yönetimi & Yedekleme */}
