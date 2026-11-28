@@ -3,6 +3,8 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { ThemeProvider } from './providers/ThemeProvider';
 import { TaskProvider, useTasks } from './providers/TaskProvider';
+import { DialogProvider } from './providers/DialogProvider';
+import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { AppLayout } from '../components/layout/AppLayout';
 import { ActiveTab } from '../components/layout/Sidebar';
 import { TodayView } from '../features/today/TodayView';
@@ -159,8 +161,15 @@ const DaliApp: React.FC = () => {
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onToggleWidgetMode={handleEnterWidgetMode}
+      onOpenQuickCapture={handleOpenQuickCapture}
       immersive={activeTab === 'clients'}
-      wide={activeTab === 'today' || activeTab === 'calendar' || activeTab === 'projects'}
+      wide={
+        activeTab === 'today' ||
+        activeTab === 'calendar' ||
+        activeTab === 'projects' ||
+        activeTab === 'notes' ||
+        activeTab === 'analytics'
+      }
     >
       {activeTab === 'today' && <TodayView />}
       {activeTab === 'calendar' && (
@@ -194,11 +203,15 @@ const DaliApp: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <ThemeProvider>
-      <TaskProvider>
-        <DaliApp />
-      </TaskProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <DialogProvider>
+          <TaskProvider>
+            <DaliApp />
+          </TaskProvider>
+        </DialogProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 };
 

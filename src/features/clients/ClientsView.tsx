@@ -10,6 +10,7 @@ import { ClientModal } from '../../components/clients/ClientModal';
 import { ExpenseModal } from '../../components/clients/ExpenseModal';
 import { OneTimeIncomeModal } from '../../components/clients/OneTimeIncomeModal';
 import { PaymentRecordModal } from '../../components/clients/PaymentRecordModal';
+import { useDialog } from '../../app/providers/DialogProvider';
 import styles from './ClientsView.module.css';
 
 type Filter = 'all' | 'active' | 'paused' | 'overdue' | 'archived';
@@ -20,6 +21,7 @@ const mixedMoney = (totals: Partial<Record<Client['currency'], number>>) => {
 };
 
 export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
+  const { confirm } = useDialog();
   const [clients, setClients] = useState<Client[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomes, setIncomes] = useState<OneTimeIncome[]>([]);
@@ -100,8 +102,14 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     if (editing) localClientRepository.updateClient(editing.id, data); else localClientRepository.createClient(data);
     refresh(); setClientModal(false); setEditing(null);
   };
-  const deleteClient = (client: Client) => {
-    if (confirm(`“${client.name}” kurumunu ve tüm ödeme geçmişini silmek istiyor musunuz?`)) { localClientRepository.deleteClient(client.id); if (selectedId === client.id) setSelectedId(null); refresh(); }
+  const deleteClient = async (client: Client) => {
+    const ok = await confirm({
+      title: 'Kurumu Sil',
+      message: `“${client.name}” kurumunu ve tüm ödeme geçmişini silmek istiyor musunuz?`,
+      confirmLabel: 'Kurumu Sil',
+      tone: 'danger',
+    });
+    if (ok) { localClientRepository.deleteClient(client.id); if (selectedId === client.id) setSelectedId(null); refresh(); }
   };
   const saveExpense = (expense: Omit<Expense, 'id' | 'created_at'>) => {
     localExpenseRepository.createExpense(expense);
@@ -113,14 +121,26 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     refreshIncomes();
     setIncomeModalOpen(false);
   };
-  const deleteIncome = (income: OneTimeIncome) => {
-    if (confirm(`“${income.title}” gelir kaydını silmek istiyor musun?`)) {
+  const deleteIncome = async (income: OneTimeIncome) => {
+    const ok = await confirm({
+      title: 'Gelir Kaydını Sil',
+      message: `“${income.title}” gelir kaydını silmek istiyor musun?`,
+      confirmLabel: 'Sil',
+      tone: 'danger',
+    });
+    if (ok) {
       localIncomeRepository.deleteIncome(income.id);
       refreshIncomes();
     }
   };
-  const deleteExpense = (expense: Expense) => {
-    if (confirm(`“${expense.title}” gider kaydını silmek istiyor musun?`)) {
+  const deleteExpense = async (expense: Expense) => {
+    const ok = await confirm({
+      title: 'Gider Kaydını Sil',
+      message: `“${expense.title}” gider kaydını silmek istiyor musun?`,
+      confirmLabel: 'Sil',
+      tone: 'danger',
+    });
+    if (ok) {
       localExpenseRepository.deleteExpense(expense.id);
       refreshExpenses();
     }

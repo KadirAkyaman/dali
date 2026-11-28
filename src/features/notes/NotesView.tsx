@@ -23,6 +23,7 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { useDialog } from '../../app/providers/DialogProvider';
 import { DaliNote, SLASH_COMMANDS, SlashCommand } from '../../types/note';
 import { formatDisplayDate } from '../../domain/date/dateService';
 import styles from './NotesView.module.css';
@@ -46,7 +47,8 @@ const DEFAULT_INITIAL_NOTES: DaliNote[] = [
 ];
 
 export const NotesView: React.FC = () => {
-  const { todayStr, addTask, tasks } = useTasks();
+  const { todayStr, addTask, tasks, setFeedback } = useTasks();
+  const { confirm } = useDialog();
 
   // Load collection of notes from localStorage
   const [notes, setNotes] = useState<DaliNote[]>(() => {
@@ -144,7 +146,7 @@ export const NotesView: React.FC = () => {
     setIsPreview(false);
   };
 
-  const handleDeleteNote = (id: string, e: React.MouseEvent) => {
+  const handleDeleteNote = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (notes.length <= 1) {
       // Don't leave completely empty, create fresh
@@ -160,7 +162,13 @@ export const NotesView: React.FC = () => {
       return;
     }
 
-    if (window.confirm('Bu notu silmek istediğinize emin misiniz?')) {
+    const ok = await confirm({
+      title: 'Notu Sil',
+      message: 'Bu notu silmek istediğinize emin misiniz?',
+      confirmLabel: 'Notu Sil',
+      tone: 'danger',
+    });
+    if (ok) {
       const remaining = notes.filter((n) => n.id !== id);
       setNotes(remaining);
       if (activeNoteId === id) {
@@ -343,7 +351,7 @@ export const NotesView: React.FC = () => {
       .filter((l) => l.length > 0);
 
     if (lines.length === 0) {
-      alert('Dönüştürülecek herhangi bir metin satırı bulunamadı.');
+      setFeedback('Dönüştürülecek herhangi bir metin satırı bulunamadı.');
       return;
     }
 
@@ -365,7 +373,7 @@ export const NotesView: React.FC = () => {
     if (!activeNote) return;
     const todayTasks = tasks.filter((t) => t.scheduled_date === todayStr);
     if (todayTasks.length === 0) {
-      alert('Bugün için kayıtlı herhangi bir görev bulunmuyor.');
+      setFeedback('Bugün için kayıtlı herhangi bir görev bulunmuyor.');
       return;
     }
     const taskLines = todayTasks

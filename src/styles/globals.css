@@ -1,7 +1,6 @@
 @import './tokens.css';
 @import './themes.css';
 
-/* Modern CSS Reset */
 *,
 *::before,
 *::after {
@@ -27,10 +26,10 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   user-select: none;
 }
 
-/* Accessible focus styles */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -46,7 +45,8 @@ button {
 }
 
 input,
-textarea {
+textarea,
+select {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
@@ -59,7 +59,15 @@ textarea::placeholder {
   color: var(--text-tertiary);
 }
 
-/* Custom minimal scrollbar */
+.tabularNums {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -75,5 +83,11 @@ textarea::placeholder {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-tertiary);
+  background: var(--border-focus);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

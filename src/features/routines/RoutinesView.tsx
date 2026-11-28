@@ -23,7 +23,7 @@ import { ModernTimePicker } from '../../components/ui/ModernTimePicker';
 import styles from './RoutinesView.module.css';
 
 export const RoutinesView: React.FC = () => {
-  const { todayStr, addTask } = useTasks();
+  const { todayStr, addTask, setFeedback } = useTasks();
 
   // Load weekly routines
   const [routines, setRoutines] = useState<DayRoutine[]>(() => {
@@ -132,7 +132,7 @@ export const RoutinesView: React.FC = () => {
   const handleApplyTodayRoutines = async () => {
     const todayRoutine = routines.find((r) => r.dayNumber === currentDayOfWeek);
     if (!todayRoutine || todayRoutine.tasks.length === 0) {
-      alert('Bugün için kayıtlı bir tekrarlanan rutin görev bulunmuyor.');
+      setFeedback('Bugün için kayıtlı bir tekrarlanan rutin görev bulunmuyor.');
       return;
     }
 

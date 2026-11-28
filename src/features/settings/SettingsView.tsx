@@ -5,11 +5,13 @@ import { useTasks } from '../../app/providers/TaskProvider';
 import { ThemeMode } from '../../types/settings';
 import { UpdaterService, UpdateStatus } from '../../services/updaterService';
 import { NotificationService } from '../../services/notificationService';
+import { useDialog } from '../../app/providers/DialogProvider';
 import styles from './SettingsView.module.css';
 
 export const SettingsView: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const { exportData, importData, settings, updateSettings } = useTasks();
+  const { alert: showAlert } = useDialog();
   const [notificationPermission, setNotificationPermission] = useState<string>('default');
   const [updateState, setUpdateState] = useState<UpdateStatus>({ status: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -56,9 +58,11 @@ export const SettingsView: React.FC = () => {
       const granted = await NotificationService.requestPermission();
       setNotificationPermission(granted ? 'granted' : 'denied');
       if (!granted) {
-        alert(
-          'Windows bildirim izni verilmedi. Windows Ayarları > Sistem > Bildirimler bölümünden Dali için bildirimlere izin verebilirsiniz.'
-        );
+        await showAlert({
+          title: 'Bildirim İzni Gerekli',
+          message:
+            'Windows bildirim izni verilmedi. Windows Ayarları > Sistem > Bildirimler bölümünden Dali için bildirimlere izin verebilirsiniz.',
+        });
         return;
       }
       await NotificationService.sendNotification(

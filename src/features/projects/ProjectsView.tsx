@@ -10,12 +10,14 @@ import {
 import { Project, DEFAULT_PROJECT_AREAS, DEFAULT_PROJECT_COLORS } from '../../types/project';
 import { LocalProjectRepository } from '../../repositories/localProjectRepository';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { useDialog } from '../../app/providers/DialogProvider';
 import styles from './ProjectsView.module.css';
 
 const projectRepo = new LocalProjectRepository();
 
 export const ProjectsView: React.FC = () => {
   const { allTasks, addTask, toggleTask, deleteTask, todayStr, refreshProjects: refreshContextProjects } = useTasks();
+  const { confirm } = useDialog();
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
 
@@ -95,9 +97,15 @@ export const ProjectsView: React.FC = () => {
     setIsModalOpen(false);
   };
 
-  const handleDeleteProject = (id: string, e: React.MouseEvent) => {
+  const handleDeleteProject = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (confirm('Bu projeyi silmek istediğinize emin misiniz? (Projeye bağlı görevler silinmez)')) {
+    const ok = await confirm({
+      title: 'Projeyi Sil',
+      message: 'Bu projeyi silmek istediğinize emin misiniz? (Projeye bağlı görevler silinmez)',
+      confirmLabel: 'Projeyi Sil',
+      tone: 'danger',
+    });
+    if (ok) {
       projectRepo.deleteProject(id);
       const list = projectRepo.getProjects();
       setProjects(list);

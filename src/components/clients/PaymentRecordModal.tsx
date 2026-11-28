@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { Client, MonthlyBillingRecord, CURRENCY_SYMBOLS, MONTH_NAMES_TR } from '../../types/client';
+import { useDialog } from '../../app/providers/DialogProvider';
 import styles from './PaymentRecordModal.module.css';
 
 interface PaymentRecordModalProps {
@@ -28,6 +29,7 @@ export const PaymentRecordModal: React.FC<PaymentRecordModalProps> = ({
   onSaveMonthNotes,
   onSetMonthCollectionIncomplete,
 }) => {
+  const { confirm } = useDialog();
   const [yearStr, monthStr] = yearMonth.split('-');
   const monthNum = parseInt(monthStr, 10);
   const monthName = MONTH_NAMES_TR[monthNum - 1];
@@ -285,8 +287,14 @@ export const PaymentRecordModal: React.FC<PaymentRecordModalProps> = ({
             <button
               type="button"
               className={styles.resetBtn}
-              onClick={() => {
-                if (confirm('Bu aya ait tüm ödeme kayıtlarını sıfırlamak istediğinize emin misiniz?')) {
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Ödeme Kayıtlarını Sıfırla',
+                  message: 'Bu aya ait tüm ödeme kayıtlarını sıfırlamak istediğinize emin misiniz?',
+                  confirmLabel: 'Sıfırla',
+                  tone: 'danger',
+                });
+                if (ok) {
                   onResetPayment();
                 }
               }}

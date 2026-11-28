@@ -1,35 +1,31 @@
 .container {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  animation: fadeIn 200ms ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  gap: var(--space-5);
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 5px;
 }
 
 .titleRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
 }
 
 .title {
-  font-size: var(--text-2xl);
-  font-weight: var(--font-semibold);
-  letter-spacing: -0.02em;
+  font-size: clamp(22px, 2.5vw, 28px);
+  font-weight: var(--font-bold);
+  letter-spacing: -0.035em;
   color: var(--text-primary);
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
 }
 
 .subTitle {
@@ -38,41 +34,41 @@
 }
 
 .syncBtn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: var(--font-medium);
-  padding: 6px 12px;
+  gap: 7px;
+  height: 36px;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  padding: 0 14px;
   border-radius: var(--radius-sm);
-  background-color: var(--accent-soft);
+  background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid var(--accent);
-  cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
   transition: all var(--transition-fast);
 }
 
 .syncBtn:hover {
-  background-color: var(--accent);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
-/* 7 GÜNLÜK KARTLAR GRID */
 .daysGrid {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .dayCard {
-  background-color: var(--surface);
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  padding: 15px 18px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  transition: all var(--transition-fast);
+  gap: 12px;
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-subtle);
+  transition: border-color var(--transition-fast);
 }
 
 .dayCard:hover {
@@ -80,9 +76,8 @@
 }
 
 .dayCardToday {
-  border-color: var(--accent);
-  background-color: var(--surface-subtle);
-  box-shadow: 0 2px 8px var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: inset 0 1px 0 var(--surface-highlight), 0 0 0 3px var(--focus-ring);
 }
 
 .dayHeader {
@@ -90,91 +85,86 @@
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--border);
-  padding-bottom: var(--space-2);
+  padding-bottom: 10px;
 }
 
 .dayTitleRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
 }
 
 .dayTitle {
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: var(--font-semibold);
   color: var(--text-primary);
 }
 
 .todayBadge {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: var(--font-semibold);
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
-  background-color: var(--accent);
-  color: #fff;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .taskCountBadge {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-tertiary);
 }
 
 .addTriggerBtn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
   color: var(--text-secondary);
-  background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  padding: 3px 8px;
-  cursor: pointer;
-  transition: all var(--transition-fast);
+  background: var(--surface-subtle);
 }
 
 .addTriggerBtn:hover {
   border-color: var(--accent);
   color: var(--accent);
-  background-color: var(--surface-subtle);
+  background: var(--accent-soft);
 }
 
 .tasksList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .taskRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
-  background-color: var(--surface-subtle);
+  padding: 9px 12px;
+  background: var(--surface-subtle);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  font-size: 12px;
-  transition: all var(--transition-fast);
-}
-
-.taskRow:hover {
-  border-color: var(--border-focus);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
 }
 
 .taskLeft {
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow: hidden;
+  min-width: 0;
   flex: 1;
 }
 
 .taskTitle {
   color: var(--text-primary);
   font-weight: var(--font-medium);
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .taskMeta {
@@ -185,47 +175,55 @@
 }
 
 .timeTag {
-  font-size: 10px;
-  color: var(--text-tertiary);
-  display: flex;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+}
+
+.repeatBadge {
+  font-size: var(--text-2xs);
+  font-weight: var(--font-semibold);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
 }
 
 .deleteBtn {
-  background: none;
-  border: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
   color: var(--text-tertiary);
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 3px;
-  transition: color var(--transition-fast);
+  display: grid;
+  place-items: center;
 }
 
 .deleteBtn:hover {
+  background: var(--danger-soft);
   color: var(--danger);
 }
 
-/* İÇERİDE GÖREV EKLEME FORMU */
 .addForm {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  background-color: var(--surface-subtle);
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface-subtle);
   border: 1px dashed var(--accent);
-  border-radius: var(--radius-xs);
-  animation: fadeIn 100ms ease;
+  border-radius: var(--radius-md);
 }
 
 .addInput {
   width: 100%;
-  box-sizing: border-box;
-  font-size: 12px;
-  padding: 6px 10px;
+  font-size: var(--text-sm);
+  padding: 8px 11px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background-color: var(--surface);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text-primary);
   outline: none;
 }
@@ -239,14 +237,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
-.toolsGroup {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
+.toolsGroup,
 .formActions {
   display: flex;
   align-items: center;
@@ -254,36 +248,33 @@
 }
 
 .cancelBtn {
-  font-size: 11px;
-  padding: 4px 8px;
+  height: 30px;
+  font-size: var(--text-xs);
+  padding: 0 11px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
 }
 
 .submitBtn {
-  font-size: 11px;
-  padding: 4px 10px;
-  border: none;
+  height: 30px;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  padding: 0 13px;
   border-radius: var(--radius-xs);
-  background-color: var(--accent);
-  color: #fff;
-  font-weight: var(--font-medium);
-  cursor: pointer;
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .submitBtn:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
 .emptyState {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-tertiary);
-  font-style: italic;
-  padding: 6px 0;
+  padding: 4px 0;
 }
 
 .repeatOptionRow {
@@ -291,39 +282,28 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
-  background-color: var(--surface-subtle);
+  padding: 7px 10px;
+  background: var(--surface);
   border-radius: var(--radius-xs);
-  margin-top: 8px;
   border: 1px solid var(--border);
+  flex-wrap: wrap;
 }
 
 .repeatOptionLabel {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 500;
+  gap: 7px;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
   color: var(--text-primary);
   cursor: pointer;
 }
 
 .repeatCheckbox {
   accent-color: var(--accent);
-  cursor: pointer;
 }
 
 .repeatOptionHint {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-tertiary);
-}
-
-.repeatBadge {
-  font-size: 9px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  background-color: var(--surface-subtle);
-  color: var(--text-tertiary);
-  border: 1px solid var(--border);
 }
