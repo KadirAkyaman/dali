@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { ThemeProvider } from './providers/ThemeProvider';
 import { TaskProvider, useTasks } from './providers/TaskProvider';
+import { FocusProvider, useFocus } from './providers/FocusProvider';
 import { DialogProvider } from './providers/DialogProvider';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { AppLayout } from '../components/layout/AppLayout';
@@ -50,6 +51,42 @@ const DaliApp: React.FC = () => {
     allTasks,
     isLoading,
   } = useTasks();
+  const { timeLeft, totalSeconds, isRunning } = useFocus();
+
+  const focusBadge =
+    isRunning || timeLeft < totalSeconds ? (
+      <button
+        type="button"
+        onClick={() => setActiveTab('focus')}
+        title="Odak ekranına git"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          height: 26,
+          padding: '0 10px',
+          borderRadius: '999px',
+          border: '1px solid color-mix(in srgb, var(--accent) 45%, var(--border))',
+          background: 'var(--accent-soft)',
+          color: 'var(--accent)',
+          fontFamily: 'var(--font-mono)',
+          fontSize: '11px',
+          fontWeight: 600,
+          cursor: 'pointer',
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        <span
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            backgroundColor: isRunning ? 'var(--accent)' : 'var(--text-muted)',
+          }}
+        />
+        {`${String(Math.floor(timeLeft / 60)).padStart(2, '0')}:${String(timeLeft % 60).padStart(2, '0')}`}
+      </button>
+    ) : null;
   const [pinUnlocked, setPinUnlocked] = useState(false);
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [hasAutoCheckedOnboarding, setHasAutoCheckedOnboarding] = useState(false);
@@ -240,6 +277,7 @@ const DaliApp: React.FC = () => {
       onToggleWidgetMode={handleEnterWidgetMode}
       onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       onOpenQuickCapture={handleOpenQuickCapture}
+      focusBadge={focusBadge}
       immersive={activeTab === 'clients'}
       wide={
         activeTab === 'today' ||
@@ -325,7 +363,9 @@ export const App: React.FC = () => {
       <ThemeProvider>
         <DialogProvider>
           <TaskProvider>
-            <DaliApp />
+            <FocusProvider>
+              <DaliApp />
+            </FocusProvider>
           </TaskProvider>
         </DialogProvider>
       </ThemeProvider>

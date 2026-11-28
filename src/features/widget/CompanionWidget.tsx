@@ -11,8 +11,11 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import * as Popover from '@radix-ui/react-popover';
+import { listen } from '@tauri-apps/api/event';
+import { isTauri } from '@tauri-apps/api/core';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { useTheme } from '../../app/providers/ThemeProvider';
+import { useFocus } from '../../app/providers/FocusProvider';
 import { formatDisplayDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
 import { LocalSettingsRepository } from '../../repositories/localRepository';
@@ -35,6 +38,38 @@ const OPACITY_OPTIONS = [50, 70, 85, 95, 100];
 export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull }) => {
   const { todayStr, selectedDate, setSelectedDate, tasks, settings, toggleTask, addTask, refreshTasks } = useTasks();
   const { resolvedTheme } = useTheme();
+  const focus = useFocus();
+  const [remoteFocus, setRemoteFocus] = useState<{
+    isRunning: boolean;
+    timeLeft: number;
+    mode: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    listen<{ isRunning: boolean; timeLeft: number; mode: string }>('dali://focus-tick', (event) => {
+      setRemoteFocus(event.payload);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  const effectiveFocus =
+    remoteFocus && (remoteFocus.isRunning || remoteFocus.timeLeft > 0)
+      ? remoteFocus
+      : focus.isRunning || focus.timeLeft < focus.totalSeconds
+      ? { isRunning: focus.isRunning, timeLeft: focus.timeLeft, mode: focus.mode }
+      : null;
+
+  const formattedFocusClock = effectiveFocus
+    ? `${String(Math.floor(effectiveFocus.timeLeft / 60)).padStart(2, '0')}:${String(
+        effectiveFocus.timeLeft % 60
+      ).padStart(2, '0')}`
+    : null;
 
   // Widget moduna geçildiğinde her zaman bugünü garantiye al ve görevleri tazele
   useEffect(() => {
@@ -322,6 +357,23 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
           <div className={styles.brandGroup}>
             <div className={styles.brandDot} />
             <span className={styles.brandText}>dali</span>
+            {formattedFocusClock && (
+              <span
+                style={{
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '10px',
+                  fontWeight: 600,
+                  padding: '1px 6px',
+                  borderRadius: '999px',
+                  background: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                  marginLeft: 4,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {formattedFocusClock}
+              </span>
+            )}
           </div>
 
           <div className={styles.headerControls}>
