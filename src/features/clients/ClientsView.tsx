@@ -1,256 +1,1072 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Building2, CalendarDays, Check, CheckCircle2, Clock3, Download, Edit2, Plus, Receipt, Search, Trash2, TrendingUp, Wallet } from 'lucide-react';
-import { Client, CURRENCY_SYMBOLS, MONTH_NAMES_TR, getFirstBillingPeriod } from '../../types/client';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Bell,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Edit2,
+  FileCheck2,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  Sparkles,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import {
+  Client,
+  CURRENCY_SYMBOLS,
+  CurrencyCode,
+  MONTH_NAMES_TR,
+  PaymentInstallment,
+} from '../../types/client';
 import { Expense, EXPENSE_CATEGORY_LABELS } from '../../types/expense';
 import { INCOME_CATEGORY_LABELS, OneTimeIncome } from '../../types/income';
+import { DEFAULT_FINANCE_SETTINGS, FinanceSettings } from '../../types/finance';
+import { FocusSession } from '../../types/focus';
 import { localClientRepository } from '../../repositories/localClientRepository';
 import { localExpenseRepository } from '../../repositories/localExpenseRepository';
 import { localIncomeRepository } from '../../repositories/localIncomeRepository';
+import { localFocusRepository } from '../../repositories/localFocusRepository';
+import {
+  build12MonthCashflowSeries,
+  buildExpenseCategoryBreakdown,
+  calculateTaxSummary,
+  computeBillableHoursAmount,
+  convertToBaseCurrency,
+  getUpcomingExpenseRenewals,
+} from '../../domain/finance/financeService';
+import { getTodayDateString } from '../../domain/date/dateService';
+import { useTasks } from '../../app/providers/TaskProvider';
+import { useDialog } from '../../app/providers/DialogProvider';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Card } from '../../components/ui/Card';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Modal } from '../../components/ui/Modal';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { ClientModal } from '../../components/clients/ClientModal';
 import { ExpenseModal } from '../../components/clients/ExpenseModal';
 import { OneTimeIncomeModal } from '../../components/clients/OneTimeIncomeModal';
 import { PaymentRecordModal } from '../../components/clients/PaymentRecordModal';
-import { useDialog } from '../../app/providers/DialogProvider';
+import { OverdueAlertBanner } from '../../components/clients/OverdueAlertBanner';
+import { CashflowAreaChart } from '../../components/charts/CashflowAreaChart';
+import { DonutBreakdownChart } from '../../components/charts/DonutBreakdownChart';
 import styles from './ClientsView.module.css';
 
-type Filter = 'all' | 'active' | 'paused' | 'overdue' | 'archived';
-const money = (value: number, currency: Client['currency']) => `${value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ${CURRENCY_SYMBOLS[currency] || '₺'}`;
-const mixedMoney = (totals: Partial<Record<Client['currency'], number>>) => {
-  const parts = (Object.entries(totals) as [Client['currency'], number][]).filter(([, value]) => value !== 0).map(([currency, value]) => money(value, currency));
-  return parts.length ? parts.join(' · ') : money(0, 'TRY');
-};
-
 export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
+  const { settings, updateSettings, setFeedback } = useTasks();
   const { confirm } = useDialog();
+
+  const todayStr = getTodayDateString();
+  const currentMonthKey = todayStr.slice(0, 7);
+
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [periodMode, setPeriodMode] = useState<'year' | 'month'>('year');
+  const [ledgerTab, setLedgerTab] = useState<'expenses' | 'incomes'>('expenses');
+  const [query, setQuery] = useState('');
+
   const [clients, setClients] = useState<Client[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomes, setIncomes] = useState<OneTimeIncome[]>([]);
-  const [filter, setFilter] = useState<Filter>('all');
-  const [query, setQuery] = useState('');
+  const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [clientModal, setClientModal] = useState(false);
-  const [editing, setEditing] = useState<Client | null>(null);
   const [paymentMonth, setPaymentMonth] = useState<string | null>(null);
+
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
+
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+
   const [incomeModalOpen, setIncomeModalOpen] = useState(false);
-  const [expenseMonth, setExpenseMonth] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  });
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const currentKey = todayStr.slice(0, 7);
-  const refresh = () => setClients(localClientRepository.getClients());
-  const refreshExpenses = () => setExpenses(localExpenseRepository.getExpenses());
-  const refreshIncomes = () => setIncomes(localIncomeRepository.getIncomes());
-  useEffect(() => { refresh(); refreshExpenses(); refreshIncomes(); }, []);
+  const [editingIncome, setEditingIncome] = useState<OneTimeIncome | null>(null);
 
-  const alerts = useMemo(() => localClientRepository.getOverdueAlerts(todayStr), [clients, todayStr]);
-  const selected = clients.find((client) => client.id === selectedId) || null;
-  const filtered = clients.filter((client) => {
-    const haystack = `${client.name} ${client.contact_person || ''} ${client.notes || ''}`.toLocaleLowerCase('tr-TR');
-    return haystack.includes(query.toLocaleLowerCase('tr-TR')) &&
-      (filter === 'all' || (filter === 'overdue' ? alerts.some((alert) => alert.client_id === client.id) : client.status === filter));
-  });
-  const activeClients = clients.filter((client) => client.status === 'active');
-  const unknownExpectedCount = activeClients.filter((client) => {
-    const firstDue = getFirstBillingPeriod(client);
-    const billingStarted = firstDue.year < today.getFullYear() || (firstDue.year === today.getFullYear() && firstDue.month <= today.getMonth() + 1);
-    return billingStarted && client.is_variable_fee && !(client.records[currentKey]?.target_amount > 0);
-  }).length;
-  const collected: Partial<Record<Client['currency'], number>> = {};
-  const expected: Partial<Record<Client['currency'], number>> = {};
-  const overdue: Partial<Record<Client['currency'], number>> = {};
-  const yearly: Partial<Record<Client['currency'], number>> = {};
-  const currentExpenses = expenses.filter((expense) => expense.spent_at.slice(0, 7) === currentKey);
-  const currentIncomes = incomes.filter((income) => income.received_at.slice(0, 7) === currentKey);
-  const monthlyExpenses: Partial<Record<Client['currency'], number>> = {};
-  const net: Partial<Record<Client['currency'], number>> = {};
-  clients.forEach((client) => {
-    collected[client.currency] = (collected[client.currency] || 0) + (client.records[currentKey]?.installments.reduce((n, p) => n + p.amount, 0) || 0);
-  });
-  activeClients.forEach((client) => {
-    const firstDue = getFirstBillingPeriod(client);
-    if (firstDue.year < today.getFullYear() || (firstDue.year === today.getFullYear() && firstDue.month <= today.getMonth() + 1)) {
-      expected[client.currency] = (expected[client.currency] || 0) + (client.records[currentKey]?.target_amount ?? client.monthly_retainer);
-    }
-  });
-  currentExpenses.forEach((expense) => { monthlyExpenses[expense.currency] = (monthlyExpenses[expense.currency] || 0) + expense.amount; });
-  currentIncomes.forEach((income) => { collected[income.currency] = (collected[income.currency] || 0) + income.amount; });
-  new Set([...Object.keys(collected), ...Object.keys(monthlyExpenses)]).forEach((currency) => {
-    const code = currency as Client['currency'];
-    net[code] = (collected[code] || 0) - (monthlyExpenses[code] || 0);
-  });
-  alerts.forEach((alert) => { overdue[alert.currency] = (overdue[alert.currency] || 0) + alert.remaining_amount; });
-  const unknownOverdueCount = alerts.filter((alert) => alert.amount_unknown).length;
-  const periodIncomes = incomes.filter((income) => income.received_at.slice(0, 7) === expenseMonth).sort((a, b) => b.received_at.localeCompare(a.received_at));
-  const periodIncomeTotals: Partial<Record<Client['currency'], number>> = {};
-  periodIncomes.forEach((income) => { periodIncomeTotals[income.currency] = (periodIncomeTotals[income.currency] || 0) + income.amount; });
-  const periodExpenses = expenses.filter((expense) => expense.spent_at.slice(0, 7) === expenseMonth).sort((a, b) => b.spent_at.localeCompare(a.spent_at));
-  const periodExpenseTotals: Partial<Record<Client['currency'], number>> = {};
-  periodExpenses.forEach((expense) => { periodExpenseTotals[expense.currency] = (periodExpenseTotals[expense.currency] || 0) + expense.amount; });
-  clients.forEach((client) => Object.entries(client.records).filter(([key]) => key.startsWith(String(year))).forEach(([, record]) => {
-    yearly[client.currency] = (yearly[client.currency] || 0) + record.installments.reduce((sum, payment) => sum + payment.amount, 0);
-  }));
-  incomes.filter((income) => income.received_at.startsWith(String(year))).forEach((income) => {
-    yearly[income.currency] = (yearly[income.currency] || 0) + income.amount;
-  });
+  const [financeModalOpen, setFinanceModalOpen] = useState(false);
 
-  const openPayment = (y: number, m: number) => setPaymentMonth(`${y}-${String(m).padStart(2, '0')}`);
-  const saveClient = (data: Omit<Client, 'id' | 'created_at' | 'records'>) => {
-    if (editing) localClientRepository.updateClient(editing.id, data); else localClientRepository.createClient(data);
-    refresh(); setClientModal(false); setEditing(null);
+  const financeSettings: FinanceSettings =
+    settings.finance_settings || DEFAULT_FINANCE_SETTINGS;
+  const baseSymbol = CURRENCY_SYMBOLS[financeSettings.base_currency] || '₺';
+
+  const [draftBaseCurrency, setDraftBaseCurrency] = useState<CurrencyCode>(
+    financeSettings.base_currency
+  );
+  const [draftUsdRate, setDraftUsdRate] = useState(
+    String(financeSettings.rates_to_base.USD ?? 35)
+  );
+  const [draftEurRate, setDraftEurRate] = useState(
+    String(financeSettings.rates_to_base.EUR ?? 38)
+  );
+  const [draftGbpRate, setDraftGbpRate] = useState(
+    String(financeSettings.rates_to_base.GBP ?? 44)
+  );
+  const [draftVatRate, setDraftVatRate] = useState(
+    String(financeSettings.default_vat_rate ?? 20)
+  );
+  const [draftWithholdingRate, setDraftWithholdingRate] = useState(
+    String(financeSettings.default_withholding_rate ?? 15)
+  );
+
+  const refresh = useCallback(() => {
+    const nextClients = localClientRepository.getClients();
+    setClients(nextClients);
+    setExpenses(localExpenseRepository.getExpenses());
+    setIncomes(localIncomeRepository.getIncomes());
+    setFocusSessions(localFocusRepository.getSessions());
+    setSelectedId((prev) =>
+      prev && nextClients.some((c) => c.id === prev) ? prev : nextClients[0]?.id ?? null
+    );
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const openFinanceModal = () => {
+    setDraftBaseCurrency(financeSettings.base_currency);
+    setDraftUsdRate(String(financeSettings.rates_to_base.USD ?? 35));
+    setDraftEurRate(String(financeSettings.rates_to_base.EUR ?? 38));
+    setDraftGbpRate(String(financeSettings.rates_to_base.GBP ?? 44));
+    setDraftVatRate(String(financeSettings.default_vat_rate ?? 20));
+    setDraftWithholdingRate(String(financeSettings.default_withholding_rate ?? 15));
+    setFinanceModalOpen(true);
   };
-  const deleteClient = async (client: Client) => {
+
+  const handleSaveFinanceSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextFinance: FinanceSettings = {
+      base_currency: draftBaseCurrency,
+      rates_to_base: {
+        TRY: 1,
+        USD: Math.max(0.01, parseFloat(draftUsdRate) || 35),
+        EUR: Math.max(0.01, parseFloat(draftEurRate) || 38),
+        GBP: Math.max(0.01, parseFloat(draftGbpRate) || 44),
+      },
+      default_vat_rate: Math.max(0, Math.min(100, parseFloat(draftVatRate) || 0)),
+      default_withholding_rate: Math.max(
+        0,
+        Math.min(100, parseFloat(draftWithholdingRate) || 0)
+      ),
+    };
+    await updateSettings({ finance_settings: nextFinance });
+    setFinanceModalOpen(false);
+    setFeedback('Kur ve vergi ayarları kaydedildi.');
+  };
+
+  const overdueAlerts = useMemo(
+    () => localClientRepository.getOverdueAlerts(todayStr),
+    [clients, todayStr]
+  );
+
+  const upcomingRenewals = useMemo(
+    () => getUpcomingExpenseRenewals(expenses, todayStr, 14),
+    [expenses, todayStr]
+  );
+
+  const filteredClients = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.contact_person || '').toLowerCase().includes(q)
+    );
+  }, [clients, query]);
+
+  const selectedClient = useMemo(
+    () => clients.find((c) => c.id === selectedId) ?? null,
+    [clients, selectedId]
+  );
+
+  // Dönem finans özeti (Seçili Yıl veya Bu Ay)
+  const periodFinancials = useMemo(() => {
+    const matchKey = periodMode === 'month' ? currentMonthKey : `${year}-`;
+    let grossInBase = 0;
+
+    for (const c of clients) {
+      for (const [mKey, rec] of Object.entries(c.records)) {
+        if (!mKey.startsWith(matchKey)) continue;
+        const paid = rec.installments.reduce((s, inst) => s + inst.amount, 0);
+        grossInBase += convertToBaseCurrency(paid, c.currency, financeSettings);
+      }
+    }
+
+    for (const inc of incomes) {
+      if (inc.received_at.startsWith(matchKey)) {
+        grossInBase += convertToBaseCurrency(inc.amount, inc.currency, financeSettings);
+      }
+    }
+
+    let expenseInBase = 0;
+    for (const exp of expenses) {
+      if (exp.spent_at.startsWith(matchKey)) {
+        expenseInBase += convertToBaseCurrency(exp.amount, exp.currency, financeSettings);
+      }
+    }
+
+    return calculateTaxSummary({
+      grossIncomeInBase: grossInBase,
+      expensesInBase: expenseInBase,
+      vatRatePercent: financeSettings.default_vat_rate,
+      withholdingRatePercent: financeSettings.default_withholding_rate,
+    });
+  }, [clients, incomes, expenses, financeSettings, periodMode, currentMonthKey, year]);
+
+  const cashflowSeries = useMemo(
+    () => build12MonthCashflowSeries(clients, expenses, incomes, financeSettings),
+    [clients, expenses, incomes, financeSettings]
+  );
+
+  const categorySlices = useMemo(
+    () => buildExpenseCategoryBreakdown(expenses, financeSettings),
+    [expenses, financeSettings]
+  );
+
+  // CRUD işleyicileri
+  const handleSaveClient = (data: Omit<Client, 'id' | 'created_at' | 'records'>) => {
+    if (editingClient) {
+      localClientRepository.updateClient(editingClient.id, data);
+      setFeedback('Kurum bilgileri güncellendi.');
+    } else {
+      const created = localClientRepository.createClient(data);
+      setSelectedId(created.id);
+      setFeedback('Yeni kurum eklendi.');
+    }
+    setClientModalOpen(false);
+    setEditingClient(null);
+    refresh();
+  };
+
+  const handleDeleteClient = async (client: Client) => {
     const ok = await confirm({
       title: 'Kurumu Sil',
-      message: `“${client.name}” kurumunu ve tüm ödeme geçmişini silmek istiyor musunuz?`,
-      confirmLabel: 'Kurumu Sil',
-      tone: 'danger',
-    });
-    if (ok) { localClientRepository.deleteClient(client.id); if (selectedId === client.id) setSelectedId(null); refresh(); }
-  };
-  const saveExpense = (expense: Omit<Expense, 'id' | 'created_at'>) => {
-    localExpenseRepository.createExpense(expense);
-    refreshExpenses();
-    setExpenseModalOpen(false);
-  };
-  const saveIncome = (income: Omit<OneTimeIncome, 'id' | 'created_at'>) => {
-    localIncomeRepository.createIncome(income);
-    refreshIncomes();
-    setIncomeModalOpen(false);
-  };
-  const deleteIncome = async (income: OneTimeIncome) => {
-    const ok = await confirm({
-      title: 'Gelir Kaydını Sil',
-      message: `“${income.title}” gelir kaydını silmek istiyor musun?`,
+      message: `${client.name} kurumunu ve geçmiş tahsilat kayıtlarını silmek istiyor musunuz?`,
       confirmLabel: 'Sil',
+      cancelLabel: 'Vazgeç',
       tone: 'danger',
     });
-    if (ok) {
-      localIncomeRepository.deleteIncome(income.id);
-      refreshIncomes();
-    }
+    if (!ok) return;
+    localClientRepository.deleteClient(client.id);
+    setFeedback('Kurum silindi.');
+    refresh();
   };
-  const deleteExpense = async (expense: Expense) => {
+
+  const handleSaveExpense = (data: Omit<Expense, 'id' | 'created_at'>) => {
+    if (editingExpense) {
+      localExpenseRepository.updateExpense(editingExpense.id, data);
+      setFeedback('Gider kaydı güncellendi.');
+    } else {
+      localExpenseRepository.createExpense(data);
+      setFeedback('Gider kaydedildi.');
+    }
+    setExpenseModalOpen(false);
+    setEditingExpense(null);
+    refresh();
+  };
+
+  const handleDeleteExpense = async (expense: Expense) => {
     const ok = await confirm({
       title: 'Gider Kaydını Sil',
-      message: `“${expense.title}” gider kaydını silmek istiyor musun?`,
+      message: `${expense.title} giderini silmek istiyor musunuz?`,
       confirmLabel: 'Sil',
+      cancelLabel: 'Vazgeç',
       tone: 'danger',
     });
-    if (ok) {
-      localExpenseRepository.deleteExpense(expense.id);
-      refreshExpenses();
+    if (!ok) return;
+    localExpenseRepository.deleteExpense(expense.id);
+    refresh();
+  };
+
+  const handleSaveIncome = (data: Omit<OneTimeIncome, 'id' | 'created_at'>) => {
+    if (editingIncome) {
+      localIncomeRepository.updateIncome(editingIncome.id, data);
+      setFeedback('Gelir kaydı güncellendi.');
+    } else {
+      localIncomeRepository.createIncome(data);
+      setFeedback('Ek gelir kaydedildi.');
     }
+    setIncomeModalOpen(false);
+    setEditingIncome(null);
+    refresh();
   };
-  const exportYear = () => {
-    const quote = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
-    const rows = [['Kurum', 'Hizmet kapsamı', 'Ay', 'Ödeme dönemi', 'Hedef', 'Tahsil edilen', 'Kalan', 'Durum', 'Tahsilat tarihleri', 'Ödeme notları', 'Aylık kurum notu']];
-    clients.forEach((client) => MONTH_NAMES_TR.forEach((name, index) => {
-      const monthNumber = index + 1;
-      const record = client.records[`${year}-${String(monthNumber).padStart(2, '0')}`];
-      const target = client.is_variable_fee ? (record?.target_amount ?? 0) : (record?.target_amount ?? client.monthly_retainer);
-      const paid = record?.installments.reduce((sum, payment) => sum + payment.amount, 0) || 0;
-      const monthState = recordFor(client, year, monthNumber);
-      const status = client.is_variable_fee
-        ? monthState.late ? (paid > 0 ? 'Eksik tahsilat' : 'Ücret yatırılmadı') : paid > 0 ? (record?.is_collection_incomplete ? 'Kısmi ödeme' : 'Tahsilat kaydedildi') : 'Ücret belirlenmedi'
-        : paid >= target ? 'Tahsil edildi' : paid > 0 ? 'Kısmi ödeme' : monthState.late ? 'Gecikti' : 'Bekliyor';
-      const remaining = client.is_variable_fee ? (record?.is_collection_incomplete ? record.remaining_amount || 0 : paid > 0 ? 0 : '') : Math.max(0, target - paid);
-      rows.push([client.name, client.notes || '', `${name} ${year}`, `${client.billing_start_day}-${client.billing_end_day}`, client.is_variable_fee && target <= 0 ? 'Belirsiz' : `${target} ${client.currency}`, `${paid} ${client.currency}`, remaining === '' ? 'Belirsiz' : `${remaining} ${client.currency}`, status, record?.installments.map((payment) => payment.paid_date).join(', ') || '', record?.installments.map((payment) => payment.note || payment.method || '').filter(Boolean).join(' / ') || '', record?.custom_notes || '']);
-    }));
-    incomes.filter((income) => income.received_at.startsWith(String(year))).forEach((income) => {
-      const date = new Date(`${income.received_at}T12:00:00`).toLocaleDateString('tr-TR');
-      rows.push([`Tek seferlik gelir: ${income.title}`, `${income.source || 'Bağımsız gelir'} · ${INCOME_CATEGORY_LABELS[income.category]}`, date, date, '', `${income.amount} ${income.currency}`, `0 ${income.currency}`, 'Tahsil edildi', date, '', income.note || '']);
+
+  const handleDeleteIncome = async (income: OneTimeIncome) => {
+    const ok = await confirm({
+      title: 'Gelir Kaydını Sil',
+      message: `${income.title} gelirini silmek istiyor musunuz?`,
+      confirmLabel: 'Sil',
+      cancelLabel: 'Vazgeç',
+      tone: 'danger',
     });
-    const csv = `\uFEFF${rows.map((row) => row.map(quote).join(';')).join('\r\n')}`;
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a');
-    anchor.href = url; anchor.download = `dali-kurum-tahsilat-${year}.csv`; anchor.click();
-    URL.revokeObjectURL(url);
-  };
-  const recordFor = (client: Client, y: number, m: number) => {
-    const key = `${y}-${String(m).padStart(2, '0')}`;
-    const record = client.records[key];
-    const target = client.is_variable_fee ? (record?.target_amount ?? 0) : (record?.target_amount ?? client.monthly_retainer);
-    const paid = record?.installments.reduce((sum, payment) => sum + payment.amount, 0) || 0;
-    const firstDue = getFirstBillingPeriod(client);
-    const billingStarted = y > firstDue.year || (y === firstDue.year && m >= firstDue.month);
-    const dueDay = Math.min(client.billing_end_day, new Date(y, m, 0).getDate());
-    const dueDatePassed = y < today.getFullYear() || (y === today.getFullYear() && (m < today.getMonth() + 1 || (m === today.getMonth() + 1 && today.getDate() > dueDay)));
-    const late = client.status === 'active' && billingStarted && dueDatePassed && (client.is_variable_fee ? (paid === 0 || (record?.is_collection_incomplete && (record.remaining_amount || 0) > 0)) : paid < target);
-    const done = client.is_variable_fee ? paid > 0 && !record?.is_collection_incomplete : paid >= target && target > 0;
-    return { key, target, paid, late, done };
+    if (!ok) return;
+    localIncomeRepository.deleteIncome(income.id);
+    refresh();
   };
 
-  return <div className={styles.container}>
-    <header className={styles.header}>
-      <div className={styles.heading}>
-        {onBack && <button className={styles.backButton} onClick={onBack} aria-label="Geri"><ArrowLeft size={17}/></button>}
-        <div className={styles.headingIcon}><Building2 size={21}/></div>
-        <div><div className={styles.eyebrow}>GELİR & GİDER TAKİBİ</div><h1>Finans yönetimi</h1><p>Kurum gelirlerini, tahsilatları ve işletme giderlerini tek yerden takip et.</p></div>
+  const handleImportBillableHours = (
+    clientId: string,
+    yearMonth: string,
+    amount: number,
+    sessionIds: string[]
+  ) => {
+    localClientRepository.setTargetAmountForMonth(clientId, yearMonth, amount, {
+      addAmount: true,
+    });
+    for (const sid of sessionIds) {
+      localFocusRepository.updateSession(sid, { billed_month: yearMonth });
+    }
+    setFeedback(`${sessionIds.length} odak seansı ${yearMonth} dönemine aktarıldı.`);
+    refresh();
+  };
+
+  return (
+    <div className={styles.container}>
+      <PageHeader
+        eyebrow="FİNANS & MÜŞTERİLER"
+        title="Müşteriler & Nakit Akışı"
+        subtitle="Çoklu döviz dönüşümü, vergi rezervi, abonelik takibi ve kurum tahsilatları"
+        icon={<Wallet size={20} />}
+        actions={
+          <div className={styles.headerActionGroup}>
+            {onBack && (
+              <Button variant="ghost" size="sm" icon={<ArrowLeft size={15} />} onClick={onBack}>
+                Bugüne Dön
+              </Button>
+            )}
+            <div className={styles.yearStepper}>
+              <button
+                type="button"
+                className={styles.yearBtn}
+                onClick={() => setYear((y) => y - 1)}
+                aria-label="Önceki yıl"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <span className={styles.yearLabel}>{year}</span>
+              <button
+                type="button"
+                className={styles.yearBtn}
+                onClick={() => setYear((y) => y + 1)}
+                aria-label="Sonraki yıl"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Settings2 size={15} />}
+              onClick={openFinanceModal}
+            >
+              Kurlar & Vergi ({financeSettings.base_currency})
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Sparkles size={15} />}
+              onClick={() => {
+                setEditingIncome(null);
+                setIncomeModalOpen(true);
+              }}
+            >
+              Gelir ekle
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Plus size={15} />}
+              onClick={() => {
+                setEditingExpense(null);
+                setExpenseModalOpen(true);
+              }}
+            >
+              Gider ekle
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Plus size={15} />}
+              onClick={() => {
+                setEditingClient(null);
+                setClientModalOpen(true);
+              }}
+            >
+              Kurum ekle
+            </Button>
+          </div>
+        }
+      />
+
+      {overdueAlerts.length > 0 && (
+        <OverdueAlertBanner
+          alerts={overdueAlerts}
+          onOpenPaymentModal={(clientId, monthStr) => {
+            setSelectedId(clientId);
+            setPaymentMonth(monthStr);
+          }}
+        />
+      )}
+
+      {upcomingRenewals.length > 0 && (
+        <div className={styles.renewalBanner}>
+          <div className={styles.renewalHeader}>
+            <span className={styles.renewalTitle}>
+              <Bell size={16} /> Yaklaşan Yinelenen Abonelik Ödemeleri (14 Gün)
+            </span>
+          </div>
+          <div className={styles.renewalList}>
+            {upcomingRenewals.map((exp) => {
+              const sym = CURRENCY_SYMBOLS[exp.currency] || '₺';
+              const inBase = convertToBaseCurrency(exp.amount, exp.currency, financeSettings);
+              return (
+                <div key={exp.id} className={styles.renewalItem}>
+                  <div className={styles.renewalMeta}>
+                    <strong>{exp.title}</strong>
+                    <span>
+                      Yenileme: {exp.next_renewal_date} · {exp.amount.toLocaleString('tr-TR')} {sym}
+                      {exp.currency !== financeSettings.base_currency &&
+                        ` (≈ ${inBase.toLocaleString('tr-TR')} ${baseSymbol})`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.renewalAction}
+                    onClick={() => {
+                      localExpenseRepository.recordRecurringRenewal(exp.id, todayStr);
+                      setFeedback(`${exp.title} ödemesi işlendi ve sonraki döneme taşındı.`);
+                      refresh();
+                    }}
+                  >
+                    <RefreshCw size={12} /> Ödendi İşaretle
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className={styles.kpiToolbar}>
+        <h2 className={styles.sectionHeading}>
+          Finansal Özet ({periodMode === 'month' ? 'Bu Ay' : `${year} Yılı`} ·{' '}
+          {financeSettings.base_currency})
+        </h2>
+        <SegmentedControl
+          value={periodMode}
+          onChange={setPeriodMode}
+          options={[
+            { value: 'year', label: `${year} Toplam` },
+            { value: 'month', label: 'Bu Ay' },
+          ]}
+        />
       </div>
-      <button className={styles.primaryButton} onClick={() => { setEditing(null); setClientModal(true); }}><Plus size={17}/> Kurum ekle</button>
-    </header>
 
-    {alerts.length > 0 && <section className={styles.alertPanel}>
-      <div className={styles.alertMark}><AlertTriangle size={18}/></div><div className={styles.alertCopy}><strong>{alerts.length} tahsilat gecikmede</strong><span>{alerts.slice(0, 3).map((item) => `${item.client_name} · ${item.month_name}${item.amount_unknown ? ' · Ücret yatırılmadı' : ` · Kalan ${money(item.remaining_amount, item.currency)}`}`).join('  /  ')}{alerts.length > 3 ? `  /  +${alerts.length - 3} kayıt` : ''}</span></div>
-      <button onClick={() => setFilter('overdue')}>Gecikenleri gör <ArrowRight size={15}/></button>
-    </section>}
+      <div className={styles.kpiGrid}>
+        <Card className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>Brüt Tahsilat</span>
+          <span className={`${styles.kpiValue} ${styles.kpiValueSuccess}`}>
+            {Math.round(periodFinancials.grossIncome).toLocaleString('tr-TR')} {baseSymbol}
+          </span>
+          <span className={styles.kpiSub}>Kurum tahsilatları + tek seferlik gelirler</span>
+        </Card>
 
-    <section className={styles.metrics}>
-      <article className={styles.metric}><div className={styles.metricIcon}><Wallet size={17}/></div><span>Bu ay gelir</span><strong>{mixedMoney(collected)}</strong><small>Kurum tahsilatı ve tek seferlik gelir</small></article>
-      <article className={styles.metric}><div className={styles.metricIcon}><CalendarDays size={17}/></div><span>Bu ay beklenen</span><strong>{unknownExpectedCount > 0 && !Object.values(expected).some((amount) => (amount || 0) > 0) ? 'Tutar bekleniyor' : mixedMoney(expected)}</strong><small>{unknownExpectedCount ? `${unknownExpectedCount} kurumda ücret belirsiz` : `${activeClients.length} aktif kurum`}</small></article>
-      <article className={`${styles.metric} ${styles.metricExpense}`}><div className={styles.metricIcon}><ArrowDownLeft size={17}/></div><span>Bu ay gider</span><strong>{mixedMoney(monthlyExpenses)}</strong><small>{currentExpenses.length} gider kaydı</small></article>
-      <article className={`${styles.metric} ${styles.metricNet}`}><div className={styles.metricIcon}><TrendingUp size={17}/></div><span>Tahsilat − gider</span><strong>{mixedMoney(net)}</strong><small>Bu ay net nakit akışı</small></article>
-      <article className={`${styles.metric} ${alerts.length ? styles.metricDanger : ''}`}><div className={styles.metricIcon}><Clock3 size={17}/></div><span>Geciken alacak</span><strong>{unknownOverdueCount > 0 && !alerts.some((alert) => !alert.amount_unknown) ? 'Tutar bekleniyor' : mixedMoney(overdue)}</strong><small>{alerts.length ? `${alerts.length} ödeme · ${unknownOverdueCount ? `${unknownOverdueCount} belirsiz tutar` : 'takip gerekiyor'}` : 'Gecikmiş ödeme yok'}</small></article>
-      <article className={styles.metric}><div className={styles.metricIcon}><TrendingUp size={17}/></div><span>{year} tahsilatı</span><strong>{mixedMoney(yearly)}</strong><small>Yıl başından bugüne</small></article>
-    </section>
+        <Card className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>Toplam Gider</span>
+          <span className={`${styles.kpiValue} ${styles.kpiValueDanger}`}>
+            {Math.round(periodFinancials.expenses).toLocaleString('tr-TR')} {baseSymbol}
+          </span>
+          <span className={styles.kpiSub}>
+            Net nakit: {Math.round(periodFinancials.netCashflow).toLocaleString('tr-TR')}{' '}
+            {baseSymbol}
+          </span>
+        </Card>
 
-    <section className={styles.expensesPanel}>
-      <div className={styles.expenseHeader}><div><span className={styles.eyebrow}>NAKİT AKIŞI</span><h2>Gelir ve gider hareketleri</h2><p>Kurum tahsilatlarından ayrı olarak tek seferlik gelirleri ve işletme harcamalarını takip et.</p></div><div className={styles.expenseActions}><input aria-label="Hareket dönemi" type="month" value={expenseMonth} onChange={(event) => setExpenseMonth(event.target.value)}/></div></div>
-      <div className={styles.cashFlowGrid}>
-        <article className={styles.cashPanel}>
-          <div className={styles.cashPanelHeader}><div><span className={styles.cashPanelIcon}><ArrowUpRight size={16}/></span><div><strong>Tek seferlik gelirler</strong><small>Kurum aylık ücretinden bağımsız tahsilatlar</small></div></div><button className={styles.incomeButton} onClick={() => setIncomeModalOpen(true)}><Plus size={14}/> Gelir ekle</button></div>
-          <div className={styles.expenseSummary}><div><span>{new Date(`${expenseMonth}-15T12:00:00`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })} toplamı</span><strong>{mixedMoney(periodIncomeTotals)}</strong></div><span className={styles.expenseCount}>{periodIncomes.length} kayıt</span></div>
-          {periodIncomes.length ? <div className={styles.expenseList}>{periodIncomes.map((income) => <article key={income.id} className={styles.expenseRow}><div className={`${styles.expenseGlyph} ${styles.incomeGlyph}`}><ArrowUpRight size={16}/></div><div className={styles.expenseName}><strong>{income.title}</strong><span>{income.source || INCOME_CATEGORY_LABELS[income.category]}{income.source ? ` · ${INCOME_CATEGORY_LABELS[income.category]}` : ''}</span>{income.note && <small>{income.note}</small>}</div><time>{new Date(`${income.received_at}T12:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })}</time><strong className={`${styles.expenseAmount} ${styles.incomeAmount}`}>+ {money(income.amount, income.currency)}</strong><button className={styles.expenseDelete} onClick={() => deleteIncome(income)} aria-label={`${income.title} gelirini sil`} title="Gelir kaydını sil"><Trash2 size={14}/></button></article>)}</div> : <div className={styles.expenseEmpty}><div className={styles.incomeEmptyIcon}><ArrowUpRight size={18}/></div><span>Bu dönemde tek seferlik gelir yok</span><small>Ek iş, satış veya diğer bir defalık tahsilatı buraya kaydet.</small></div>}
-        </article>
-        <article className={styles.cashPanel}>
-          <div className={styles.cashPanelHeader}><div><span className={styles.cashPanelIcon}><ArrowDownLeft size={16}/></span><div><strong>İşletme giderleri</strong><small>Yazılım, sistem, reklam ve operasyon giderleri</small></div></div><button className={styles.primaryButton} onClick={() => setExpenseModalOpen(true)}><Plus size={14}/> Gider ekle</button></div>
-          <div className={styles.expenseSummary}><div><span>{new Date(`${expenseMonth}-15T12:00:00`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })} toplamı</span><strong>{mixedMoney(periodExpenseTotals)}</strong></div><span className={styles.expenseCount}>{periodExpenses.length} kayıt</span></div>
-          {periodExpenses.length ? <div className={styles.expenseList}>{periodExpenses.map((expense) => <article key={expense.id} className={styles.expenseRow}><div className={styles.expenseGlyph}><Receipt size={16}/></div><div className={styles.expenseName}><strong>{expense.title}</strong><span>{expense.vendor || EXPENSE_CATEGORY_LABELS[expense.category]}{expense.vendor ? ` · ${EXPENSE_CATEGORY_LABELS[expense.category]}` : ''}</span>{expense.note && <small>{expense.note}</small>}</div><time>{new Date(`${expense.spent_at}T12:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })}</time><strong className={styles.expenseAmount}>− {money(expense.amount, expense.currency)}</strong><button className={styles.expenseDelete} onClick={() => deleteExpense(expense)} aria-label={`${expense.title} giderini sil`} title="Gideri sil"><Trash2 size={14}/></button></article>)}</div> : <div className={styles.expenseEmpty}><div><Receipt size={18}/></div><span>Bu dönemde gider kaydı yok</span><small>Bir sistem veya işletme harcaması ekleyerek başlayabilirsin.</small></div>}
-        </article>
+        <Card className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>Tahmini Vergi & KDV Rezervi</span>
+          <span className={styles.kpiValue}>
+            {Math.round(
+              periodFinancials.estimatedVatReserve +
+                periodFinancials.estimatedIncomeTaxReserve
+            ).toLocaleString('tr-TR')}{' '}
+            {baseSymbol}
+          </span>
+          <span className={styles.kpiSub}>
+            KDV (%{financeSettings.default_vat_rate}):{' '}
+            {Math.round(periodFinancials.estimatedVatReserve).toLocaleString('tr-TR')}{' '}
+            {baseSymbol} · Stopaj (%{financeSettings.default_withholding_rate}):{' '}
+            {Math.round(periodFinancials.estimatedIncomeTaxReserve).toLocaleString('tr-TR')}{' '}
+            {baseSymbol}
+          </span>
+        </Card>
+
+        <Card className={styles.kpiCard}>
+          <span className={styles.kpiLabel}>Vergi Sonrası Cebine Kalan</span>
+          <span className={`${styles.kpiValue} ${styles.kpiValueAccent}`}>
+            {Math.round(periodFinancials.takeHomeAfterTax).toLocaleString('tr-TR')}{' '}
+            {baseSymbol}
+          </span>
+          <span className={styles.kpiSub}>
+            Kâr marjı:{' '}
+            {periodFinancials.grossIncome > 0
+              ? Math.round(
+                  (periodFinancials.takeHomeAfterTax / periodFinancials.grossIncome) * 100
+                )
+              : 0}
+            %
+          </span>
+        </Card>
       </div>
-    </section>
 
-    <section className={styles.workspace}>
-      <div className={styles.toolbar}><div><h2>Kurum portföyü</h2><p>{filtered.length} kurum · {activeClients.length} aktif sözleşme</p></div><div className={styles.toolbarActions}><div className={styles.yearControl}><span>RAPOR YILI</span><button onClick={() => setYear((value) => value - 1)} aria-label="Önceki yıl"><ArrowLeft size={14}/></button><strong>{year}</strong><button onClick={() => setYear((value) => value + 1)} aria-label="Sonraki yıl"><ArrowRight size={14}/></button></div><label className={styles.search}><Search size={16}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Kurum veya hizmet ara"/></label><button className={styles.exportButton} onClick={exportYear} title={`${year} tahsilat raporunu CSV indir`}><Download size={15}/><span>CSV raporu</span></button></div></div>
-      <nav className={styles.filters} aria-label="Kurum filtreleri">{([['all', 'Tümü'], ['active', 'Aktif'], ['paused', 'Durduruldu'], ['overdue', 'Geciken'], ['archived', 'Arşiv']] as [Filter, string][]).map(([key, label]) => <button key={key} className={filter === key ? styles.selectedFilter : ''} onClick={() => setFilter(key)}>{label}<span>{key === 'all' ? clients.length : key === 'overdue' ? new Set(alerts.map((a) => a.client_id)).size : clients.filter((c) => c.status === key).length}</span></button>)}</nav>
-      {filtered.length === 0 ? <div className={styles.empty}><div><Building2 size={22}/></div><strong>{query ? 'Eşleşen kurum bulunamadı' : 'Henüz kurum eklenmemiş'}</strong><p>Hizmet verdiğiniz kurumları ekleyin; ödeme dönemlerini ve tahsilat notlarını burada takip edin.</p>{!query && <button className={styles.primaryButton} onClick={() => { setEditing(null); setClientModal(true); }}><Plus size={16}/> İlk kurumu ekle</button>}</div> : <div className={styles.cardGrid}>{filtered.map((client) => {
-        const payment = recordFor(client, today.getFullYear(), today.getMonth() + 1);
-        const progress = payment.target > 0 ? Math.min(100, (payment.paid / payment.target) * 100) : 0;
-        const state = payment.done ? 'paid' : payment.late ? 'late' : payment.paid ? 'partial' : 'waiting';
-        const label = state === 'paid' ? (client.is_variable_fee ? 'Tahsilat kaydedildi' : 'Tahsil edildi') : state === 'late' ? client.is_variable_fee ? payment.paid > 0 ? 'Eksik tahsilat' : 'Ücret yatırılmadı' : 'Ödeme gecikti' : state === 'partial' ? 'Kısmi ödeme' : `Her ay ${client.billing_start_day}–${client.billing_end_day} arası`;
-        return <article key={client.id} className={`${styles.clientCard} ${selectedId === client.id ? styles.openCard : ''}`}>
-          <button className={styles.cardMain} onClick={() => setSelectedId(selectedId === client.id ? null : client.id)}>
-            <div className={styles.cardTop}><div className={styles.avatar}>{client.name.trim().charAt(0).toLocaleUpperCase('tr-TR')}</div><div className={styles.clientIdentity}><strong>{client.name}</strong><span>{client.contact_person || (client.status === 'active' ? 'Aktif kurum' : client.status === 'paused' ? 'Durduruldu' : 'Arşivlendi')}</span></div><span className={`${styles.status} ${styles[state]}`}>{state === 'paid' ? <CheckCircle2 size={13}/> : state === 'late' ? <AlertTriangle size={13}/> : state === 'partial' ? <Clock3 size={13}/> : <CalendarDays size={13}/>} {state === 'waiting' ? client.status === 'active' ? label : client.status === 'paused' ? 'Durduruldu' : 'Arşiv' : label}</span></div>
-            <p className={styles.services}>{client.notes || 'Hizmet kapsamı henüz eklenmedi.'}</p>
-            <div className={styles.cardBottom}><div><small>Aylık hizmet bedeli</small><strong>{client.is_variable_fee ? 'Değişken ücret' : money(client.monthly_retainer, client.currency)}{!client.is_variable_fee && <em> / ay</em>}</strong></div><div className={styles.paymentRange}><small><CalendarDays size={13}/> Tahsilat dönemi</small><strong>Her ayın {client.billing_start_day}–{client.billing_end_day}. günü</strong></div><div className={styles.cardLink}>{selectedId === client.id ? 'Detayı kapat' : 'Detayları gör'} <ArrowRight size={15}/></div></div>
-            <div className={styles.progressBlock}><div className={styles.progressLabels}><span>{MONTH_NAMES_TR[today.getMonth()]} tahsilatı</span><strong>{money(payment.paid, client.currency)} <em>/ {client.is_variable_fee && payment.target <= 0 ? 'tutar belirlenmedi' : money(payment.target, client.currency)}</em></strong></div><div className={styles.progressTrack}><span className={`${styles.progressFill} ${state === 'late' ? styles.progressLate : ''}`} style={{ width: `${progress}%` }}/></div></div>
-          </button>
-          {selectedId === client.id && <div className={styles.detail}>
-            <div className={styles.detailHeader}><div><span className={styles.eyebrow}>AYLIK TAHSİLAT TAKİBİ</span><h3>{client.name} <span>· {year}</span></h3></div><div className={styles.detailActions}><button onClick={() => { setEditing(client); setClientModal(true); }}><Edit2 size={14}/> Düzenle</button><button className={styles.deleteButton} onClick={() => deleteClient(client)}><Trash2 size={14}/></button></div></div>
-            <div className={styles.months}>{MONTH_NAMES_TR.map((name, index) => { const m = index + 1; const monthPayment = recordFor(client, year, m); const monthState = monthPayment.done ? 'paid' : monthPayment.late ? 'late' : monthPayment.paid ? 'partial' : 'waiting'; return <button key={m} onClick={() => openPayment(year, m)} className={`${styles.month} ${styles[`month_${monthState}`]} ${year === today.getFullYear() && m === today.getMonth() + 1 ? styles.thisMonth : ''}`}><span>{name.slice(0, 3)}</span><strong>{monthPayment.done ? <Check size={15}/> : monthPayment.late ? <AlertTriangle size={14}/> : monthPayment.paid ? money(monthPayment.paid, client.currency) : '—'}</strong><small>{monthPayment.done ? 'Ödendi' : monthPayment.late ? 'Gecikti' : monthPayment.paid ? 'Kısmi' : 'Bekliyor'}</small></button>; })}</div>
-            <div className={styles.detailFooter}><span><span className={styles.legendPaid}/> Tahsil edildi</span><span><span className={styles.legendPartial}/> Kısmi ödeme</span><span><span className={styles.legendLate}/> Gecikmiş</span></div>
-          </div>}
-        </article>;
-      })}</div>}
-    </section>
+      <div className={styles.chartsGrid}>
+        <Card>
+          <div className={styles.chartCardTitle}>
+            <h3>12 Aylık Nakit Akışı</h3>
+            <span>Baz Para Birimi: {financeSettings.base_currency}</span>
+          </div>
+          <CashflowAreaChart data={cashflowSeries} currencySymbol={baseSymbol} />
+        </Card>
 
-    {clientModal && <ClientModal client={editing} onClose={() => { setClientModal(false); setEditing(null); }} onSave={saveClient}/>}
-    {expenseModalOpen && <ExpenseModal todayStr={todayStr} onClose={() => setExpenseModalOpen(false)} onSave={saveExpense}/>}
-    {incomeModalOpen && <OneTimeIncomeModal todayStr={todayStr} onClose={() => setIncomeModalOpen(false)} onSave={saveIncome}/>}
-    {selected && paymentMonth && <PaymentRecordModal client={selected} yearMonth={paymentMonth} todayStr={todayStr} onClose={() => setPaymentMonth(null)} onAddPayment={(amount, date, note, method) => { localClientRepository.addPayment(selected.id, paymentMonth, amount, date, note, method); refresh(); }} onMarkFullPaid={() => { localClientRepository.markMonthFullyPaid(selected.id, paymentMonth, todayStr); refresh(); }} onResetPayment={() => { localClientRepository.resetMonthPayment(selected.id, paymentMonth); refresh(); }} onToggleInvoice={(invoice) => { localClientRepository.toggleInvoiceStatus(selected.id, paymentMonth, invoice); refresh(); }} onSaveMonthNotes={(notes) => { localClientRepository.saveMonthNotes(selected.id, paymentMonth, notes); refresh(); }} onSetMonthCollectionIncomplete={(incomplete, remainingAmount) => { localClientRepository.setMonthCollectionIncomplete(selected.id, paymentMonth, incomplete, remainingAmount); refresh(); }}/ >}
-  </div>;
+        <Card>
+          <div className={styles.chartCardTitle}>
+            <h3>Gider Kategori Dağılımı</h3>
+            <span>{expenses.length} kayıt</span>
+          </div>
+          <DonutBreakdownChart slices={categorySlices} currencySymbol={baseSymbol} />
+        </Card>
+      </div>
+
+      <div className={styles.clientsHeader}>
+        <h2 className={styles.sectionHeading}>Kurum Portföyü ({filteredClients.length})</h2>
+        <div className={styles.searchBox}>
+          <Search size={15} className={styles.searchIcon} />
+          <input
+            type="text"
+            className={styles.searchInput}
+            placeholder="Kurum veya yetkili ara..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {filteredClients.length === 0 ? (
+        <EmptyState
+          icon={<Building2 size={24} />}
+          title={query ? 'Eşleşen kurum bulunamadı' : 'Henüz kurum eklenmemiş'}
+          description="Hizmet verdiğiniz kurumları ekleyin; ödeme dönemlerini, fatura numaralarını ve saatlik eforları burada takip edin."
+          action={
+            !query ? (
+              <Button
+                variant="primary"
+                icon={<Plus size={16} />}
+                onClick={() => {
+                  setEditingClient(null);
+                  setClientModalOpen(true);
+                }}
+              >
+                İlk kurumu ekle
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          <div className={styles.clientGrid}>
+            {filteredClients.map((client) => {
+              const sym = CURRENCY_SYMBOLS[client.currency] || '₺';
+              const isSelected = selectedClient?.id === client.id;
+              const modelLabel =
+                client.billing_model === 'hourly'
+                  ? `Saatlik (${(client.hourly_rate || 0).toLocaleString('tr-TR')} ${sym}/sa)`
+                  : client.is_variable_fee
+                    ? 'Değişken Ücret'
+                    : `${client.monthly_retainer.toLocaleString('tr-TR')} ${sym}/ay`;
+              const unbilled = client.hourly_rate
+                ? computeBillableHoursAmount(
+                    focusSessions,
+                    client.id,
+                    client.hourly_rate,
+                    currentMonthKey
+                  )
+                : null;
+
+              return (
+                <Card
+                  key={client.id}
+                  interactive
+                  onClick={() => setSelectedId(client.id)}
+                  className={`${styles.clientCard} ${isSelected ? styles.clientCardActive : ''}`}
+                >
+                  <div className={styles.clientCardTop}>
+                    <div>
+                      <div className={styles.clientName}>{client.name}</div>
+                      <div className={styles.clientSub}>
+                        {client.contact_person || 'Yetkili belirtilmemiş'} · Her ay{' '}
+                        {client.billing_start_day}-{client.billing_end_day}
+                      </div>
+                    </div>
+                    <Badge
+                      tone={
+                        client.status === 'active'
+                          ? 'success'
+                          : client.status === 'paused'
+                            ? 'warning'
+                            : 'neutral'
+                      }
+                    >
+                      {client.status === 'active'
+                        ? 'Aktif'
+                        : client.status === 'paused'
+                          ? 'Duraklatıldı'
+                          : 'Arşiv'}
+                    </Badge>
+                  </div>
+
+                  <div className={styles.clientCardBottom}>
+                    <span className={styles.clientRate}>{modelLabel}</span>
+                    {unbilled && unbilled.unbilledMinutes > 0 && (
+                      <span className={styles.unbilledPill}>
+                        {unbilled.unbilledHours} sa faturalanmadı
+                      </span>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+
+          {selectedClient && (
+            <Card>
+              <div className={styles.detailHeader}>
+                <div className={styles.detailMeta}>
+                  <span className={styles.eyebrow}>AYLIK TAHSİLAT TAKİBİ</span>
+                  <h3 className={styles.detailTitle}>
+                    {selectedClient.name} · {year}
+                  </h3>
+                </div>
+                <div className={styles.detailActions}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Edit2 size={14} />}
+                    onClick={() => {
+                      setEditingClient(selectedClient);
+                      setClientModalOpen(true);
+                    }}
+                  >
+                    Düzenle
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    icon={<Trash2 size={14} />}
+                    onClick={() => handleDeleteClient(selectedClient)}
+                  >
+                    Sil
+                  </Button>
+                </div>
+              </div>
+
+              <div className={styles.monthsGrid}>
+                {MONTH_NAMES_TR.map((mName, idx) => {
+                  const mKey = `${year}-${String(idx + 1).padStart(2, '0')}`;
+                  const rec = selectedClient.records[mKey];
+                  const paid = rec
+                    ? rec.installments.reduce((sum, i) => sum + i.amount, 0)
+                    : 0;
+                  const target =
+                    rec?.target_amount ??
+                    (selectedClient.is_variable_fee ? 0 : selectedClient.monthly_retainer);
+                  const sym = CURRENCY_SYMBOLS[selectedClient.currency] || '₺';
+                  const statusClass =
+                    rec?.status === 'paid'
+                      ? styles.monthPaid
+                      : rec?.status === 'partial'
+                        ? styles.monthPartial
+                        : '';
+
+                  return (
+                    <button
+                      key={mKey}
+                      type="button"
+                      className={`${styles.monthCell} ${statusClass}`}
+                      onClick={() => setPaymentMonth(mKey)}
+                    >
+                      <div className={styles.monthNameRow}>
+                        <span>{mName}</span>
+                        {rec?.is_invoiced && <FileCheck2 size={13} color="var(--success)" />}
+                      </div>
+                      <div className={styles.monthAmount}>
+                        {paid.toLocaleString('tr-TR')} {sym}
+                      </div>
+                      <div className={styles.monthStatusText}>
+                        {target > 0
+                          ? `Hedef: ${target.toLocaleString('tr-TR')} ${sym}`
+                          : 'Değişken'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
+        </>
+      )}
+
+      <Card>
+        <div className={styles.ledgerHeader}>
+          <h2 className={styles.sectionHeading}>Nakit Akışı Hareketleri</h2>
+          <SegmentedControl
+            value={ledgerTab}
+            onChange={setLedgerTab}
+            options={[
+              { value: 'expenses', label: `İşletme Giderleri (${expenses.length})` },
+              { value: 'incomes', label: `Tek Seferlik Gelirler (${incomes.length})` },
+            ]}
+          />
+        </div>
+
+        {ledgerTab === 'expenses' ? (
+          expenses.length === 0 ? (
+            <div className={styles.emptyLedger}>Henüz işletme gideri kaydedilmemiş.</div>
+          ) : (
+            <div className={styles.ledgerList}>
+              {expenses.map((exp) => {
+                const sym = CURRENCY_SYMBOLS[exp.currency] || '₺';
+                const inBase = convertToBaseCurrency(
+                  exp.amount,
+                  exp.currency,
+                  financeSettings
+                );
+                return (
+                  <div key={exp.id} className={styles.ledgerRow}>
+                    <div className={styles.ledgerLeft}>
+                      <div className={styles.ledgerTitleRow}>
+                        <span className={styles.ledgerTitle}>{exp.title}</span>
+                        <Badge>{EXPENSE_CATEGORY_LABELS[exp.category]}</Badge>
+                        {exp.is_recurring && (
+                          <Badge tone="accent">
+                            {exp.recurrence_cycle === 'yearly' ? 'Yıllık SaaS' : 'Aylık SaaS'}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className={styles.ledgerMeta}>
+                        {exp.spent_at}
+                        {exp.vendor ? ` · ${exp.vendor}` : ''}
+                        {exp.is_recurring && exp.next_renewal_date
+                          ? ` · Sonraki yenileme: ${exp.next_renewal_date}`
+                          : ''}
+                      </div>
+                    </div>
+
+                    <div className={styles.ledgerRight}>
+                      <div className={styles.ledgerAmounts}>
+                        <span className={styles.ledgerAmountExpense}>
+                          -{exp.amount.toLocaleString('tr-TR')} {sym}
+                        </span>
+                        {exp.currency !== financeSettings.base_currency && (
+                          <span className={styles.ledgerBaseSub}>
+                            ≈ {inBase.toLocaleString('tr-TR')} {baseSymbol}
+                          </span>
+                        )}
+                      </div>
+                      <div className={styles.rowActions}>
+                        <button
+                          type="button"
+                          className={styles.iconBtn}
+                          aria-label="Gideri düzenle"
+                          onClick={() => {
+                            setEditingExpense(exp);
+                            setExpenseModalOpen(true);
+                          }}
+                        >
+                          <Edit2 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.iconBtnDanger}
+                          aria-label="Gideri sil"
+                          onClick={() => handleDeleteExpense(exp)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : incomes.length === 0 ? (
+          <div className={styles.emptyLedger}>Henüz tek seferlik gelir kaydedilmemiş.</div>
+        ) : (
+          <div className={styles.ledgerList}>
+            {incomes.map((inc) => {
+              const sym = CURRENCY_SYMBOLS[inc.currency] || '₺';
+              const inBase = convertToBaseCurrency(
+                inc.amount,
+                inc.currency,
+                financeSettings
+              );
+              return (
+                <div key={inc.id} className={styles.ledgerRow}>
+                  <div className={styles.ledgerLeft}>
+                    <div className={styles.ledgerTitleRow}>
+                      <span className={styles.ledgerTitle}>{inc.title}</span>
+                      <Badge tone="success">{INCOME_CATEGORY_LABELS[inc.category]}</Badge>
+                    </div>
+                    <div className={styles.ledgerMeta}>
+                      {inc.received_at}
+                      {inc.source ? ` · ${inc.source}` : ''}
+                    </div>
+                  </div>
+
+                  <div className={styles.ledgerRight}>
+                    <div className={styles.ledgerAmounts}>
+                      <span className={styles.ledgerAmountIncome}>
+                        +{inc.amount.toLocaleString('tr-TR')} {sym}
+                      </span>
+                      {inc.currency !== financeSettings.base_currency && (
+                        <span className={styles.ledgerBaseSub}>
+                          ≈ {inBase.toLocaleString('tr-TR')} {baseSymbol}
+                        </span>
+                      )}
+                    </div>
+                    <div className={styles.rowActions}>
+                      <button
+                        type="button"
+                        className={styles.iconBtn}
+                        aria-label="Geliri düzenle"
+                        onClick={() => {
+                          setEditingIncome(inc);
+                          setIncomeModalOpen(true);
+                        }}
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.iconBtnDanger}
+                        aria-label="Geliri sil"
+                        onClick={() => handleDeleteIncome(inc)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {clientModalOpen && (
+        <ClientModal
+          client={editingClient}
+          onClose={() => {
+            setClientModalOpen(false);
+            setEditingClient(null);
+          }}
+          onSave={handleSaveClient}
+        />
+      )}
+
+      {expenseModalOpen && (
+        <ExpenseModal
+          todayStr={todayStr}
+          expense={editingExpense}
+          clients={clients}
+          onClose={() => {
+            setExpenseModalOpen(false);
+            setEditingExpense(null);
+          }}
+          onSave={handleSaveExpense}
+        />
+      )}
+
+      {incomeModalOpen && (
+        <OneTimeIncomeModal
+          todayStr={todayStr}
+          income={editingIncome}
+          onClose={() => {
+            setIncomeModalOpen(false);
+            setEditingIncome(null);
+          }}
+          onSave={handleSaveIncome}
+        />
+      )}
+
+      {selectedClient && paymentMonth && (
+        <PaymentRecordModal
+          client={selectedClient}
+          yearMonth={paymentMonth}
+          todayStr={todayStr}
+          focusSessions={focusSessions}
+          onClose={() => setPaymentMonth(null)}
+          onAddPayment={(amount, date, note, method) => {
+            localClientRepository.addPayment(
+              selectedClient.id,
+              paymentMonth,
+              amount,
+              date,
+              note,
+              method
+            );
+            refresh();
+          }}
+          onMarkFullPaid={() => {
+            localClientRepository.markMonthFullyPaid(
+              selectedClient.id,
+              paymentMonth,
+              todayStr
+            );
+            refresh();
+          }}
+          onResetPayment={() => {
+            localClientRepository.resetMonthPayment(selectedClient.id, paymentMonth);
+            refresh();
+          }}
+          onToggleInvoice={(invoice) => {
+            localClientRepository.toggleInvoiceStatus(
+              selectedClient.id,
+              paymentMonth,
+              invoice
+            );
+            refresh();
+          }}
+          onSaveMonthNotes={(notes) => {
+            localClientRepository.saveMonthNotes(selectedClient.id, paymentMonth, notes);
+            refresh();
+          }}
+          onSetMonthCollectionIncomplete={(incomplete, remainingAmount) => {
+            localClientRepository.setMonthCollectionIncomplete(
+              selectedClient.id,
+              paymentMonth,
+              incomplete,
+              remainingAmount
+            );
+            refresh();
+          }}
+          onUpdateInstallment={(installmentId: string, updates: Partial<PaymentInstallment>) => {
+            localClientRepository.updateInstallment(
+              selectedClient.id,
+              paymentMonth,
+              installmentId,
+              updates
+            );
+            refresh();
+          }}
+          onDeleteInstallment={(installmentId: string) => {
+            localClientRepository.deleteInstallment(
+              selectedClient.id,
+              paymentMonth,
+              installmentId
+            );
+            refresh();
+          }}
+          onImportBillableHours={(amount, sessionIds) =>
+            handleImportBillableHours(selectedClient.id, paymentMonth, amount, sessionIds)
+          }
+        />
+      )}
+
+      <Modal
+        isOpen={financeModalOpen}
+        onClose={() => setFinanceModalOpen(false)}
+        title="Döviz Kurları & Vergi Oranları"
+        subtitle="Çoklu para birimi dönüştürme ve tahmini vergi rezervi hesaplamaları"
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setFinanceModalOpen(false)}>
+              Vazgeç
+            </Button>
+            <Button variant="primary" type="submit" form="finance-settings-form">
+              Ayarları Kaydet
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="finance-settings-form"
+          className={styles.settingsForm}
+          onSubmit={handleSaveFinanceSettings}
+        >
+          <div className={styles.settingsField}>
+            <label>Ana Raporlama Para Birimi</label>
+            <select
+              value={draftBaseCurrency}
+              onChange={(e) => setDraftBaseCurrency(e.target.value as CurrencyCode)}
+            >
+              <option value="TRY">TRY (₺)</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="GBP">GBP (£)</option>
+            </select>
+          </div>
+
+          <div className={styles.settingsGrid}>
+            <div className={styles.settingsField}>
+              <label>1 USD = (TRY)</label>
+              <input
+                type="number"
+                step="any"
+                min="0.01"
+                value={draftUsdRate}
+                onChange={(e) => setDraftUsdRate(e.target.value)}
+              />
+            </div>
+            <div className={styles.settingsField}>
+              <label>1 EUR = (TRY)</label>
+              <input
+                type="number"
+                step="any"
+                min="0.01"
+                value={draftEurRate}
+                onChange={(e) => setDraftEurRate(e.target.value)}
+              />
+            </div>
+            <div className={styles.settingsField}>
+              <label>1 GBP = (TRY)</label>
+              <input
+                type="number"
+                step="any"
+                min="0.01"
+                value={draftGbpRate}
+                onChange={(e) => setDraftGbpRate(e.target.value)}
+              />
+            </div>
+            <div className={styles.settingsField}>
+              <label>Varsayılan KDV (%)</label>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                max="100"
+                value={draftVatRate}
+                onChange={(e) => setDraftVatRate(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className={styles.settingsField}>
+            <label>Tahmini Gelir Vergisi / Stopaj (%)</label>
+            <input
+              type="number"
+              step="any"
+              min="0"
+              max="100"
+              value={draftWithholdingRate}
+              onChange={(e) => setDraftWithholdingRate(e.target.value)}
+            />
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
 };

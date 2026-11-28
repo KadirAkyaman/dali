@@ -1,77 +1,100 @@
-import React, { useState } from 'react';
-import { X, Building2, User, Mail, Phone, FileText } from 'lucide-react';
-import { Client, CurrencyCode, CURRENCY_SYMBOLS } from '../../types/client';
+import React, { useEffect, useState } from 'react';
+import { Building2, Clock, FileText, Mail, Phone, User, X } from 'lucide-react';
+import { Client, CURRENCY_SYMBOLS, CurrencyCode } from '../../types/client';
 import styles from './ClientModal.module.css';
 
 interface ClientModalProps {
-  client?: Client | null; // null if creating
+  client?: Client | null;
   onClose: () => void;
-  onSave: (clientData: Omit<Client, 'id' | 'created_at' | 'records'>) => void;
+  onSave: (data: Omit<Client, 'id' | 'created_at' | 'records'>) => void;
 }
 
 export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSave }) => {
+  const initialModel: 'retainer' | 'variable' | 'hourly' =
+    client?.billing_model ||
+    (client?.hourly_rate ? 'hourly' : client?.is_variable_fee ? 'variable' : 'retainer');
+
   const [name, setName] = useState(client?.name || '');
-  const [contactPerson, setContactPerson] = useState(client?.contact_person || '');
-  const [email, setEmail] = useState(client?.email || '');
-  const [phone, setPhone] = useState(client?.phone || '');
-  const [monthlyRetainer, setMonthlyRetainer] = useState(client ? String(client.monthly_retainer) : '');
-  const [variableFee, setVariableFee] = useState(Boolean(client?.is_variable_fee));
+  const [billingModel, setBillingModel] = useState<'retainer' | 'variable' | 'hourly'>(initialModel);
+  const [monthlyRetainer, setMonthlyRetainer] = useState(
+    client?.monthly_retainer ? String(client.monthly_retainer) : ''
+  );
+  const [hourlyRate, setHourlyRate] = useState(
+    client?.hourly_rate ? String(client.hourly_rate) : ''
+  );
   const [currency, setCurrency] = useState<CurrencyCode>(client?.currency || 'TRY');
-  const [startDay, setStartDay] = useState(client?.billing_start_day ? String(client.billing_start_day) : '1');
-  const [endDay, setEndDay] = useState(client?.billing_end_day ? String(client.billing_end_day) : '10');
-  const [status, setStatus] = useState<'active' | 'paused' | 'archived'>(client?.status || 'active');
+  const [startDay, setStartDay] = useState(String(client?.billing_start_day ?? 1));
+  const [endDay, setEndDay] = useState(String(client?.billing_end_day ?? 10));
+  const [contactPerson, setContactPerson] = useState(client?.contact_person || '');
+  const [phone, setPhone] = useState(client?.phone || '');
+  const [email, setEmail] = useState(client?.email || '');
+  const [status, setStatus] = useState<Client['status']>(client?.status || 'active');
   const [notes, setNotes] = useState(client?.notes || '');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
       setError('Lütfen kurum veya müşteri adını girin.');
       return;
     }
-    const retainer = parseFloat(monthlyRetainer);
-    if (!variableFee && (isNaN(retainer) || retainer <= 0)) {
-      setError('Lütfen geçerli bir aylık ücret girin.');
+
+    const parsedRetainer = parseFloat(monthlyRetainer || '0');
+    const parsedHourly = parseFloat(hourlyRate || '0');
+
+    if (billingModel === 'retainer' && (!Number.isFinite(parsedRetainer) || parsedRetainer <= 0)) {
+      setError('Sabit retainer modeli için geçerli bir aylık tutar girin.');
       return;
     }
-    const sDay = parseInt(startDay, 10);
-    const eDay = parseInt(endDay, 10);
-    if (isNaN(sDay) || sDay < 1 || sDay > 31 || isNaN(eDay) || eDay < 1 || eDay > 31) {
-      setError('Ödeme gün aralığı 1 ile 31 arasında olmalıdır.');
-      return;
-    }
-    if (sDay > eDay) {
-      setError('Başlangıç günü bitiş gününden büyük olamaz.');
+    if (billingModel === 'hourly' && (!Number.isFinite(parsedHourly) || parsedHourly <= 0)) {
+      setError('Saatlik ücret modeli için geçerli bir saatlik tarife girin.');
       return;
     }
 
+    const sDay = Math.min(31, Math.max(1, parseInt(startDay, 10) || 1));
+    const eDay = Math.min(31, Math.max(sDay, parseInt(endDay, 10) || sDay));
+
     onSave({
-      name: name.trim(),
-      contact_person: contactPerson.trim() || undefined,
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
-      monthly_retainer: variableFee ? 0 : retainer,
-      is_variable_fee: variableFee,
-      fee_tracking_started_at: client && variableFee !== Boolean(client.is_variable_fee)
-        ? new Date().toISOString()
-        : client?.fee_tracking_started_at || (variableFee ? new Date().toISOString() : undefined),
+      name: trimmedName,
+      contact_person: contactPerson.trim() || null,
+      email: email.trim() || null,
+      phone: phone.trim() || null,
+      monthly_retainer: billingModel === 'retainer' ? parsedRetainer : 0,
+      is_variable_fee: billingModel !== 'retainer',
+      billing_model: billingModel,
+      hourly_rate: billingModel === 'hourly' ? parsedHourly : parsedHourly > 0 ? parsedHourly : null,
+      fee_tracking_started_at: client?.fee_tracking_started_at,
       currency,
       billing_start_day: sDay,
       billing_end_day: eDay,
       status,
-      notes: notes.trim() || undefined,
+      notes: notes.trim() || null,
     });
   };
 
   return (
-    <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+    <div
+      className={styles.overlay}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className={styles.modal} role="dialog" aria-modal="true" aria-label={client ? 'Kurumu Düzenle' : 'Yeni Kurum Ekle'}>
         <div className={styles.header}>
           <div className={styles.headerTitle}>
             <Building2 size={20} className={styles.headerIcon} />
-            <h2>{client ? 'Kurumu Düzenle' : 'Yeni Kurum / Müşteri Ekle'}</h2>
+            <h2>{client ? 'Kurum Bilgilerini Düzenle' : 'Yeni Kurum / Müşteri Ekle'}</h2>
           </div>
-          <button type="button" className={styles.closeBtn} onClick={onClose}>
+          <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Kapat">
             <X size={18} />
           </button>
         </div>
@@ -79,7 +102,6 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
         <form onSubmit={handleSubmit} className={styles.form}>
           {error && <div className={styles.errorBanner}>{error}</div>}
 
-          {/* Kurum Bilgisi */}
           <div className={styles.formGroup}>
             <label>
               Kurum / Müşteri Adı <span className={styles.required}>*</span>
@@ -88,33 +110,85 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
               <Building2 size={16} className={styles.fieldIcon} />
               <input
                 type="text"
-                placeholder="Örn: Acme Dijital, Lumina Ajans..."
+                placeholder="Örn: Acme Yazılım A.Ş."
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError('');
+                }}
                 autoFocus
               />
             </div>
           </div>
 
-          {/* Ücret & Para Birimi */}
-          <div className={styles.formRow}>
-            <div className={styles.formGroup} style={{ flex: 2 }}>
-              <label>
-                Aylık Retainer / Ücret {!variableFee && <span className={styles.required}>*</span>}
-              </label>
-              <div className={styles.inputWrapper}>
-                <span className={styles.currencyPrefix}>{CURRENCY_SYMBOLS[currency]}</span>
-                <input
-                  type="number"
-                  placeholder="30000"
-                  value={monthlyRetainer}
-                  onChange={(e) => setMonthlyRetainer(e.target.value)}
-                  disabled={variableFee}
-                  min="0"
-                  step="any"
-                />
-              </div>
+          <div className={styles.formGroup}>
+            <label>Ücretlendirme Modeli</label>
+            <div className={styles.modelSegment}>
+              <button
+                type="button"
+                className={`${styles.modelBtn} ${billingModel === 'retainer' ? styles.modelBtnActive : ''}`}
+                onClick={() => setBillingModel('retainer')}
+              >
+                <strong>Sabit Aylık</strong>
+                <small>Düzenli aylık retainer bedeli</small>
+              </button>
+              <button
+                type="button"
+                className={`${styles.modelBtn} ${billingModel === 'hourly' ? styles.modelBtnActive : ''}`}
+                onClick={() => setBillingModel('hourly')}
+              >
+                <strong>Saatlik Efor</strong>
+                <small>Odak seanslarından faturala</small>
+              </button>
+              <button
+                type="button"
+                className={`${styles.modelBtn} ${billingModel === 'variable' ? styles.modelBtnActive : ''}`}
+                onClick={() => setBillingModel('variable')}
+              >
+                <strong>Değişken / Proje</strong>
+                <small>Aylık tutar sonradan girilir</small>
+              </button>
             </div>
+          </div>
+
+          <div className={styles.formRow}>
+            {billingModel === 'hourly' ? (
+              <div className={styles.formGroup} style={{ flex: 2 }}>
+                <label>
+                  Saatlik Çalışma Ücreti <span className={styles.required}>*</span>
+                </label>
+                <div className={styles.inputWrapper}>
+                  <span className={styles.currencyPrefix}>{CURRENCY_SYMBOLS[currency]}</span>
+                  <input
+                    type="number"
+                    placeholder="1500"
+                    value={hourlyRate}
+                    onChange={(e) => setHourlyRate(e.target.value)}
+                    min="0"
+                    step="any"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className={styles.formGroup} style={{ flex: 2 }}>
+                <label>
+                  Aylık Retainer / Ücret{' '}
+                  {billingModel === 'retainer' && <span className={styles.required}>*</span>}
+                </label>
+                <div className={styles.inputWrapper}>
+                  <span className={styles.currencyPrefix}>{CURRENCY_SYMBOLS[currency]}</span>
+                  <input
+                    type="number"
+                    placeholder={billingModel === 'variable' ? 'Değişken' : '30000'}
+                    value={monthlyRetainer}
+                    onChange={(e) => setMonthlyRetainer(e.target.value)}
+                    disabled={billingModel !== 'retainer'}
+                    min="0"
+                    step="any"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className={styles.formGroup} style={{ flex: 1 }}>
               <label>Para Birimi</label>
@@ -131,15 +205,29 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
             </div>
           </div>
 
-          <label className={styles.variableFeeToggle}>
-            <input type="checkbox" checked={variableFee} onChange={(event) => setVariableFee(event.target.checked)} />
-            <span><strong>Aylık ücret değişken / henüz belli değil</strong><small>Bu kurum için sabit tutar aranmaz; ödeme yoksa tutar belirtmeden uyarı gösterilir.</small></span>
-          </label>
+          {billingModel !== 'hourly' && (
+            <div className={styles.formGroup}>
+              <label>
+                Ek Saatlik Ücret <span className={styles.hint}>(Opsiyonel — odak saati aktarımı için)</span>
+              </label>
+              <div className={styles.inputWrapper}>
+                <Clock size={16} className={styles.fieldIcon} />
+                <input
+                  type="number"
+                  placeholder="Örn: 1250"
+                  value={hourlyRate}
+                  onChange={(e) => setHourlyRate(e.target.value)}
+                  min="0"
+                  step="any"
+                />
+              </div>
+            </div>
+          )}
 
-          {/* Ödeme Gün Aralığı */}
           <div className={styles.formGroup}>
             <label>
-              Ödeme Gün Aralığı <span className={styles.hint}>(Her ay bu günler arasında tahsil edilir)</span>
+              Ödeme Gün Aralığı{' '}
+              <span className={styles.hint}>(Her ay bu günler arasında tahsil edilir)</span>
             </label>
             <div className={styles.dayRangeRow}>
               <div className={styles.dayInputWrapper}>
@@ -168,7 +256,6 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
             </div>
           </div>
 
-          {/* İletişim Kişisi & E-posta */}
           <div className={styles.formRow}>
             <div className={styles.formGroup}>
               <label>Yetkili Kişi</label>
@@ -197,7 +284,6 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
             </div>
           </div>
 
-          {/* E-posta & Durum */}
           <div className={styles.formRow}>
             <div className={styles.formGroup} style={{ flex: 2 }}>
               <label>E-posta</label>
@@ -216,7 +302,7 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
               <label>Çalışma Durumu</label>
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value as any)}
+                onChange={(e) => setStatus(e.target.value as Client['status'])}
                 className={styles.select}
               >
                 <option value="active">Aktif</option>
@@ -226,13 +312,12 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
             </div>
           </div>
 
-          {/* Hizmet Açıklaması / Notlar */}
           <div className={styles.formGroup}>
-              <label>Hizmet kapsamı ve kurum notları</label>
+            <label>Hizmet kapsamı ve kurum notları</label>
             <div className={styles.inputWrapper}>
               <FileText size={16} className={styles.fieldIconTop} />
               <textarea
-                placeholder="Örn: Google ve Meta reklam yönetimi, aylık SEO çalışmaları, içerik optimizasyonu..."
+                placeholder="Örn: Ürün tasarımı, teknik danışmanlık, aylık bakım sözleşmesi..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
@@ -241,7 +326,6 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
             </div>
           </div>
 
-          {/* Footer Butonları */}
           <div className={styles.footer}>
             <button type="button" className={styles.cancelBtn} onClick={onClose}>
               Vazgeç

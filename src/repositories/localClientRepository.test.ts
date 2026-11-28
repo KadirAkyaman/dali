@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { localClientRepository } from './localClientRepository';
+import { localExpenseRepository } from './localExpenseRepository';
+import { localIncomeRepository } from './localIncomeRepository';
 
 describe('LocalClientRepository', () => {
   beforeEach(() => {
@@ -129,5 +131,92 @@ describe('LocalClientRepository', () => {
 
     const unInvoiced = localClientRepository.toggleInvoiceStatus(client.id, '2026-11');
     expect(unInvoiced.records['2026-11'].is_invoiced).toBe(false);
+  });
+
+  it('should update and delete individual installments and recalculate status', () => {
+    const client = localClientRepository.createClient({
+      name: 'Düzenlenen Ajans',
+      monthly_retainer: 20000,
+      currency: 'TRY',
+      billing_start_day: 1,
+      billing_end_day: 10,
+      status: 'active',
+    });
+
+    const added = localClientRepository.addPayment(
+      client.id,
+      '2026-11',
+      10000,
+      '2026-11-05',
+      'İlk taksit',
+      'Havale/EFT'
+    );
+    const instId = added.records['2026-11'].installments[0].id;
+    expect(added.records['2026-11'].status).toBe('partial');
+
+    const updated = localClientRepository.updateInstallment(client.id, '2026-11', instId, {
+      amount: 20000,
+      note: 'Tamama güncellendi',
+    });
+    expect(updated.records['2026-11'].status).toBe('paid');
+    expect(updated.records['2026-11'].installments[0].note).toBe('Tamama güncellendi');
+
+    const deleted = localClientRepository.deleteInstallment(client.id, '2026-11', instId);
+    expect(deleted.records['2026-11'].installments).toHaveLength(0);
+    expect(deleted.records['2026-11'].status).toBe('pending');
+  });
+
+  it('should set and accumulate monthly target amount for billable hours', () => {
+    const client = localClientRepository.createClient({
+      name: 'Saatlik Danışmanlık',
+      monthly_retainer: 0,
+      is_variable_fee: true,
+      billing_model: 'hourly',
+      hourly_rate: 1500,
+      currency: 'TRY',
+      billing_start_day: 1,
+      billing_end_day: 15,
+      status: 'active',
+    });
+
+    const first = localClientRepository.setTargetAmountForMonth(client.id, '2026-11', 3000, {
+      addAmount: true,
+    });
+    expect(first.records['2026-11'].target_amount).toBe(3000);
+
+    const second = localClientRepository.setTargetAmountForMonth(client.id, '2026-11', 1500, {
+      addAmount: true,
+    });
+    expect(second.records['2026-11'].target_amount).toBe(4500);
+  });
+
+  it('should record recurring SaaS expense renewals and update one-time incomes', () => {
+    const template = localExpenseRepository.createExpense({
+      title: 'Figma Pro',
+      amount: 15,
+      currency: 'USD',
+      category: 'software',
+      spent_at: '2026-10-15',
+      is_recurring: true,
+      recurrence_cycle: 'monthly',
+      next_renewal_date: '2026-11-15',
+    });
+
+    const copy = localExpenseRepository.recordRecurringRenewal(template.id, '2026-11-15');
+    expect(copy.is_recurring).toBe(false);
+    expect(copy.spent_at).toBe('2026-11-15');
+    const refreshedTemplate = localExpenseRepository.getExpenses().find((e) => e.id === template.id);
+    expect(refreshedTemplate?.next_renewal_date).toBe('2026-12-15');
+
+    const inc = localIncomeRepository.createIncome({
+      title: 'Tek Seferlik Danışmanlık',
+      amount: 12000,
+      currency: 'TRY',
+      category: 'freelance',
+      received_at: '2026-11-10',
+    });
+    const updatedInc = localIncomeRepository.updateIncome(inc.id, { amount: 15000, title: 'Revize Danışmanlık' });
+    expect(updatedInc.amount).toBe(15000);
+    expect(updatedInc.title).toBe('Revize Danışmanlık');
   });
 });

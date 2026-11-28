@@ -1,4 +1,5 @@
 import { Task, TaskEvent, CreateTaskDTO } from '../types/task';
+import { DEFAULT_FINANCE_SETTINGS, FinanceSettings } from '../types/finance';
 import {
   AppSettings,
   DEFAULT_AI_SETTINGS,
@@ -224,6 +225,14 @@ export class LocalSettingsRepository implements ISettingsRepository {
           ...DEFAULT_AI_SETTINGS,
           ...(parsed?.ai_settings || {}),
         },
+        finance_settings: {
+          ...DEFAULT_FINANCE_SETTINGS,
+          ...(parsed?.finance_settings || {}),
+          rates_to_base: {
+            ...DEFAULT_FINANCE_SETTINGS.rates_to_base,
+            ...(parsed?.finance_settings?.rates_to_base || {}),
+          },
+        },
       };
     } catch {
       return DEFAULT_APP_SETTINGS;
@@ -232,6 +241,8 @@ export class LocalSettingsRepository implements ISettingsRepository {
 
   async updateSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
     const current = await this.getSettings();
+    const currentFinance = current.finance_settings || DEFAULT_FINANCE_SETTINGS;
+    const nextFinance: Partial<FinanceSettings> = settings.finance_settings || {};
     const updated: AppSettings = {
       ...current,
       ...settings,
@@ -242,6 +253,14 @@ export class LocalSettingsRepository implements ISettingsRepository {
       ai_settings: {
         ...current.ai_settings,
         ...(settings.ai_settings || {}),
+      },
+      finance_settings: {
+        ...currentFinance,
+        ...nextFinance,
+        rates_to_base: {
+          ...currentFinance.rates_to_base,
+          ...(nextFinance.rates_to_base || {}),
+        },
       },
     };
     persistCollection('dali_settings', updated);

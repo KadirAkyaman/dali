@@ -1,3 +1,5 @@
+import { DEFAULT_FINANCE_SETTINGS, FinanceSettings } from './finance';
+
 export type ThemeMode =
   | 'system'
   | 'light'
@@ -84,6 +86,7 @@ export interface AppSettings {
   daily_shutdown_enabled: boolean;
   daily_shutdown_time: string;
   ai_settings: AiAssistantSettings;
+  finance_settings?: FinanceSettings;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -116,4 +119,5 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   daily_shutdown_enabled: true,
   daily_shutdown_time: '18:00',
   ai_settings: { ...DEFAULT_AI_SETTINGS },
+  finance_settings: { ...DEFAULT_FINANCE_SETTINGS },
 };

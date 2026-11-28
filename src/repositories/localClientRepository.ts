@@ -319,6 +319,107 @@ export class LocalClientRepository {
 
     return alerts;
   }
+
+  private recomputeRecordStatus(record: MonthlyBillingRecord): MonthlyBillingRecord {
+    const totalPaid = record.installments.reduce((sum, item) => sum + item.amount, 0);
+    let nextStatus: MonthlyBillingRecord['status'] = 'pending';
+    if (record.target_amount > 0 && totalPaid >= record.target_amount) {
+      nextStatus = 'paid';
+    } else if (totalPaid > 0) {
+      nextStatus = 'partial';
+    }
+
+    const remaining = Math.max(0, record.target_amount - totalPaid);
+    return {
+      ...record,
+      status: nextStatus,
+      ...(record.is_collection_incomplete
+        ? {
+            remaining_amount: remaining,
+            is_collection_incomplete: remaining > 0,
+          }
+        : nextStatus === 'paid'
+          ? { remaining_amount: 0 }
+          : {}),
+    };
+  }
+
+  updateInstallment(
+    clientId: string,
+    yearMonth: string,
+    installmentId: string,
+    updates: Partial<Pick<PaymentInstallment, 'amount' | 'paid_date' | 'note' | 'method'>>
+  ): Client {
+    const clients = this.getClients();
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) throw new Error('Client not found');
+
+    const record = client.records[yearMonth];
+    if (!record) throw new Error('Record not found');
+
+    const nextInstallments = record.installments.map((inst) =>
+      inst.id === installmentId ? { ...inst, ...updates } : inst
+    );
+
+    client.records[yearMonth] = this.recomputeRecordStatus({
+      ...record,
+      installments: nextInstallments,
+    });
+    this.saveClients(clients);
+    return client;
+  }
+
+  deleteInstallment(clientId: string, yearMonth: string, installmentId: string): Client {
+    const clients = this.getClients();
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) throw new Error('Client not found');
+
+    const record = client.records[yearMonth];
+    if (!record) throw new Error('Record not found');
+
+    const nextInstallments = record.installments.filter((inst) => inst.id !== installmentId);
+    client.records[yearMonth] = this.recomputeRecordStatus({
+      ...record,
+      installments: nextInstallments,
+    });
+    this.saveClients(clients);
+    return client;
+  }
+
+  setTargetAmountForMonth(
+    clientId: string,
+    yearMonth: string,
+    targetAmount: number,
+    options?: { addAmount?: boolean }
+  ): Client {
+    const clients = this.getClients();
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) throw new Error('Client not found');
+
+    const [yearStr, monthStr] = yearMonth.split('-');
+    const year = parseInt(yearStr, 10);
+    const month = parseInt(monthStr, 10);
+
+    const existingRecord: MonthlyBillingRecord = client.records[yearMonth] || {
+      month,
+      year,
+      target_amount: client.is_variable_fee ? 0 : client.monthly_retainer,
+      installments: [],
+      status: 'pending',
+    };
+
+    const normalizedAmount = Math.max(0, Math.round(targetAmount * 100) / 100);
+    const nextTarget = options?.addAmount
+      ? Math.round((existingRecord.target_amount + normalizedAmount) * 100) / 100
+      : normalizedAmount;
+
+    client.records[yearMonth] = this.recomputeRecordStatus({
+      ...existingRecord,
+      target_amount: nextTarget,
+    });
+    this.saveClients(clients);
+    return client;
+  }
 }
 
 export const localClientRepository = new LocalClientRepository();

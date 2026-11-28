@@ -35,6 +35,16 @@ export class LocalIncomeRepository {
     return income;
   }
 
+  updateIncome(id: string, updates: Partial<OneTimeIncome>): OneTimeIncome {
+    const incomes = this.getIncomes();
+    const index = incomes.findIndex((i) => i.id === id);
+    if (index === -1) throw new Error(`Income ${id} not found`);
+    const updated = { ...incomes[index], ...updates };
+    incomes[index] = updated;
+    this.saveIncomes(incomes);
+    return updated;
+  }
+
   deleteIncome(id: string): boolean {
     const incomes = this.getIncomes();
     const filtered = incomes.filter((income) => income.id !== id);
