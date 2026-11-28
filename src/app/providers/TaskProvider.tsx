@@ -15,6 +15,7 @@ import {
   LocalRecurrenceRepository,
 } from '../../repositories/localRepository';
 import { localProjectRepository } from '../../repositories/localProjectRepository';
+import { persistCollection, subscribeToExternalDataChanges, syncAutostartSetting } from '../../services/storageBridge';
 import { getTodayDateString, isPastDate } from '../../domain/date/dateService';
 import { addDays, parseISO, format } from 'date-fns';
 
@@ -93,6 +94,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateSettings = useCallback(async (updates: Partial<AppSettings>): Promise<AppSettings> => {
     const next = await settingsRepo.updateSettings(updates);
     setSettings(next);
+    if (updates.launch_on_startup !== undefined) {
+      syncAutostartSetting(next.launch_on_startup).catch((err) =>
+        console.warn('Başlangıçta çalıştırma ayarı senkronize edilemedi:', err)
+      );
+    }
     return next;
   }, []);
 
@@ -145,7 +151,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const nextRoutines = routinesList.map((r) =>
                 r.dayNumber === dayNumber ? { ...r, tasks: remainingTasks } : r
               );
-              localStorage.setItem('dali_weekly_routines', JSON.stringify(nextRoutines));
+              persistCollection('dali_weekly_routines', nextRoutines);
             }
           }
         }
@@ -220,6 +226,24 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     loadTasksForDate(selectedDate);
   }, [selectedDate, loadTasksForDate]);
+
+  // Dış pencereden (widget / hızlı ekle / tray) gelen veri değişikliklerini dinle
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    subscribeToExternalDataChanges(() => {
+      refreshProjects();
+      loadTasksForDate(selectedDate);
+      settingsRepo.getSettings().then(setSettings);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dali:storage-synced'));
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [loadTasksForDate, refreshProjects, selectedDate]);
 
   // Sistem tepsisi durum güncellemesi
   useEffect(() => {
@@ -468,18 +492,20 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       for (const [field, storageKey] of Object.entries(arrayMap)) {
         if (Array.isArray(parsed[field])) {
-          localStorage.setItem(storageKey, JSON.stringify(parsed[field]));
+          persistCollection(storageKey as any, parsed[field]);
         }
       }
 
       if (parsed.settings && typeof parsed.settings === 'object') {
-        localStorage.setItem('dali_settings', JSON.stringify(parsed.settings));
-        const nextSettings = await settingsRepo.getSettings();
+        const nextSettings = await settingsRepo.updateSettings(parsed.settings);
         setSettings(nextSettings);
       }
 
       refreshProjects();
       await loadTasksForDate(selectedDate);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dali:storage-synced'));
+      }
       setFeedback('Yedek verileri başarıyla geri yüklendi.');
     } catch {
       setFeedback('Geçersiz yedek dosyası.');

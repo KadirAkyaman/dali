@@ -1,4 +1,5 @@
 import { FocusSession } from '../types/focus';
+import { persistCollection } from '../services/storageBridge';
 
 const STORAGE_KEY = 'dali_focus_session_records';
 const LEGACY_KEYS = ['dali_pomodoro_sessions', 'dali_focus_sessions'] as const;
@@ -54,7 +55,7 @@ export class LocalFocusRepository {
 
   saveSessions(sessions: FocusSession[]): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+      persistCollection('dali_focus_session_records', sessions);
     } catch (err) {
       console.error('Odak seansları kaydedilemedi:', err);
     }

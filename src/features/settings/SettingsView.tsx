@@ -1,21 +1,86 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { Download, Upload, RefreshCw, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import {
+  Download,
+  Upload,
+  RefreshCw,
+  CheckCircle2,
+  Lock,
+  ShieldCheck,
+  HardDrive,
+  RotateCcw,
+  Sparkles,
+  Check,
+  KeyRound,
+} from 'lucide-react';
+import { isTauri } from '@tauri-apps/api/core';
 import { useTheme } from '../../app/providers/ThemeProvider';
 import { useTasks } from '../../app/providers/TaskProvider';
-import { ThemeMode } from '../../types/settings';
+import { ThemeMode, OptionalModuleKey, DEFAULT_ENABLED_MODULES } from '../../types/settings';
 import { UpdaterService, UpdateStatus } from '../../services/updaterService';
 import { NotificationService } from '../../services/notificationService';
 import { useDialog } from '../../app/providers/DialogProvider';
+import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/Button';
+import {
+  createDbSnapshot,
+  getAutostartEnabled,
+  listDbSnapshots,
+  restoreDbSnapshot,
+  SnapshotInfo,
+} from '../../services/storageBridge';
+import {
+  decryptBackup,
+  encryptBackup,
+  hashPin,
+  isEncryptedBackup,
+} from '../../services/cryptoBackupService';
 import styles from './SettingsView.module.css';
+
+const MODULE_LABELS: { key: OptionalModuleKey; label: string }[] = [
+  { key: 'backlog', label: 'Bekleme Havuzu' },
+  { key: 'weekly', label: 'Haftalık Plan' },
+  { key: 'projects', label: 'Projeler' },
+  { key: 'clients', label: 'Finans & Kurumlar' },
+  { key: 'focus', label: 'Odak Zamanlayıcı' },
+  { key: 'habits', label: 'Alışkanlıklar' },
+  { key: 'notes', label: 'Notlar' },
+  { key: 'routines', label: 'Tekrarlananlar' },
+  { key: 'analytics', label: 'İstatistikler' },
+];
 
 export const SettingsView: React.FC = () => {
   const { theme, setTheme } = useTheme();
-  const { exportData, importData, settings, updateSettings } = useTasks();
-  const { alert: showAlert } = useDialog();
+  const { exportData, importData, settings, updateSettings, refreshProjects, refreshTasks, setFeedback } = useTasks();
+  const { alert: showAlert, confirm } = useDialog();
   const [notificationPermission, setNotificationPermission] = useState<string>('default');
   const [updateState, setUpdateState] = useState<UpdateStatus>({ status: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.10.2';
+
+  // Şifreli yedek & PIN state
+  const [isEncryptModalOpen, setIsEncryptModalOpen] = useState(false);
+  const [encryptPass, setEncryptPass] = useState('');
+  const [encryptPassConfirm, setEncryptPassConfirm] = useState('');
+  const [pendingEncryptedImport, setPendingEncryptedImport] = useState<string | null>(null);
+  const [decryptPass, setDecryptPass] = useState('');
+  const [cryptoBusy, setCryptoBusy] = useState(false);
+
+  const [newPin, setNewPin] = useState('');
+  const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
+  const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+
+  const refreshSnapshots = useCallback(async () => {
+    if (!isTauri()) return;
+    setSnapshotsLoading(true);
+    try {
+      const list = await listDbSnapshots();
+      setSnapshots(list);
+    } catch {
+      setSnapshots([]);
+    } finally {
+      setSnapshotsLoading(false);
+    }
+  }, []);
 
   const handleCheckUpdate = async () => {
     setUpdateState({ status: 'checking' });
@@ -47,7 +112,17 @@ export const SettingsView: React.FC = () => {
     NotificationService.hasPermission().then((has) => {
       setNotificationPermission(has ? 'granted' : 'default');
     });
-  }, []);
+    if (isTauri()) {
+      refreshSnapshots();
+      getAutostartEnabled()
+        .then((enabled) => {
+          if (enabled !== settings.launch_on_startup) {
+            updateSettings({ launch_on_startup: enabled });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [refreshSnapshots]);
 
   const handleAutoRolloverToggle = async () => {
     await updateSettings({ auto_rollover_enabled: !settings.auto_rollover_enabled });
@@ -89,6 +164,38 @@ export const SettingsView: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const handleEncryptedExport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (encryptPass.length < 4) {
+      await showAlert({ title: 'Geçersiz Parola', message: 'En az 4 karakterli bir parola belirleyin.' });
+      return;
+    }
+    if (encryptPass !== encryptPassConfirm) {
+      await showAlert({ title: 'Parola Eşleşmiyor', message: 'İki parola alanı birbiriyle aynı olmalıdır.' });
+      return;
+    }
+    setCryptoBusy(true);
+    try {
+      const plaintext = await exportData();
+      const encrypted = await encryptBackup(plaintext, encryptPass);
+      const blob = new Blob([encrypted], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dali-sifreli-yedek-${new Date().toISOString().substring(0, 10)}.dalibackup`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setIsEncryptModalOpen(false);
+      setEncryptPass('');
+      setEncryptPassConfirm('');
+      setFeedback('Şifreli .dalibackup yedeği oluşturuldu.');
+    } catch (err: any) {
+      await showAlert({ title: 'Şifreleme Hatası', message: err?.message || 'Yedek şifrelenemedi.' });
+    } finally {
+      setCryptoBusy(false);
+    }
+  };
+
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -96,12 +203,98 @@ export const SettingsView: React.FC = () => {
     const reader = new FileReader();
     reader.onload = async (event) => {
       const content = event.target?.result as string;
-      if (content) {
+      if (!content) return;
+      if (isEncryptedBackup(content)) {
+        setPendingEncryptedImport(content);
+        setDecryptPass('');
+      } else {
         await importData(content);
       }
     };
     reader.readAsText(file);
     e.target.value = '';
+  };
+
+  const handleConfirmDecryptImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingEncryptedImport) return;
+    setCryptoBusy(true);
+    try {
+      const plaintext = await decryptBackup(pendingEncryptedImport, decryptPass);
+      await importData(plaintext);
+      setPendingEncryptedImport(null);
+      setDecryptPass('');
+    } catch (err: any) {
+      await showAlert({
+        title: 'Şifre Çözülemedi',
+        message: err?.message || 'Parola hatalı veya yedek dosyası bozuk.',
+      });
+    } finally {
+      setCryptoBusy(false);
+    }
+  };
+
+  const handleSavePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4,6}$/.test(newPin)) {
+      await showAlert({ title: 'Geçersiz PIN', message: 'PIN 4 ile 6 basamaklı yalnızca rakamlardan oluşmalıdır.' });
+      return;
+    }
+    const pinHash = await hashPin(newPin);
+    await updateSettings({ pin_lock_enabled: true, pin_hash: pinHash });
+    setNewPin('');
+    setFeedback('Uygulama PIN kilidi etkinleştirildi.');
+  };
+
+  const handleDisablePin = async () => {
+    const ok = await confirm({
+      title: 'PIN Kilidini Kaldır',
+      message: 'Açılışta PIN doğrulaması devre dışı bırakılacak. Devam edilsin mi?',
+      confirmLabel: 'Kaldır',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    await updateSettings({ pin_lock_enabled: false, pin_hash: null });
+    setFeedback('PIN kilidi kaldırıldı.');
+  };
+
+  const handleCreateSnapshotNow = async () => {
+    try {
+      await createDbSnapshot();
+      await refreshSnapshots();
+      setFeedback('Yerel SQLite anlık yedeği oluşturuldu.');
+    } catch (err: any) {
+      await showAlert({ title: 'Snapshot Hatası', message: err?.message || 'Snapshot alınamadı.' });
+    }
+  };
+
+  const handleRestoreSnapshot = async (filename: string) => {
+    const ok = await confirm({
+      title: 'Anlık Yedeğe Geri Dön',
+      message: `"${filename}" yedek noktası geri yüklenecek. Mevcut veriler bu snapshot ile değiştirilecek.`,
+      confirmLabel: 'Geri Yükle',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await restoreDbSnapshot(filename);
+      refreshProjects();
+      await refreshTasks();
+      window.dispatchEvent(new CustomEvent('dali:storage-synced'));
+      setFeedback('Snapshot başarıyla geri yüklendi.');
+    } catch (err: any) {
+      await showAlert({ title: 'Geri Yükleme Hatası', message: err?.message || 'Snapshot geri yüklenemedi.' });
+    }
+  };
+
+  const handleToggleModule = async (key: OptionalModuleKey) => {
+    const currentModules = { ...DEFAULT_ENABLED_MODULES, ...(settings.enabled_modules || {}) };
+    await updateSettings({
+      enabled_modules: {
+        ...currentModules,
+        [key]: !currentModules[key],
+      },
+    });
   };
 
   const THEME_OPTIONS: { id: ThemeMode; label: string; bg: string; accent: string; isDark: boolean }[] = [
@@ -488,18 +681,97 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 
-      {/* Veri Yönetimi & Yedekleme (Faz 2) */}
+      {/* Çalışma Alanı Modülleri (G1) */}
+      <section className={styles.section}>
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Çalışma Alanı Modülleri
+            </h2>
+            <span className={styles.description}>
+              Kenar çubuğunda hangi modüllerin görüneceğini belirle; kapatılan modüllerin verileri silinmez.
+            </span>
+          </div>
+          <button
+            type="button"
+            className={styles.actionButtonOutline}
+            onClick={() => window.dispatchEvent(new CustomEvent('dali:open-onboarding'))}
+          >
+            <Sparkles size={14} />
+            <span>Kurulum Sihirbazını Aç</span>
+          </button>
+        </div>
+
+        <div className={styles.moduleGrid}>
+          {MODULE_LABELS.map(({ key, label }) => {
+            const active = (settings.enabled_modules?.[key] ?? true) !== false;
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`${styles.moduleChip} ${active ? styles.moduleChipActive : ''}`}
+                onClick={() => handleToggleModule(key)}
+                aria-pressed={active}
+              >
+                <span>{label}</span>
+                {active && <Check size={14} />}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Güvenlik ve PIN Kilidi (G3) */}
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>Güvenlik ve Gizlilik</h2>
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>Uygulama PIN Kilidi</span>
+            <span className={styles.description}>
+              {settings.pin_lock_enabled
+                ? 'Açılışta 4–6 haneli PIN koruması aktif.'
+                : 'Çalışma alanını açılışta korumak için 4–6 haneli bir PIN belirleyin.'}
+            </span>
+          </div>
+
+          {settings.pin_lock_enabled ? (
+            <button type="button" className={styles.actionButtonOutline} onClick={handleDisablePin}>
+              <Lock size={14} />
+              <span>PIN Kilidini Kaldır</span>
+            </button>
+          ) : (
+            <form className={styles.inlineForm} onSubmit={handleSavePin}>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="4–6 haneli PIN"
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                className={styles.textInput}
+                aria-label="Yeni PIN Kodu"
+              />
+              <button type="submit" className={styles.actionButtonPrimary}>
+                <ShieldCheck size={14} />
+                <span>PIN Ayarla</span>
+              </button>
+            </form>
+          )}
+        </div>
+      </section>
+
+      {/* Veri Yönetimi & Yedekleme */}
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Veri Yönetimi</h2>
         <div className={styles.row}>
           <div className={styles.labelCol}>
             <span className={styles.label}>Yedekleme ve Geri Yükleme</span>
             <span className={styles.description}>
-              Tüm plan ve görev geçmişini JSON dosyası olarak indir veya geri yükle.
+              Tüm alanları JSON veya AES-256 parolalı şifreli .dalibackup dosyası olarak dışa aktarın.
             </span>
           </div>
 
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             <button
               type="button"
               className={styles.actionButtonOutline}
@@ -512,8 +784,21 @@ export const SettingsView: React.FC = () => {
             <button
               type="button"
               className={styles.actionButtonOutline}
+              onClick={() => {
+                setEncryptPass('');
+                setEncryptPassConfirm('');
+                setIsEncryptModalOpen(true);
+              }}
+              title="AES-GCM parolalı .dalibackup yedeği oluştur"
+            >
+              <KeyRound size={14} />
+              <span>Şifreli .dalibackup</span>
+            </button>
+            <button
+              type="button"
+              className={styles.actionButtonOutline}
               onClick={() => fileInputRef.current?.click()}
-              title="JSON yedeğinden geri yükle"
+              title="JSON veya şifreli .dalibackup yedeğinden geri yükle"
             >
               <Upload size={14} />
               <span>İçe Aktar</span>
@@ -521,12 +806,57 @@ export const SettingsView: React.FC = () => {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".json"
+              accept=".json,.dalibackup"
               style={{ display: 'none' }}
               onChange={handleImportFile}
             />
           </div>
         </div>
+
+        {isTauri() && (
+          <div style={{ marginTop: 8 }}>
+            <div className={styles.row}>
+              <div className={styles.labelCol}>
+                <span className={styles.label}>7 Günlük Yerel SQLite Snapshotlar</span>
+                <span className={styles.description}>
+                  Uygulama başlangıcında günlük otomatik anlık kopya alınır; en güncel 7 kopya saklanır.
+                </span>
+              </div>
+              <button
+                type="button"
+                className={styles.actionButtonOutline}
+                onClick={handleCreateSnapshotNow}
+                disabled={snapshotsLoading}
+              >
+                <HardDrive size={14} />
+                <span>Şimdi Snapshot Al</span>
+              </button>
+            </div>
+
+            {snapshots.length > 0 && (
+              <div className={styles.snapshotList}>
+                {snapshots.map((snap) => (
+                  <div key={snap.filename} className={styles.snapshotItem}>
+                    <div className={styles.snapshotMeta}>
+                      <span className={styles.snapshotName}>{snap.filename}</span>
+                      <span className={styles.snapshotSub}>
+                        {Math.max(1, Math.round(snap.size_bytes / 1024))} KB
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.actionButtonOutline}
+                      onClick={() => handleRestoreSnapshot(snap.filename)}
+                    >
+                      <RotateCcw size={13} />
+                      <span>Geri Yükle</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Hakkında & Otomatik Güncelleme */}
@@ -612,6 +942,97 @@ export const SettingsView: React.FC = () => {
           </div>
         )}
       </section>
+
+      <Modal
+        isOpen={isEncryptModalOpen}
+        onClose={() => setIsEncryptModalOpen(false)}
+        title="Şifreli .dalibackup Yedeği"
+        subtitle="AES-256-GCM ile şifrelenmiş yerel yedek dosyası oluşturun. Parolanızı unutmayın."
+        size="sm"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setIsEncryptModalOpen(false)}>
+              Vazgeç
+            </Button>
+            <Button
+              type="submit"
+              form="encrypt-backup-form"
+              variant="primary"
+              disabled={cryptoBusy}
+            >
+              {cryptoBusy ? 'Şifreleniyor...' : 'Şifreli Yedek İndir'}
+            </Button>
+          </>
+        }
+      >
+        <form id="encrypt-backup-form" onSubmit={handleEncryptedExport} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className={styles.modalField}>
+            <label className={styles.label} htmlFor="enc-pass">Yedek Parolası</label>
+            <input
+              id="enc-pass"
+              type="password"
+              required
+              minLength={4}
+              value={encryptPass}
+              onChange={(e) => setEncryptPass(e.target.value)}
+              placeholder="En az 4 karakter"
+              className={styles.modalInput}
+            />
+          </div>
+          <div className={styles.modalField}>
+            <label className={styles.label} htmlFor="enc-pass-confirm">Parolayı Doğrula</label>
+            <input
+              id="enc-pass-confirm"
+              type="password"
+              required
+              minLength={4}
+              value={encryptPassConfirm}
+              onChange={(e) => setEncryptPassConfirm(e.target.value)}
+              placeholder="Parolayı tekrar girin"
+              className={styles.modalInput}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={pendingEncryptedImport !== null}
+        onClose={() => setPendingEncryptedImport(null)}
+        title="Şifreli Yedek Parolası"
+        subtitle=".dalibackup dosyasını çözmek için oluştururken belirlediğiniz parolayı girin."
+        size="sm"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setPendingEncryptedImport(null)}>
+              Vazgeç
+            </Button>
+            <Button
+              type="submit"
+              form="decrypt-backup-form"
+              variant="primary"
+              disabled={cryptoBusy}
+            >
+              {cryptoBusy ? 'Çözülüyor...' : 'Yedeği Geri Yükle'}
+            </Button>
+          </>
+        }
+      >
+        <form id="decrypt-backup-form" onSubmit={handleConfirmDecryptImport}>
+          <div className={styles.modalField}>
+            <label className={styles.label} htmlFor="dec-pass">Yedek Parolası</label>
+            <input
+              id="dec-pass"
+              type="password"
+              required
+              autoFocus
+              value={decryptPass}
+              onChange={(e) => setDecryptPass(e.target.value)}
+              placeholder="Parolanızı girin"
+              className={styles.modalInput}
+            />
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

@@ -12,6 +12,47 @@ export type ThemeMode =
   | 'peach'
   | 'mocha';
 
+export type OptionalModuleKey =
+  | 'backlog'
+  | 'weekly'
+  | 'projects'
+  | 'clients'
+  | 'focus'
+  | 'habits'
+  | 'notes'
+  | 'routines'
+  | 'analytics';
+
+export type EnabledModules = Record<OptionalModuleKey, boolean>;
+
+export const DEFAULT_ENABLED_MODULES: EnabledModules = {
+  backlog: true,
+  weekly: true,
+  projects: true,
+  clients: true,
+  focus: true,
+  habits: true,
+  notes: true,
+  routines: true,
+  analytics: true,
+};
+
+export interface AiAssistantSettings {
+  enabled: boolean;
+  provider: 'ollama' | 'openai_compatible';
+  endpoint: string;
+  model: string;
+  api_key?: string;
+}
+
+export const DEFAULT_AI_SETTINGS: AiAssistantSettings = {
+  enabled: false,
+  provider: 'ollama',
+  endpoint: 'http://localhost:11434',
+  model: 'llama3.1:8b',
+  api_key: '',
+};
+
 export interface AppSettings {
   theme: ThemeMode;
   auto_rollover_enabled: boolean;
@@ -20,11 +61,11 @@ export interface AppSettings {
   notifications_enabled: boolean;
   quiet_hours_enabled: boolean;
   quiet_hours_start: string; // "22:00"
-  quiet_hours_end: string;   // "08:00"
-  week_starts_on: 0 | 1;     // 0: Pazar, 1: Pazartesi
+  quiet_hours_end: string; // "08:00"
+  week_starts_on: 0 | 1; // 0: Pazar, 1: Pazartesi
   time_format: '24h' | '12h';
-  launch_on_startup: boolean; // Windows başlangıcında otomatik başlatma
-  last_active_date: string;  // YYYY-MM-DD
+  launch_on_startup: boolean;
+  last_active_date: string; // YYYY-MM-DD
 
   // Masaüstü Mini Widget Ayarları
   widget_opacity: number; // 20 - 100
@@ -32,6 +73,17 @@ export interface AppSettings {
   widget_size: 'compact' | 'standard' | 'large';
   widget_show_routines: boolean;
   widget_only_pending: boolean;
+
+  // Faz 2–6 Ayarları
+  global_capture_shortcut: string;
+  sidebar_collapsed: boolean;
+  enabled_modules: EnabledModules;
+  onboarding_completed: boolean;
+  pin_lock_enabled: boolean;
+  pin_hash: string | null;
+  daily_shutdown_enabled: boolean;
+  daily_shutdown_time: string;
+  ai_settings: AiAssistantSettings;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -54,4 +106,14 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   widget_size: 'standard',
   widget_show_routines: true,
   widget_only_pending: false,
+
+  global_capture_shortcut: 'Ctrl+Space',
+  sidebar_collapsed: false,
+  enabled_modules: { ...DEFAULT_ENABLED_MODULES },
+  onboarding_completed: false,
+  pin_lock_enabled: false,
+  pin_hash: null,
+  daily_shutdown_enabled: true,
+  daily_shutdown_time: '18:00',
+  ai_settings: { ...DEFAULT_AI_SETTINGS },
 };

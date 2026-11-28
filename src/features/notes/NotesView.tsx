@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { useDialog } from '../../app/providers/DialogProvider';
+import { persistCollection } from '../../services/storageBridge';
 import { DaliNote, SLASH_COMMANDS, SlashCommand } from '../../types/note';
 import { formatDisplayDate } from '../../domain/date/dateService';
 import styles from './NotesView.module.css';
@@ -110,14 +111,28 @@ export const NotesView: React.FC = () => {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isExpanded]);
 
-  // Sync to localStorage
+  // Sync to localStorage & SQLite
   useEffect(() => {
     try {
-      localStorage.setItem('dali_notes_collection', JSON.stringify(notes));
+      persistCollection('dali_notes_collection', notes);
     } catch (e) {
       console.error('Notlar kaydedilemedi:', e);
     }
   }, [notes]);
+
+  useEffect(() => {
+    const syncHandler = () => {
+      try {
+        const saved = localStorage.getItem('dali_notes_collection');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) setNotes(parsed);
+        }
+      } catch {}
+    };
+    window.addEventListener('dali:storage-synced', syncHandler);
+    return () => window.removeEventListener('dali:storage-synced', syncHandler);
+  }, []);
 
   const activeNote = notes.find((n) => n.id === activeNoteId) || notes[0];
 

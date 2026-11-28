@@ -3,6 +3,7 @@ import { Flame, Plus, Check, Trash2, Trophy, X } from 'lucide-react';
 import { Habit, DEFAULT_HABITS, HABIT_ICONS, calculateHabitStreak } from '../../types/habit';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import { useDialog } from '../../app/providers/DialogProvider';
+import { persistCollection } from '../../services/storageBridge';
 import styles from './HabitsView.module.css';
 
 export const HabitsView: React.FC = () => {
@@ -28,11 +29,22 @@ export const HabitsView: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem('dali_habits', JSON.stringify(habits));
+      persistCollection('dali_habits', habits);
     } catch (e) {
       console.error('Alışkanlıklar kaydedilemedi:', e);
     }
   }, [habits]);
+
+  useEffect(() => {
+    const syncHandler = () => {
+      try {
+        const saved = localStorage.getItem('dali_habits');
+        if (saved) setHabits(JSON.parse(saved));
+      } catch {}
+    };
+    window.addEventListener('dali:storage-synced', syncHandler);
+    return () => window.removeEventListener('dali:storage-synced', syncHandler);
+  }, []);
 
   // Last 7 days for the dots
   const last7Days: { dateStr: string; label: string; isToday: boolean }[] = [];

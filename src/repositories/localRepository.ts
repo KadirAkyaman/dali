@@ -1,6 +1,12 @@
 import { Task, TaskEvent, CreateTaskDTO } from '../types/task';
-import { AppSettings, DEFAULT_APP_SETTINGS } from '../types/settings';
+import {
+  AppSettings,
+  DEFAULT_AI_SETTINGS,
+  DEFAULT_APP_SETTINGS,
+  DEFAULT_ENABLED_MODULES,
+} from '../types/settings';
 import { RecurrenceRule, CreateRecurrenceRuleDTO } from '../types/recurrence';
+import { persistCollection } from '../services/storageBridge';
 import {
   ITaskRepository,
   ITaskEventRepository,
@@ -30,7 +36,7 @@ export class LocalTaskRepository implements ITaskRepository {
   }
 
   private saveTasks(tasks: Task[]): void {
-    localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+    persistCollection('dali_tasks', tasks);
   }
 
   async findAll(): Promise<Task[]> {
@@ -166,7 +172,7 @@ export class LocalTaskEventRepository implements ITaskEventRepository {
   }
 
   private saveEvents(events: TaskEvent[]): void {
-    localStorage.setItem(STORAGE_KEYS.EVENTS, JSON.stringify(events));
+    persistCollection('dali_task_events', events);
   }
 
   async create(eventData: Omit<TaskEvent, 'id'> & { id: string }): Promise<TaskEvent> {
@@ -187,7 +193,20 @@ export class LocalSettingsRepository implements ISettingsRepository {
   async getSettings(): Promise<AppSettings> {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      return data ? { ...DEFAULT_APP_SETTINGS, ...JSON.parse(data) } : DEFAULT_APP_SETTINGS;
+      if (!data) return DEFAULT_APP_SETTINGS;
+      const parsed = JSON.parse(data);
+      return {
+        ...DEFAULT_APP_SETTINGS,
+        ...parsed,
+        enabled_modules: {
+          ...DEFAULT_ENABLED_MODULES,
+          ...(parsed?.enabled_modules || {}),
+        },
+        ai_settings: {
+          ...DEFAULT_AI_SETTINGS,
+          ...(parsed?.ai_settings || {}),
+        },
+      };
     } catch {
       return DEFAULT_APP_SETTINGS;
     }
@@ -195,8 +214,19 @@ export class LocalSettingsRepository implements ISettingsRepository {
 
   async updateSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
     const current = await this.getSettings();
-    const updated = { ...current, ...settings };
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(updated));
+    const updated: AppSettings = {
+      ...current,
+      ...settings,
+      enabled_modules: {
+        ...current.enabled_modules,
+        ...(settings.enabled_modules || {}),
+      },
+      ai_settings: {
+        ...current.ai_settings,
+        ...(settings.ai_settings || {}),
+      },
+    };
+    persistCollection('dali_settings', updated);
     return updated;
   }
 }
@@ -212,7 +242,7 @@ export class LocalRecurrenceRepository implements IRecurrenceRepository {
   }
 
   private saveRules(rules: RecurrenceRule[]): void {
-    localStorage.setItem(STORAGE_KEYS.RECURRENCE, JSON.stringify(rules));
+    persistCollection('dali_recurrence_rules', rules);
   }
 
   async findById(id: string): Promise<RecurrenceRule | null> {

@@ -8,6 +8,7 @@
     "updater:default",
     "process:default",
     "notification:default",
-    "global-shortcut:default"
+    "global-shortcut:default",
+    "autostart:default"
   ]
 }

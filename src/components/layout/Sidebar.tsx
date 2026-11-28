@@ -16,6 +16,7 @@ import {
   PanelLeftOpen,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { OptionalModuleKey } from '../../types/settings';
 import { localClientRepository } from '../../repositories/localClientRepository';
 import styles from './Sidebar.module.css';
 
@@ -44,6 +45,7 @@ interface NavEntry {
   id: ActiveTab;
   label: string;
   icon: React.FC<{ className?: string }>;
+  moduleKey?: OptionalModuleKey;
   badge?: number;
   badgeTone?: 'accent' | 'danger';
 }
@@ -55,7 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   collapsed = false,
   onToggleCollapse,
 }) => {
-  const { allTasks, todayStr } = useTasks();
+  const { allTasks, todayStr, settings } = useTasks();
 
   const todayPendingCount = allTasks.filter(
     (t) => t.scheduled_date === todayStr && t.status === 'open'
@@ -74,38 +76,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
           badgeTone: 'accent',
         },
         { id: 'calendar', label: 'Takvim', icon: CalendarDays },
-        { id: 'routines', label: 'Tekrarlananlar', icon: RotateCw },
+        { id: 'routines', label: 'Tekrarlananlar', icon: RotateCw, moduleKey: 'routines' },
       ],
     },
     {
       title: 'Çalışma Alanı',
       items: [
-        { id: 'projects', label: 'Projeler', icon: FolderKanban },
-        { id: 'notes', label: 'Notlar', icon: FileText },
-        { id: 'focus', label: 'Odaklan', icon: Timer },
+        { id: 'projects', label: 'Projeler', icon: FolderKanban, moduleKey: 'projects' },
+        { id: 'notes', label: 'Notlar', icon: FileText, moduleKey: 'notes' },
+        { id: 'focus', label: 'Odaklan', icon: Timer, moduleKey: 'focus' },
       ],
     },
     {
       title: 'Takip & Finans',
       items: [
-        { id: 'habits', label: 'Alışkanlıklar', icon: Flame },
+        { id: 'habits', label: 'Alışkanlıklar', icon: Flame, moduleKey: 'habits' },
         {
           id: 'clients',
           label: 'Finans',
           icon: CircleDollarSign,
+          moduleKey: 'clients',
           badge: overdueClientsCount || undefined,
           badgeTone: 'danger',
         },
-        { id: 'analytics', label: 'İstatistikler', icon: BarChart3 },
+        { id: 'analytics', label: 'İstatistikler', icon: BarChart3, moduleKey: 'analytics' },
         { id: 'completed', label: 'Tamamlananlar', icon: CheckCircle2 },
       ],
     },
   ];
 
+  const enabledModules = settings.enabled_modules;
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => !item.moduleKey || enabledModules?.[item.moduleKey] !== false
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
+
   return (
     <aside className={`${styles.sidebar} ${collapsed ? styles.sidebarCollapsed : ''}`}>
       <div className={styles.scrollArea}>
-        {groups.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.title} className={styles.section}>
             {!collapsed && <span className={styles.sectionLabel}>{group.title}</span>}
             <nav className={styles.navGroup} aria-label={group.title}>

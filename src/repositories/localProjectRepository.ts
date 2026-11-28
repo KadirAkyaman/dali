@@ -1,4 +1,5 @@
 import { Project } from '../types/project';
+import { persistCollection } from '../services/storageBridge';
 
 const STORAGE_KEY = 'dali_projects';
 
@@ -39,7 +40,7 @@ export class LocalProjectRepository {
 
   saveProjects(projects: Project[]): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+      persistCollection('dali_projects', projects);
     } catch (e) {
       console.error('Projeler kaydedilemedi:', e);
     }

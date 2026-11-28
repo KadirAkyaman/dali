@@ -9,6 +9,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { persistCollection } from '../../services/storageBridge';
 import {
   DayRoutine,
   DAYS_OF_WEEK,
@@ -48,14 +49,28 @@ export const RoutinesView: React.FC = () => {
   const [newRepeatWeekly, setNewRepeatWeekly] = useState(true);
   const [syncedToday, setSyncedToday] = useState(false);
 
-  // Sync to localStorage
+  // Sync to localStorage & SQLite
   useEffect(() => {
     try {
-      localStorage.setItem('dali_weekly_routines', JSON.stringify(routines));
+      persistCollection('dali_weekly_routines', routines);
     } catch (e) {
       console.error('Haftalık rutinler kaydedilemedi:', e);
     }
   }, [routines]);
+
+  useEffect(() => {
+    const syncHandler = () => {
+      try {
+        const saved = localStorage.getItem('dali_weekly_routines');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length === 7) setRoutines(parsed);
+        }
+      } catch {}
+    };
+    window.addEventListener('dali:storage-synced', syncHandler);
+    return () => window.removeEventListener('dali:storage-synced', syncHandler);
+  }, []);
 
   // Determine current day of week (1 = Mon, ..., 7 = Sun)
   const currentDayOfWeek = (() => {

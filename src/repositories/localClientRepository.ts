@@ -1,4 +1,5 @@
 import { Client, MonthlyBillingRecord, PaymentInstallment, OverdueAlert, MONTH_NAMES_TR, getFirstBillingPeriod } from '../types/client';
+import { persistCollection } from '../services/storageBridge';
 
 const STORAGE_KEY = 'dali_clients';
 const LEGACY_DEMO_CLIENT_IDS = new Set(['client-acme', 'client-lumina']);
@@ -31,7 +32,7 @@ export class LocalClientRepository {
 
   saveClients(clients: Client[]): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(clients));
+      persistCollection('dali_clients', clients);
     } catch (e) {
       console.error('Kurumlar kaydedilemedi:', e);
     }

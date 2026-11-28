@@ -20,6 +20,8 @@ import { ProjectsView } from '../features/projects/ProjectsView';
 import { ClientsView } from '../features/clients/ClientsView';
 import { CompanionWidget } from '../features/widget/CompanionWidget';
 import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
+import { PinLockOverlay } from '../components/security/PinLockOverlay';
+import { OnboardingModal } from '../components/onboarding/OnboardingModal';
 
 const DaliApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
@@ -32,7 +34,43 @@ const DaliApp: React.FC = () => {
     return false;
   });
 
-  const { addTask, todayStr, setSelectedDate } = useTasks();
+  const {
+    addTask,
+    todayStr,
+    setSelectedDate,
+    settings,
+    updateSettings,
+    allTasks,
+    isLoading,
+  } = useTasks();
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+  const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [hasAutoCheckedOnboarding, setHasAutoCheckedOnboarding] = useState(false);
+
+  useEffect(() => {
+    if (!settings.pin_lock_enabled || !settings.pin_hash) {
+      setPinUnlocked(true);
+    }
+  }, [settings.pin_lock_enabled, settings.pin_hash]);
+
+  useEffect(() => {
+    const handler = () => setIsWizardOpen(true);
+    window.addEventListener('dali:open-onboarding', handler);
+    return () => window.removeEventListener('dali:open-onboarding', handler);
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || hasAutoCheckedOnboarding) return;
+    setHasAutoCheckedOnboarding(true);
+    if (
+      isTauri() &&
+      !settings.onboarding_completed &&
+      allTasks.length === 0 &&
+      !isWidgetMode
+    ) {
+      setIsWizardOpen(true);
+    }
+  }, [isLoading, hasAutoCheckedOnboarding, settings.onboarding_completed, allTasks.length, isWidgetMode]);
 
   const invokeTauri = async (command: string) => {
     try {
@@ -197,6 +235,26 @@ const DaliApp: React.FC = () => {
         onClose={handleCloseQuickCapture}
         onAddTask={addTask}
       />
+
+      <OnboardingModal
+        isOpen={isWizardOpen}
+        initialSettings={settings}
+        onComplete={async (updates) => {
+          await updateSettings(updates);
+          setIsWizardOpen(false);
+        }}
+        onSkip={async () => {
+          await updateSettings({ onboarding_completed: true });
+          setIsWizardOpen(false);
+        }}
+      />
+
+      {settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked && (
+        <PinLockOverlay
+          pinHash={settings.pin_hash}
+          onUnlock={() => setPinUnlocked(true)}
+        />
+      )}
     </AppLayout>
   );
 };

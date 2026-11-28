@@ -1,4 +1,5 @@
 import { Expense } from '../types/expense';
+import { persistCollection } from '../services/storageBridge';
 
 const STORAGE_KEY = 'dali_expenses';
 
@@ -16,7 +17,7 @@ export class LocalExpenseRepository {
 
   saveExpenses(expenses: Expense[]): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+      persistCollection('dali_expenses', expenses);
     } catch (error) {
       console.error('Giderler kaydedilemedi:', error);
     }

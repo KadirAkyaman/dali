@@ -1,8 +1,13 @@
+mod db;
+
+use db::{DbFullState, DbState, MigrationPayload, SnapshotInfo, TaskMutation, TaskRecord};
+use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, LogicalSize, Manager, Size, Window,
+    AppHandle, Emitter, LogicalSize, Manager, Size, State, Window,
 };
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[tauri::command]
@@ -101,6 +106,105 @@ fn update_tray_status(app: AppHandle, pending_count: usize, completed_count: usi
 }
 
 #[tauri::command]
+fn db_get_state(state: State<'_, DbState>) -> Result<DbFullState, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    db::get_full_state(&conn)
+}
+
+#[tauri::command]
+fn db_save_collection(
+    app: AppHandle,
+    window: Window,
+    state: State<'_, DbState>,
+    collection: String,
+    payload_json: String,
+) -> Result<(), String> {
+    {
+        let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+        db::save_collection(&mut conn, &collection, &payload_json)?;
+    }
+    let _ = app.emit(
+        "dali://data-changed",
+        serde_json::json!({
+            "collection": collection,
+            "origin": window.label(),
+        }),
+    );
+    Ok(())
+}
+
+#[tauri::command]
+fn db_mutate_task(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    mutation: TaskMutation,
+) -> Result<TaskRecord, String> {
+    let record = {
+        let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+        db::mutate_task(&mut conn, mutation)?
+    };
+    let _ = app.emit("dali://data-changed", "tasks");
+    Ok(record)
+}
+
+#[tauri::command]
+fn db_migrate_legacy_json(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    payload: MigrationPayload,
+) -> Result<bool, String> {
+    let migrated = {
+        let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+        db::migrate_legacy_json(&mut conn, &payload)?
+    };
+    if migrated {
+        let _ = app.emit("dali://data-changed", "all");
+    }
+    Ok(migrated)
+}
+
+#[tauri::command]
+fn db_create_snapshot(state: State<'_, DbState>) -> Result<Option<SnapshotInfo>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    db::create_snapshot(&conn, &state.snapshots_dir, true)
+}
+
+#[tauri::command]
+fn db_list_snapshots(state: State<'_, DbState>) -> Result<Vec<SnapshotInfo>, String> {
+    db::list_snapshots(&state.snapshots_dir)
+}
+
+#[tauri::command]
+fn db_restore_snapshot(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    filename: String,
+) -> Result<DbFullState, String> {
+    let restored = {
+        let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+        db::restore_snapshot(&mut conn, &state.snapshots_dir, &filename)?
+    };
+    let _ = app.emit("dali://data-changed", "all");
+    Ok(restored)
+}
+
+#[tauri::command]
+fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let manager = app.autolaunch();
+    if enabled {
+        manager.enable().map_err(|e| e.to_string())?;
+    } else {
+        manager.disable().map_err(|e| e.to_string())?;
+    }
+    manager.is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn autostart_is_enabled(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn exit_app(app: AppHandle) {
     app.exit(0);
 }
@@ -111,6 +215,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -131,6 +236,18 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            let db_path = data_dir.join("dali.db");
+            let snapshots_dir = data_dir.join("snapshots");
+            let conn = db::init_connection(&db_path).map_err(|e| {
+                std::io::Error::new(std::io::ErrorKind::Other, format!("SQLite başlatılamadı: {}", e))
+            })?;
+            let _ = db::create_snapshot(&conn, &snapshots_dir, false);
+            app.manage(DbState {
+                conn: Mutex::new(conn),
+                snapshots_dir,
+            });
+
             // Global kısayolları güvenle kaydet
             let _ = app.global_shortcut().register("Ctrl+Space");
             let _ = app.global_shortcut().register("CommandOrControl+Space");
@@ -196,6 +313,15 @@ pub fn run() {
             enter_capture_overlay,
             exit_capture_overlay,
             update_tray_status,
+            db_get_state,
+            db_save_collection,
+            db_mutate_task,
+            db_migrate_legacy_json,
+            db_create_snapshot,
+            db_list_snapshots,
+            db_restore_snapshot,
+            autostart_set,
+            autostart_is_enabled,
             exit_app
         ])
         .run(tauri::generate_context!())
