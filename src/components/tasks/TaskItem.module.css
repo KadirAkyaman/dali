@@ -415,6 +415,35 @@
   color: var(--text-primary);
 }
 
+.selectBox {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-focus);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent-contrast);
+  cursor: pointer;
+}
+
+.selectBoxChecked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.inlineSelect {
+  height: 29px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+
 @media (max-width: 600px) {
   .taskItem {
     align-items: flex-start;

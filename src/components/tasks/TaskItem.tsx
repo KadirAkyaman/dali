@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Timer,
   ListTree,
+  AlarmClock,
 } from 'lucide-react';
 import { Task, TaskPriority, Subtask } from '../../types/task';
 import { RecurrenceFrequency } from '../../types/recurrence';
@@ -32,6 +33,9 @@ interface TaskItemProps {
   index?: number;
   totalTasks?: number;
   isReadOnly: boolean;
+  selectionMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (id: string) => void;
   onToggle: (id: string) => void;
   onUpdate: (
     id: string,
@@ -39,6 +43,8 @@ interface TaskItemProps {
       title?: string;
       notes?: string | null;
       reminder_at?: string | null;
+      remind_before_minutes?: number | null;
+      estimated_minutes?: number | null;
       recurrence_frequency?: RecurrenceFrequency | null;
       icon?: string | null;
       priority?: TaskPriority | null;
@@ -48,6 +54,7 @@ interface TaskItemProps {
   ) => void;
   onDelete: (id: string) => void;
   onSnooze?: (id: string) => void;
+  onSnoozeReminder?: (id: string) => void;
   onStartFocus?: (task: Task) => void;
   onMoveUp?: (index: number) => void;
   onMoveDown?: (index: number) => void;
@@ -64,10 +71,14 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   index = 0,
   totalTasks = 1,
   isReadOnly,
+  selectionMode = false,
+  isSelected = false,
+  onToggleSelect,
   onToggle,
   onUpdate,
   onDelete,
   onSnooze,
+  onSnoozeReminder,
   onStartFocus,
   onMoveUp,
   onMoveDown,
@@ -83,6 +94,8 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   const [editTitle, setEditTitle] = useState(task.title);
   const [editNotes, setEditNotes] = useState(task.notes || '');
   const [editTime, setEditTime] = useState(task.reminder_at || '');
+  const [editRemindBefore, setEditRemindBefore] = useState<number>(task.remind_before_minutes || 0);
+  const [editEstimated, setEditEstimated] = useState<number | null>(task.estimated_minutes ?? null);
   const [editRepeat, setEditRepeat] = useState<RecurrenceFrequency | ''>('');
   const [editIcon, setEditIcon] = useState(task.icon || '');
   const [editPriority, setEditPriority] = useState<TaskPriority | ''>(task.priority || '');
@@ -104,6 +117,8 @@ export const TaskItem: React.FC<TaskItemProps> = ({
       setEditTitle(task.title);
       setEditNotes(task.notes || '');
       setEditTime(task.reminder_at || '');
+      setEditRemindBefore(task.remind_before_minutes || 0);
+      setEditEstimated(task.estimated_minutes ?? null);
       setEditIcon(task.icon || '');
       setEditPriority(task.priority || '');
       setEditProjectId(task.project_id || null);
@@ -137,6 +152,8 @@ export const TaskItem: React.FC<TaskItemProps> = ({
         title: trimmedTitle,
         notes: editNotes.trim() ? editNotes.trim() : null,
         reminder_at: editTime || null,
+        remind_before_minutes: editTime ? editRemindBefore : 0,
+        estimated_minutes: editEstimated,
         recurrence_frequency: editRepeat ? (editRepeat as RecurrenceFrequency) : null,
         icon: editIcon || null,
         priority: editPriority || null,
@@ -266,6 +283,18 @@ export const TaskItem: React.FC<TaskItemProps> = ({
           </div>
         )}
 
+        {selectionMode && !isReadOnly && !isEditing && onToggleSelect && (
+          <button
+            type="button"
+            className={`${styles.selectBox} ${isSelected ? styles.selectBoxChecked : ''}`}
+            onClick={() => onToggleSelect(task.id)}
+            aria-label="Görevi toplu işlem için seç"
+            aria-pressed={isSelected}
+          >
+            {isSelected && <Check size={11} />}
+          </button>
+        )}
+
         {!isEditing && (
           <div className={styles.checkboxContainer}>
             {showSparkles && (
@@ -320,6 +349,33 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                   <ModernIconPicker value={editIcon} onChange={setEditIcon} />
                   <ModernPrioritySelect value={editPriority} onChange={setEditPriority} />
                   <ModernTimePicker value={editTime} onChange={setEditTime} />
+                  {editTime && (
+                    <select
+                      className={styles.inlineSelect}
+                      value={editRemindBefore}
+                      onChange={(e) => setEditRemindBefore(Number(e.target.value))}
+                      aria-label="Erken hatırlatma"
+                    >
+                      <option value={0}>Tam vaktinde</option>
+                      <option value={5}>5 dk önce</option>
+                      <option value={15}>15 dk önce</option>
+                      <option value={30}>30 dk önce</option>
+                    </select>
+                  )}
+                  <select
+                    className={styles.inlineSelect}
+                    value={editEstimated ?? ''}
+                    onChange={(e) => setEditEstimated(e.target.value ? Number(e.target.value) : null)}
+                    aria-label="Tahmini süre"
+                  >
+                    <option value="">Süre yok</option>
+                    <option value="15">15 dk</option>
+                    <option value="30">30 dk</option>
+                    <option value="45">45 dk</option>
+                    <option value="60">60 dk</option>
+                    <option value="90">90 dk</option>
+                    <option value="120">120 dk</option>
+                  </select>
                   <ModernRepeatSelect value={editRepeat} onChange={setEditRepeat} />
                   <ModernProjectSelect value={editProjectId} onChange={setEditProjectId} />
                 </div>
@@ -392,9 +448,25 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                   )}
 
                   {task.reminder_at && (
-                    <span className={styles.timeBadge} title="Hatırlatıcı saati">
+                    <span
+                      className={styles.timeBadge}
+                      title={
+                        task.remind_before_minutes
+                          ? `Hatırlatma: ${task.remind_before_minutes} dk önce`
+                          : 'Hatırlatıcı saati'
+                      }
+                    >
                       <Clock size={11} strokeWidth={2} />
-                      <span>{formatTimeLabel(task.reminder_at)}</span>
+                      <span>
+                        {formatTimeLabel(task.reminder_at)}
+                        {task.remind_before_minutes ? ` (-${task.remind_before_minutes}d)` : ''}
+                      </span>
+                    </span>
+                  )}
+
+                  {task.estimated_minutes && (
+                    <span className={styles.timeBadge} title="Tahmini süre">
+                      <span>{task.estimated_minutes} dk</span>
                     </span>
                   )}
 
@@ -448,6 +520,18 @@ export const TaskItem: React.FC<TaskItemProps> = ({
             >
               <ListTree size={13} />
             </button>
+
+            {onSnoozeReminder && task.status === 'open' && task.reminder_at && (
+              <button
+                type="button"
+                className={`${styles.actionButton} ${styles.actionButtonSnooze}`}
+                onClick={() => onSnoozeReminder(task.id)}
+                aria-label="Hatırlatıcıyı 15 dk ertele"
+                title="Hatırlatıcıyı 15 dk ertele"
+              >
+                <AlarmClock size={13} />
+              </button>
+            )}
 
             {onSnooze && task.status === 'open' && (
               <button

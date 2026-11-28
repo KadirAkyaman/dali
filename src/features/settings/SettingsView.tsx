@@ -679,6 +679,27 @@ export const SettingsView: React.FC = () => {
             <div className={styles.toggleThumb} />
           </button>
         </div>
+
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>Global Hızlı Yakalama Kısayolu</span>
+            <span className={styles.description}>
+              Başka bir uygulamadayken Spotlight görev/not penceresini açan tuş kombinasyonu.
+            </span>
+          </div>
+
+          <select
+            aria-label="Global hızlı yakalama kısayolu"
+            className={styles.textInput}
+            value={settings.global_capture_shortcut || 'Ctrl+Space'}
+            onChange={(e) => updateSettings({ global_capture_shortcut: e.target.value })}
+          >
+            <option value="Ctrl+Space">Ctrl + Space</option>
+            <option value="Ctrl+Shift+Space">Ctrl + Shift + Space</option>
+            <option value="Alt+Space">Alt + Space</option>
+            <option value="Ctrl+Shift+D">Ctrl + Shift + D</option>
+          </select>
+        </div>
       </section>
 
       {/* Çalışma Alanı Modülleri (G1) */}

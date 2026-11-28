@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { CheckCircle, Sparkles, Timer, List, Clock, CalendarDays } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { addDays, format, parseISO } from 'date-fns';
+import { CheckCircle, CheckSquare, Sparkles, Timer, List, Clock, CalendarDays } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { useDialog } from '../../app/providers/DialogProvider';
 import { Task, TaskPriority } from '../../types/task';
 import { RecurrenceFrequency } from '../../types/recurrence';
+import { Button } from '../../components/ui/Button';
 import { TaskItem } from '../../components/tasks/TaskItem';
 import { TaskInput } from '../../components/tasks/TaskInput';
 import { TaskFilterBar } from '../../components/tasks/TaskFilterBar';
@@ -26,9 +29,20 @@ export const TodayView: React.FC = () => {
     deleteTask,
     reorderTasks,
     snoozeTaskToTomorrow,
+    snoozeTaskReminder,
+    bulkCompleteTasks,
+    bulkMoveTasksToDate,
+    bulkDeleteTasks,
   } = useTasks();
+  const { confirm } = useDialog();
 
   const [viewMode, setViewMode] = useState<'list' | 'timebox'>('list');
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const tomorrowStr = useMemo(
+    () => format(addDays(parseISO(todayStr), 1), 'yyyy-MM-dd'),
+    [todayStr]
+  );
 
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -182,6 +196,20 @@ export const TodayView: React.FC = () => {
 
             {!isReadOnly && (
               <>
+                {viewMode === 'list' && totalCount > 0 && (
+                  <button
+                    type="button"
+                    className={`${styles.toolbarButton} ${selectionMode ? styles.toolbarButtonActive : ''}`}
+                    onClick={() => {
+                      setSelectionMode((prev) => !prev);
+                      setSelectedIds([]);
+                    }}
+                    title="Toplu seçim modu"
+                  >
+                    <CheckSquare size={15} />
+                    <span>{selectionMode ? 'Seçimi Bitir' : 'Toplu Seç'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className={styles.toolbarButton}
@@ -261,10 +289,11 @@ export const TodayView: React.FC = () => {
           isToday={isCurrentToday}
           onToggleTask={toggleTask}
           onUpdateTask={(id, updates) => updateTask(id, updates)}
-          onAddTaskAtHour={(hourStr) =>
+          onAddTaskAtHour={(hourStr, titleText, estMinutes) =>
             addTask({
-              title: 'Yeni Görev',
+              title: titleText || 'Saatli Görev',
               reminder_at: hourStr,
+              estimated_minutes: estMinutes ?? 45,
             })
           }
           onStartFocus={(t) => {
@@ -303,10 +332,18 @@ export const TodayView: React.FC = () => {
                 index={index}
                 totalTasks={displayedTasks.length}
                 isReadOnly={isReadOnly}
+                selectionMode={selectionMode}
+                isSelected={selectedIds.includes(task.id)}
+                onToggleSelect={(id) =>
+                  setSelectedIds((prev) =>
+                    prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+                  )
+                }
                 onToggle={toggleTask}
                 onUpdate={(id, updates) => updateTask(id, updates)}
                 onDelete={deleteTask}
                 onSnooze={snoozeTaskToTomorrow}
+                onSnoozeReminder={(id) => snoozeTaskReminder(id, 15)}
                 onStartFocus={(t) => {
                   setFocusTask(t);
                   setIsFocusModalOpen(true);
@@ -330,7 +367,15 @@ export const TodayView: React.FC = () => {
               recurrenceFrequency?: RecurrenceFrequency | null,
               icon?: string | null,
               priority?: TaskPriority | null,
-              projectId?: string | null
+              projectId?: string | null,
+              extras?: {
+                estimated_minutes?: number | null;
+                remind_before_minutes?: number | null;
+                recurrence_interval?: number;
+                recurrence_weekdays?: number[];
+                recurrence_month_day?: number | null;
+                recurrence_end_date?: string | null;
+              }
             ) =>
               addTask({
                 title,
@@ -339,6 +384,12 @@ export const TodayView: React.FC = () => {
                 icon: icon || null,
                 priority: priority || null,
                 project_id: projectId || null,
+                estimated_minutes: extras?.estimated_minutes,
+                remind_before_minutes: extras?.remind_before_minutes,
+                recurrence_interval: extras?.recurrence_interval,
+                recurrence_weekdays: extras?.recurrence_weekdays,
+                recurrence_month_day: extras?.recurrence_month_day,
+                recurrence_end_date: extras?.recurrence_end_date,
               })
             }
             isReadOnly={isReadOnly}
@@ -414,6 +465,69 @@ export const TodayView: React.FC = () => {
         }}
         onTaskComplete={(taskId) => toggleTask(taskId)}
       />
+
+      {selectionMode && selectedIds.length > 0 && (
+        <div className={styles.bulkBar}>
+          <span className={styles.bulkCount}>{selectedIds.length} görev seçildi</span>
+          <div className={styles.bulkActions}>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={async () => {
+                await bulkCompleteTasks(selectedIds);
+                setSelectedIds([]);
+                setSelectionMode(false);
+              }}
+            >
+              Tamamla
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={async () => {
+                await bulkMoveTasksToDate(selectedIds, tomorrowStr);
+                setSelectedIds([]);
+                setSelectionMode(false);
+              }}
+            >
+              Yarına Ertele
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={async () => {
+                await bulkMoveTasksToDate(selectedIds, null);
+                setSelectedIds([]);
+                setSelectionMode(false);
+              }}
+            >
+              Havuza Al
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Seçili Görevleri Sil',
+                  message: `${selectedIds.length} görev kalıcı olarak silinecek.`,
+                  confirmLabel: 'Sil',
+                  tone: 'danger',
+                });
+                if (!ok) return;
+                await bulkDeleteTasks(selectedIds);
+                setSelectedIds([]);
+                setSelectionMode(false);
+              }}
+            >
+              Sil
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

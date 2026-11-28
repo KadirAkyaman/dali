@@ -91,7 +91,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     }
                   }}
                 >
-                  Geri Al
+                  {feedback.actionLabel || 'Geri Al'}
                 </button>
               )}
               <button

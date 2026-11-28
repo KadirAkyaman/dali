@@ -7,11 +7,13 @@ import {
   RotateCw,
   BarChart3,
   CalendarDays,
+  CalendarRange,
   CheckCircle2,
   Settings2,
   Minimize2,
   FolderKanban,
   CircleDollarSign,
+  Inbox,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -22,6 +24,8 @@ import styles from './Sidebar.module.css';
 
 export type ActiveTab =
   | 'today'
+  | 'backlog'
+  | 'weekly'
   | 'calendar'
   | 'projects'
   | 'clients'
@@ -57,11 +61,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   collapsed = false,
   onToggleCollapse,
 }) => {
-  const { allTasks, todayStr, settings } = useTasks();
+  const { allTasks, backlogTasks, todayStr, settings } = useTasks();
 
   const todayPendingCount = allTasks.filter(
     (t) => t.scheduled_date === todayStr && t.status === 'open'
   ).length;
+  const backlogPendingCount = backlogTasks.filter((t) => t.status === 'open').length;
   const overdueClientsCount = localClientRepository.getOverdueAlerts(todayStr).length;
 
   const groups: { title: string; items: NavEntry[] }[] = [
@@ -75,6 +80,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           badge: todayPendingCount || undefined,
           badgeTone: 'accent',
         },
+        {
+          id: 'backlog',
+          label: 'Bekleme Havuzu',
+          icon: Inbox,
+          moduleKey: 'backlog',
+          badge: backlogPendingCount || undefined,
+          badgeTone: 'accent',
+        },
+        { id: 'weekly', label: 'Haftalık Plan', icon: CalendarRange, moduleKey: 'weekly' },
         { id: 'calendar', label: 'Takvim', icon: CalendarDays },
         { id: 'routines', label: 'Tekrarlananlar', icon: RotateCw, moduleKey: 'routines' },
       ],

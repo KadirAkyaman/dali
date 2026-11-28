@@ -66,6 +66,7 @@ export class TaskService {
     const updated = await this.taskRepo.update(id, {
       status: isNowCompleted ? 'completed' : 'open',
       completed_at: isNowCompleted ? nowIso : null,
+      board_stage: isNowCompleted ? 'done' : task.board_stage === 'done' ? 'todo' : task.board_stage,
     });
 
     await this.eventRepo.create({
@@ -134,7 +135,7 @@ export class TaskService {
 
   async moveTask(
     id: string,
-    targetDate: string,
+    targetDate: string | null,
     todayStr: string = getTodayDateString()
   ): Promise<Task> {
     const task = await this.taskRepo.findById(id);
@@ -146,7 +147,7 @@ export class TaskService {
       throw new Error('Past days are read-only. Cannot move past tasks.');
     }
 
-    if (isPastDate(targetDate, todayStr)) {
+    if (targetDate && isPastDate(targetDate, todayStr)) {
       throw new Error('Cannot move task to a past date.');
     }
 
@@ -168,6 +169,57 @@ export class TaskService {
     });
 
     return updated;
+  }
+
+  async bulkComplete(ids: string[], todayStr: string = getTodayDateString()): Promise<void> {
+    const nowIso = new Date().toISOString();
+    for (const id of ids) {
+      const task = await this.taskRepo.findById(id);
+      if (!task || task.status === 'completed' || isPastDate(task.scheduled_date, todayStr)) {
+        continue;
+      }
+      await this.taskRepo.update(id, {
+        status: 'completed',
+        completed_at: nowIso,
+        board_stage: 'done',
+      });
+      await this.eventRepo.create({
+        id: crypto.randomUUID(),
+        task_id: id,
+        event_type: 'completed',
+        from_date: task.scheduled_date,
+        to_date: task.scheduled_date,
+        created_at: nowIso,
+        metadata: JSON.stringify({ bulk: true }),
+      });
+    }
+  }
+
+  async bulkMoveToDate(
+    ids: string[],
+    targetDate: string | null,
+    todayStr: string = getTodayDateString()
+  ): Promise<void> {
+    if (targetDate && isPastDate(targetDate, todayStr)) {
+      throw new Error('Cannot move tasks to a past date.');
+    }
+    for (const id of ids) {
+      const task = await this.taskRepo.findById(id);
+      if (!task || isPastDate(task.scheduled_date, todayStr)) {
+        continue;
+      }
+      await this.moveTask(id, targetDate, todayStr);
+    }
+  }
+
+  async bulkDelete(ids: string[], todayStr: string = getTodayDateString()): Promise<void> {
+    for (const id of ids) {
+      const task = await this.taskRepo.findById(id);
+      if (!task || isPastDate(task.scheduled_date, todayStr)) {
+        continue;
+      }
+      await this.deleteTask(id, todayStr);
+    }
   }
 
   async reorderTasks(

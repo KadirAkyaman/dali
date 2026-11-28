@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
-import { Check, Plus, Timer } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Check, Clock, Plus, Timer, X } from 'lucide-react';
 import { Task } from '../../types/task';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
+import { Button } from '../../components/ui/Button';
 import { useTasks } from '../../app/providers/TaskProvider';
+import {
+  buildTimeboxLayouts,
+  minutesToTimeString,
+  snapMinutesToQuarterHour,
+} from '../../domain/timebox/timeboxLayout';
 import styles from './TimeboxView.module.css';
 
 interface TimeboxViewProps {
@@ -10,28 +16,13 @@ interface TimeboxViewProps {
   isToday: boolean;
   onToggleTask: (taskId: string) => Promise<void>;
   onUpdateTask: (taskId: string, updates: Partial<Task>) => Promise<void>;
-  onAddTaskAtHour: (hourStr: string) => void;
+  onAddTaskAtHour: (hourStr: string, title?: string, estimatedMinutes?: number) => Promise<void> | void;
   onStartFocus?: (task: Task) => void;
 }
 
-const HOURS = [
-  '07:00',
-  '08:00',
-  '09:00',
-  '10:00',
-  '11:00',
-  '12:00',
-  '13:00',
-  '14:00',
-  '15:00',
-  '16:00',
-  '17:00',
-  '18:00',
-  '19:00',
-  '20:00',
-  '21:00',
-  '22:00',
-];
+const DAY_START = 7 * 60;
+const DAY_END = 23 * 60;
+const HOURS = Array.from({ length: 16 }, (_, idx) => `${String(idx + 7).padStart(2, '0')}:00`);
 
 export const TimeboxView: React.FC<TimeboxViewProps> = ({
   tasks,
@@ -43,6 +34,11 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
 }) => {
   const { settings } = useTasks();
   const [assigningTaskId, setAssigningTaskId] = useState<string | null>(null);
+  const [resizingPreview, setResizingPreview] = useState<{ taskId: string; minutes: number } | null>(null);
+  const [inlineSlotMinutes, setInlineSlotMinutes] = useState<number | null>(null);
+  const [inlineTitle, setInlineTitle] = useState('');
+  const [inlineDuration, setInlineDuration] = useState(45);
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   const formatClock = (hhmm: string) => {
     if (settings.time_format !== '12h') return hhmm;
@@ -54,230 +50,271 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
     return `${h12}:${mStr || '00'} ${period}`;
   };
 
-  // Group tasks by hour
-  const tasksByHour: Record<string, Task[]> = {};
-  const unscheduledTasks: Task[] = [];
+  const adjustedTasks = useMemo(() => {
+    if (!resizingPreview) return tasks;
+    return tasks.map((t) =>
+      t.id === resizingPreview.taskId ? { ...t, estimated_minutes: resizingPreview.minutes } : t
+    );
+  }, [tasks, resizingPreview]);
 
-  HOURS.forEach((h) => {
-    tasksByHour[h] = [];
-  });
+  const { positioned, unscheduled } = useMemo(
+    () => buildTimeboxLayouts(adjustedTasks, DAY_START, DAY_END),
+    [adjustedTasks]
+  );
 
-  tasks.forEach((task) => {
-    if (task.reminder_at) {
-      // Find matching hour slot (e.g., '09:30' -> '09:00')
-      const hourPart = task.reminder_at.split(':')[0] + ':00';
-      if (tasksByHour[hourPart]) {
-        tasksByHour[hourPart].push(task);
-      } else {
-        unscheduledTasks.push(task);
-      }
-    } else {
-      unscheduledTasks.push(task);
-    }
-  });
+  const computeMinutesFromPointerY = (clientY: number): number => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return DAY_START;
+    const relY = Math.max(0, Math.min(rect.height - 15, clientY - rect.top));
+    return Math.min(DAY_END - 15, Math.max(DAY_START, snapMinutesToQuarterHour(DAY_START + relY)));
+  };
 
-  const handleAssignToHour = async (hour: string) => {
-    if (!assigningTaskId) return;
-    await onUpdateTask(assigningTaskId, { reminder_at: hour });
+  const handleCanvasDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const draggedTaskId = e.dataTransfer.getData('text/timebox-task-id');
+    if (!draggedTaskId) return;
+    const targetMinutes = computeMinutesFromPointerY(e.clientY);
+    await onUpdateTask(draggedTaskId, { reminder_at: minutesToTimeString(targetMinutes) });
     setAssigningTaskId(null);
   };
 
-  // Current time position calculation
+  const handleStartResize = (e: React.PointerEvent, task: Task, baseDuration: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startY = e.clientY;
+    let latestMinutes = baseDuration;
+
+    const onMove = (ev: PointerEvent) => {
+      const deltaY = ev.clientY - startY;
+      const next = Math.max(15, Math.min(240, snapMinutesToQuarterHour(baseDuration + deltaY)));
+      latestMinutes = next;
+      setResizingPreview({ taskId: task.id, minutes: next });
+    };
+
+    const onUp = async () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setResizingPreview(null);
+      if (latestMinutes !== baseDuration) {
+        await onUpdateTask(task.id, { estimated_minutes: latestMinutes });
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const handleCreateInline = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (inlineSlotMinutes === null || !inlineTitle.trim()) return;
+    await onAddTaskAtHour(minutesToTimeString(inlineSlotMinutes), inlineTitle.trim(), inlineDuration);
+    setInlineTitle('');
+    setInlineSlotMinutes(null);
+  };
+
   const now = new Date();
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const startMinutes = 7 * 60; // 07:00
-  const endMinutes = 23 * 60; // 23:00
-  const isCurrentTimeVisible =
-    isToday && currentMinutes >= startMinutes && currentMinutes <= endMinutes;
+  const isCurrentTimeVisible = isToday && currentMinutes >= DAY_START && currentMinutes <= DAY_END;
 
   return (
     <div className={styles.container}>
-      {/* Zamanı Belirlenmemiş Görevler */}
-      {unscheduledTasks.length > 0 && (
+      {unscheduled.length > 0 && (
         <div className={styles.unscheduledSection}>
           <div className={styles.unscheduledHeader}>
-            <span>
-              Zamanı Belirlenmemiş Görevler ({unscheduledTasks.length})
-              {assigningTaskId && (
-                <span style={{ color: 'var(--accent)', marginLeft: 8, fontWeight: 400 }}>
-                  ← Saate yerleştirmek için aşağıdaki bir saat dilimine tıklayın
-                </span>
-              )}
+            <span>Zamanı Belirlenmemiş Görevler ({unscheduled.length})</span>
+            <span className={styles.hintBadge}>
+              {assigningTaskId ? 'Takvimde yer seç' : 'Sürükleyip saat aralığına bırak'}
             </span>
           </div>
-
-          <div className={styles.unscheduledList}>
-            {unscheduledTasks.map((t) => {
-              const isSelected = assigningTaskId === t.id;
+          <div className={styles.unscheduledChips}>
+            {unscheduled.map((task) => {
+              const isSelected = assigningTaskId === task.id;
               return (
-                <div
-                  key={t.id}
-                  className={styles.unscheduledChip}
-                  style={{
-                    borderColor: isSelected ? 'var(--accent)' : undefined,
-                    backgroundColor: isSelected ? 'var(--accent-soft)' : undefined,
+                <button
+                  key={task.id}
+                  type="button"
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('text/timebox-task-id', task.id);
+                    e.dataTransfer.effectAllowed = 'move';
                   }}
-                  onClick={() => setAssigningTaskId(isSelected ? null : t.id)}
-                  title="Tıklayıp saat çizelgesine yerleştir"
+                  onClick={() => setAssigningTaskId(isSelected ? null : task.id)}
+                  className={`${styles.unscheduledChip} ${isSelected ? styles.unscheduledChipSelected : ''}`}
                 >
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleTask(t.id);
-                    }}
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: 3,
-                      border: '1px solid var(--border-focus)',
-                      background: t.status === 'completed' ? 'var(--accent)' : 'transparent',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {t.status === 'completed' && <Check size={9} color="#fff" strokeWidth={3} />}
-                  </button>
-                  {t.icon && <DynamicIcon name={t.icon} size={11} />}
-                  <span
-                    style={{
-                      textDecoration: t.status === 'completed' ? 'line-through' : 'none',
-                      color: t.status === 'completed' ? 'var(--text-tertiary)' : 'var(--text-primary)',
-                    }}
-                  >
-                    {t.title}
-                  </span>
-                </div>
+                  {task.icon && <DynamicIcon name={task.icon} size={12} />}
+                  <span>{task.title}</span>
+                  {task.estimated_minutes && <span className={styles.chipEst}>{task.estimated_minutes}dk</span>}
+                </button>
               );
             })}
           </div>
         </div>
       )}
 
-      {/* 24 Saatlik Akıllı Çizelge */}
-      <div className={styles.timeline}>
-        {isCurrentTimeVisible && (
-          <div
-            className={styles.currentTimeLine}
-            style={{
-              top: `${((currentMinutes - startMinutes) / 60) * 52 + 16}px`,
-            }}
-          >
-            <div className={styles.currentTimeDot} />
-          </div>
-        )}
-        {HOURS.map((hour) => {
-          const slotTasks = tasksByHour[hour] || [];
+      <div className={styles.timelineShell}>
+        <div className={styles.hoursAxis}>
+          {HOURS.map((hour) => (
+            <div key={hour} className={styles.hourLabelCell}>
+              {formatClock(hour)}
+            </div>
+          ))}
+        </div>
 
-          return (
-            <div
-              key={hour}
-              className={styles.hourRow}
-              onClick={() => {
-                if (assigningTaskId) {
-                  handleAssignToHour(hour);
-                }
-              }}
+        <div
+          ref={canvasRef}
+          className={styles.gridCanvas}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+          }}
+          onDrop={handleCanvasDrop}
+        >
+          {HOURS.map((hour, idx) => {
+            const slotStart = DAY_START + idx * 60;
+            return (
+              <div
+                key={hour}
+                className={styles.hourRowSlot}
+                onClick={async (e) => {
+                  if (assigningTaskId) {
+                    const targetMin = computeMinutesFromPointerY(e.clientY);
+                    await onUpdateTask(assigningTaskId, { reminder_at: minutesToTimeString(targetMin) });
+                    setAssigningTaskId(null);
+                  } else {
+                    setInlineSlotMinutes(slotStart);
+                    setInlineTitle('');
+                  }
+                }}
+              >
+                <div className={styles.halfHourLine} />
+                <span className={styles.slotHint}>
+                  {assigningTaskId ? `${formatClock(hour)} saatine ata` : '+ Görev ekle'}
+                </span>
+              </div>
+            );
+          })}
+
+          {isCurrentTimeVisible && (
+            <div className={styles.nowLine} style={{ top: `${currentMinutes - DAY_START}px` }}>
+              <span className={styles.nowDot} />
+            </div>
+          )}
+
+          {inlineSlotMinutes !== null && (
+            <form
+              className={styles.inlineCreator}
+              style={{ top: `${Math.min(DAY_END - DAY_START - 60, inlineSlotMinutes - DAY_START)}px` }}
+              onSubmit={handleCreateInline}
+              onClick={(e) => e.stopPropagation()}
             >
-              <div className={styles.hourLabel}>{formatClock(hour)}</div>
+              <Clock size={13} style={{ color: 'var(--accent)' }} />
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)' }}>
+                {formatClock(minutesToTimeString(inlineSlotMinutes))}
+              </span>
+              <input
+                type="text"
+                autoFocus
+                placeholder="Saatli görev adı..."
+                value={inlineTitle}
+                onChange={(e) => setInlineTitle(e.target.value)}
+                className={styles.inlineInput}
+              />
+              <select
+                value={inlineDuration}
+                onChange={(e) => setInlineDuration(Number(e.target.value))}
+                className={styles.inlineSelect}
+                aria-label="Süre seçimi"
+              >
+                <option value={15}>15 dk</option>
+                <option value={30}>30 dk</option>
+                <option value={45}>45 dk</option>
+                <option value={60}>60 dk</option>
+                <option value={90}>90 dk</option>
+                <option value={120}>120 dk</option>
+              </select>
+              <Button type="submit" size="sm" variant="primary" icon={<Plus size={12} />}>
+                Ekle
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                icon={<X size={13} />}
+                onClick={() => setInlineSlotMinutes(null)}
+              />
+            </form>
+          )}
 
-              <div className={styles.slotContent}>
-                {slotTasks.map((task) => (
-                  <div
-                    key={task.id}
-                    className={`${styles.taskBox} ${
-                      task.status === 'completed' ? styles.taskBoxCompleted : ''
-                    }`}
-                  >
-                    <div className={styles.taskLeft}>
+          <div className={styles.blocksLayer}>
+            {positioned.map((block) => {
+              const { task, startMinutes, durationMinutes, lane, laneCount } = block;
+              const topPx = startMinutes - DAY_START;
+              const heightPx = Math.max(28, durationMinutes);
+              const widthPct = 100 / laneCount;
+              const leftPct = lane * widthPct;
+              const isDone = task.status === 'completed';
+
+              return (
+                <div
+                  key={task.id}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('text/timebox-task-id', task.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`${styles.timeBlock} ${isDone ? styles.timeBlockCompleted : ''}`}
+                  style={{
+                    top: `${topPx}px`,
+                    height: `${heightPx}px`,
+                    left: `calc(${leftPct}% + 2px)`,
+                    width: `calc(${widthPct}% - 4px)`,
+                  }}
+                >
+                  <div className={styles.blockHeader}>
+                    <button
+                      type="button"
+                      className={`${styles.blockCheck} ${isDone ? styles.blockCheckDone : ''}`}
+                      onClick={() => onToggleTask(task.id)}
+                      aria-label={isDone ? 'Yeniden aç' : 'Tamamla'}
+                    >
+                      {isDone && <Check size={10} />}
+                    </button>
+                    <span className={`${styles.blockTitle} ${isDone ? styles.blockTitleDone : ''}`}>
+                      {task.title}
+                    </span>
+                    {onStartFocus && !isDone && (
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleTask(task.id);
-                        }}
-                        style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: 4,
-                          border: '1.5px solid var(--border-focus)',
-                          background: task.status === 'completed' ? 'var(--accent)' : 'transparent',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0,
-                        }}
+                        className={styles.blockAction}
+                        onClick={() => onStartFocus(task)}
+                        title="Odaklan"
                       >
-                        {task.status === 'completed' && <Check size={10} color="#fff" strokeWidth={2.5} />}
+                        <Timer size={12} />
                       </button>
-
-                      {task.priority && (
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            flexShrink: 0,
-                            backgroundColor:
-                              task.priority === 'high'
-                                ? '#ef4444'
-                                : task.priority === 'medium'
-                                ? '#f59e0b'
-                                : '#60a5fa',
-                          }}
-                        />
-                      )}
-
-                      {task.icon && <DynamicIcon name={task.icon} size={12} />}
-
-                      <span className={styles.taskTitle} title={task.title}>
-                        {task.title}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                      <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>
-                        {task.reminder_at ? formatClock(task.reminder_at) : ''}
-                      </span>
-                      {onStartFocus && task.status !== 'completed' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onStartFocus(task);
-                          }}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: 'var(--text-secondary)',
-                            cursor: 'pointer',
-                            padding: 2,
-                          }}
-                          title="Odaklanma Sayacını Başlat"
-                        >
-                          <Timer size={13} />
-                        </button>
-                      )}
-                    </div>
+                    )}
                   </div>
-                ))}
 
-                {slotTasks.length === 0 && (
+                  {heightPx >= 42 && (
+                    <div className={styles.blockMeta}>
+                      <span>
+                        {formatClock(minutesToTimeString(startMinutes))} –{' '}
+                        {formatClock(minutesToTimeString(startMinutes + durationMinutes))}
+                      </span>
+                      <span>{durationMinutes} dk</span>
+                    </div>
+                  )}
+
                   <div
-                    className={styles.emptySlotHint}
-                    onClick={() => onAddTaskAtHour(hour)}
-                  >
-                    <Plus size={11} style={{ marginRight: 4 }} />
-                    <span>Bu saate görev ekle ({hour})</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
+                    className={styles.resizeHandle}
+                    title="Süreyi ayarlamak için sürükle (15 dk adımlarla)"
+                    onPointerDown={(e) => handleStartResize(e, task, durationMinutes)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

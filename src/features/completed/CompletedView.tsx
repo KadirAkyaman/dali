@@ -28,7 +28,7 @@ export const CompletedView: React.FC = () => {
 
   const groupedTasks: Record<string, Task[]> = {};
   filteredTasks.forEach((task) => {
-    const key = task.scheduled_date;
+    const key = task.scheduled_date || (task.completed_at ? task.completed_at.slice(0, 10) : 'Bekleme Havuzu');
     if (!groupedTasks[key]) {
       groupedTasks[key] = [];
     }

@@ -63,4 +63,27 @@ describe('ReminderService (Hatırlatıcı & Sessiz Saatler)', () => {
     const dueCompleted = ReminderService.getDueTasks([completedTask], settings, '2026-11-12', now);
     expect(dueCompleted).toHaveLength(0);
   });
+
+  it('remind_before_minutes erken hatırlatma süresini hesaba katar ve erteleme saati hesaplar', () => {
+    const settings: AppSettings = {
+      ...DEFAULT_APP_SETTINGS,
+      notifications_enabled: true,
+    };
+
+    const earlyTask: Task = {
+      ...baseTask,
+      id: 'task-early',
+      reminder_at: '14:00',
+      remind_before_minutes: 15,
+    };
+
+    const at1345 = new Date('2026-11-12T13:45:00');
+    const dueEarly = ReminderService.getDueTasks([earlyTask], settings, '2026-11-12', at1345);
+    expect(dueEarly).toHaveLength(1);
+    expect(dueEarly[0].id).toBe('task-early');
+
+    const snoozed = ReminderService.computeSnoozedReminderTime(15, new Date('2026-11-12T13:45:00'));
+    expect(snoozed).toBe('14:00');
+    expect(ReminderService.computeSnoozedReminderTime(25, new Date('2026-11-12T23:50:00'))).toBe('23:59');
+  });
 });

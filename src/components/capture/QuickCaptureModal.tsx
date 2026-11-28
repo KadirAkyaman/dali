@@ -5,17 +5,20 @@ import { TaskPriority } from '../../types/task';
 import { ModernIconPicker } from '../ui/ModernIconPicker';
 import { ModernPrioritySelect } from '../ui/ModernPrioritySelect';
 import { formatDisplayDate } from '../../domain/date/dateService';
+import { persistCollection } from '../../services/storageBridge';
 import styles from './QuickCaptureModal.module.css';
 
 interface QuickCaptureModalProps {
   isOpen: boolean;
   todayStr: string;
   onClose: () => void;
+  standalone?: boolean;
   onAddTask: (task: {
     title: string;
-    scheduled_date?: string;
+    scheduled_date?: string | null;
     icon?: string | null;
     priority?: TaskPriority | null;
+    estimated_minutes?: number | null;
   }) => Promise<void>;
 }
 
@@ -23,11 +26,12 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   isOpen,
   todayStr,
   onClose,
+  standalone = false,
   onAddTask,
 }) => {
   const [captureMode, setCaptureMode] = useState<'task' | 'note'>('task');
   const [title, setTitle] = useState('');
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [selectedDate, setSelectedDate] = useState<string | null>(todayStr);
   const [icon, setIcon] = useState<string>('');
   const [priority, setPriority] = useState<TaskPriority | ''>('');
   const [isDatePopoverOpen, setIsDatePopoverOpen] = useState(false);
@@ -60,10 +64,11 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           id: `note-${Date.now()}`,
           title: trimmed,
           content: `# ${trimmed}\n\n`,
-          dateStr: selectedDate,
+          dateStr: selectedDate || todayStr,
           updatedAt: Date.now(),
         };
-        localStorage.setItem('dali_notes_collection', JSON.stringify([newNote, ...existing]));
+        persistCollection('dali_notes_collection', [newNote, ...existing]);
+        window.dispatchEvent(new CustomEvent('dali:storage-synced'));
       } catch (err) {
         console.error('Not kaydedilemedi:', err);
       }
@@ -107,7 +112,10 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   })();
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
+    <div
+      className={standalone ? styles.standaloneWrap : styles.backdrop}
+      onClick={standalone ? undefined : onClose}
+    >
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         {/* Mod Seçici (Görev / Not) */}
         <div className={styles.modeTabs}>
@@ -167,7 +175,9 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
                 >
                   <Calendar size={12} />
                   <span>
-                    {selectedDate === todayStr
+                    {selectedDate === null
+                      ? 'Bekleme Havuzu'
+                      : selectedDate === todayStr
                       ? 'Bugün'
                       : selectedDate === tomorrowStr
                       ? 'Yarın'
@@ -224,6 +234,18 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
                     >
                       Gelecek Pazartesi
                     </button>
+                    <button
+                      type="button"
+                      className={`${styles.quickDateBtn} ${
+                        selectedDate === null ? styles.quickDateBtnActive : ''
+                      }`}
+                      onClick={() => {
+                        setSelectedDate(null);
+                        setIsDatePopoverOpen(false);
+                      }}
+                    >
+                      Bekleme Havuzu (Tarihsiz)
+                    </button>
                   </div>
 
                   <div>
@@ -233,7 +255,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
                     <input
                       type="date"
                       className={styles.customDateInput}
-                      value={selectedDate}
+                      value={selectedDate || ''}
                       onChange={(e) => {
                         if (e.target.value) {
                           setSelectedDate(e.target.value);

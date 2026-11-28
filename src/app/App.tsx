@@ -18,21 +18,28 @@ import { CompletedView } from '../features/completed/CompletedView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { ProjectsView } from '../features/projects/ProjectsView';
 import { ClientsView } from '../features/clients/ClientsView';
+import { BacklogView } from '../features/backlog/BacklogView';
+import { WeeklyPlannerView } from '../features/weekly/WeeklyPlannerView';
 import { CompanionWidget } from '../features/widget/CompanionWidget';
 import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
+import { CommandPalette } from '../components/command/CommandPalette';
 import { PinLockOverlay } from '../components/security/PinLockOverlay';
 import { OnboardingModal } from '../components/onboarding/OnboardingModal';
 
 const DaliApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
-  const [isWidgetMode, setIsWidgetMode] = useState<boolean>(() => {
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [windowMode] = useState<'main' | 'widget' | 'capture'>(() => {
     if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('mode') === 'widget';
+      const mode = new URLSearchParams(window.location.search).get('mode');
+      if (mode === 'widget') return 'widget';
+      if (mode === 'capture') return 'capture';
     }
-    return false;
+    return 'main';
   });
+  const [isSingleWindowWidget, setIsSingleWindowWidget] = useState(false);
+  const isWidgetMode = windowMode === 'widget' || isSingleWindowWidget;
 
   const {
     addTask,
@@ -91,14 +98,29 @@ const DaliApp: React.FC = () => {
   };
 
   const handleEnterWidgetMode = useCallback(async () => {
-    setIsWidgetMode(true);
+    if (isTauri()) {
+      try {
+        await invoke('open_widget_window');
+        return;
+      } catch {
+        // Fallback to resizing main window
+      }
+    }
+    setIsSingleWindowWidget(true);
     await invokeTauri('enter_widget_mode');
   }, []);
 
   const handleExitWidgetMode = useCallback(async () => {
-    setIsWidgetMode(false);
-    await invokeTauri('exit_widget_mode');
-  }, []);
+    if (windowMode === 'widget' && isTauri()) {
+      await invokeTauri('show_window');
+      await invokeTauri('close_widget_window');
+      return;
+    }
+    if (isSingleWindowWidget) {
+      setIsSingleWindowWidget(false);
+      await invokeTauri('exit_widget_mode');
+    }
+  }, [windowMode, isSingleWindowWidget]);
 
   const [wasMaxBeforeCapture, setWasMaxBeforeCapture] = useState(false);
 
@@ -148,11 +170,14 @@ const DaliApp: React.FC = () => {
     };
   }, [handleOpenQuickCapture]);
 
-  // Genel Klavye Kısayolları (Ctrl+Space, Ctrl+., Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+,, Ctrl+M)
+  // Genel Klavye Kısayolları (Ctrl+K, Ctrl+Space, Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+,, Ctrl+M)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey) {
-        if (e.code === 'Space') {
+        if (e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          setIsCommandPaletteOpen((prev) => !prev);
+        } else if (e.code === 'Space') {
           e.preventDefault();
           if (isQuickCaptureOpen) {
             handleCloseQuickCapture();
@@ -190,6 +215,20 @@ const DaliApp: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isWidgetMode, handleEnterWidgetMode, handleExitWidgetMode]);
 
+  if (windowMode === 'capture') {
+    return (
+      <QuickCaptureModal
+        isOpen={true}
+        standalone={true}
+        todayStr={todayStr}
+        onClose={() => {
+          invokeTauri('close_quick_capture_window');
+        }}
+        onAddTask={addTask}
+      />
+    );
+  }
+
   if (isWidgetMode) {
     return <CompanionWidget onExpandToFull={handleExitWidgetMode} />;
   }
@@ -199,10 +238,13 @@ const DaliApp: React.FC = () => {
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onToggleWidgetMode={handleEnterWidgetMode}
+      onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       onOpenQuickCapture={handleOpenQuickCapture}
       immersive={activeTab === 'clients'}
       wide={
         activeTab === 'today' ||
+        activeTab === 'weekly' ||
+        activeTab === 'backlog' ||
         activeTab === 'calendar' ||
         activeTab === 'projects' ||
         activeTab === 'notes' ||
@@ -210,6 +252,15 @@ const DaliApp: React.FC = () => {
       }
     >
       {activeTab === 'today' && <TodayView />}
+      {activeTab === 'backlog' && <BacklogView onOpenToday={() => setActiveTab('today')} />}
+      {activeTab === 'weekly' && (
+        <WeeklyPlannerView
+          onOpenDayInTodayView={(dateStr) => {
+            setSelectedDate(dateStr);
+            setActiveTab('today');
+          }}
+        />
+      )}
       {activeTab === 'calendar' && (
         <CalendarView
           onOpenDayInTodayView={(dateStr) => {
@@ -234,6 +285,15 @@ const DaliApp: React.FC = () => {
         todayStr={todayStr}
         onClose={handleCloseQuickCapture}
         onAddTask={addTask}
+      />
+
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        onNavigate={setActiveTab}
+        onOpenQuickCapture={handleOpenQuickCapture}
+        onToggleWidgetMode={handleEnterWidgetMode}
+        onOpenOnboarding={() => setIsWizardOpen(true)}
       />
 
       <OnboardingModal

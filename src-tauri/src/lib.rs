@@ -1,14 +1,20 @@
 mod db;
 
+use chrono::{Local, Timelike};
 use db::{DbFullState, DbState, MigrationPayload, SnapshotInfo, TaskMutation, TaskRecord};
+use rusqlite::Connection;
+use std::collections::HashSet;
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, LogicalSize, Manager, Size, State, Window,
+    AppHandle, Emitter, LogicalSize, Manager, Size, State, WebviewUrl, WebviewWindowBuilder,
+    Window,
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
 
 #[tauri::command]
 fn minimize_window(window: Window) -> Result<(), String> {
@@ -29,7 +35,6 @@ fn toggle_maximize(window: Window) -> Result<bool, String> {
 
 #[tauri::command]
 fn close_window(window: Window) -> Result<(), String> {
-    // Hide window to system tray instead of destroying process
     window.hide().map_err(|e| e.to_string())
 }
 
@@ -37,6 +42,7 @@ fn close_window(window: Window) -> Result<(), String> {
 fn show_window(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
         window.show().map_err(|e| e.to_string())?;
+        window.unminimize().map_err(|e| e.to_string())?;
         window.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -56,9 +62,75 @@ fn enter_widget_mode(window: Window) -> Result<(), String> {
 fn exit_widget_mode(window: Window) -> Result<(), String> {
     window.set_resizable(true).map_err(|e| e.to_string())?;
     window
-        .set_size(Size::Logical(LogicalSize::new(1000.0, 720.0)))
+        .set_size(Size::Logical(LogicalSize::new(1080.0, 760.0)))
         .map_err(|e| e.to_string())?;
     window.center().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn open_widget_window(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("widget") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+
+    WebviewWindowBuilder::new(&app, "widget", WebviewUrl::App("index.html?mode=widget".into()))
+        .title("Dali Mini Widget")
+        .inner_size(340.0, 520.0)
+        .decorations(false)
+        .resizable(true)
+        .always_on_top(true)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn close_widget_window(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("widget") {
+        win.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("quick-capture") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_focus();
+        return Ok(());
+    }
+
+    WebviewWindowBuilder::new(
+        app,
+        "quick-capture",
+        WebviewUrl::App("index.html?mode=capture".into()),
+    )
+    .title("Dali Hızlı Ekle")
+    .inner_size(600.0, 320.0)
+    .decorations(false)
+    .resizable(false)
+    .always_on_top(true)
+    .center()
+    .build()
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn open_quick_capture_window(app: AppHandle) -> Result<(), String> {
+    show_or_create_capture_window(&app)
+}
+
+#[tauri::command]
+fn close_quick_capture_window(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("quick-capture") {
+        let _ = win.hide();
+    }
     Ok(())
 }
 
@@ -92,6 +164,102 @@ fn exit_capture_overlay(window: Window, was_maximized: bool) -> Result<(), Strin
     Ok(())
 }
 
+fn build_tray_menu(app: &AppHandle, conn: &Connection) -> Result<Menu<tauri::Wry>, tauri::Error> {
+    let quick_add_item = MenuItem::with_id(
+        app,
+        "quick_add",
+        "⚡ Hızlı Görev Ekle",
+        true,
+        None::<&str>,
+    )?;
+    let widget_item = MenuItem::with_id(
+        app,
+        "toggle_widget",
+        "🪟 Mini Widget Penceresi",
+        true,
+        None::<&str>,
+    )?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+
+    let mut pending_items: Vec<MenuItem<tauri::Wry>> = Vec::new();
+    let today = Local::now().format("%Y-%m-%d").to_string();
+    if let Ok(state) = db::get_full_state(conn) {
+        for task in state
+            .tasks
+            .into_iter()
+            .filter(|t| t.scheduled_date.as_deref() == Some(&today) && t.status != "completed")
+            .take(5)
+        {
+            let truncated: String = task.title.chars().take(42).collect();
+            let item = MenuItem::with_id(
+                app,
+                format!("task:{}", task.id),
+                format!("○ {}", truncated),
+                true,
+                None::<&str>,
+            )?;
+            pending_items.push(item);
+        }
+    }
+
+    let empty_item = MenuItem::with_id(
+        app,
+        "empty_today",
+        "Bugün bekleyen görev yok ✨",
+        false,
+        None::<&str>,
+    )?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let show_item = MenuItem::with_id(app, "show", "Dali'yi Aç", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
+
+    let mut refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
+        vec![&quick_add_item, &widget_item, &sep1];
+    if pending_items.is_empty() {
+        refs.push(&empty_item);
+    } else {
+        for item in &pending_items {
+            refs.push(item);
+        }
+    }
+    refs.push(&sep2);
+    refs.push(&show_item);
+    refs.push(&quit_item);
+
+    Menu::with_items(app, &refs)
+}
+
+fn refresh_tray_from_db(app: &AppHandle) {
+    let Some(tray) = app.tray_by_id("main_tray") else {
+        return;
+    };
+    let state = app.state::<DbState>();
+    let Ok(conn) = state.conn.lock() else {
+        return;
+    };
+
+    if let Ok(menu) = build_tray_menu(app, &conn) {
+        let _ = tray.set_menu(Some(menu));
+    }
+
+    let today = Local::now().format("%Y-%m-%d").to_string();
+    if let Ok(full) = db::get_full_state(&conn) {
+        let today_tasks: Vec<_> = full
+            .tasks
+            .into_iter()
+            .filter(|t| t.scheduled_date.as_deref() == Some(&today))
+            .collect();
+        let pending = today_tasks.iter().filter(|t| t.status != "completed").count();
+        let completed = today_tasks.iter().filter(|t| t.status == "completed").count();
+        let tooltip = if pending == 0 {
+            "Dali — Harika! Tüm görevler tamamlandı ✨".to_string()
+        } else {
+            format!("Dali — {} bekleyen, {} tamamlanan görev", pending, completed)
+        };
+        let _ = tray.set_tooltip(Some(tooltip));
+    }
+}
+
 #[tauri::command]
 fn update_tray_status(app: AppHandle, pending_count: usize, completed_count: usize) -> Result<(), String> {
     if let Some(tray) = app.tray_by_id("main_tray") {
@@ -102,7 +270,22 @@ fn update_tray_status(app: AppHandle, pending_count: usize, completed_count: usi
         };
         let _ = tray.set_tooltip(Some(tooltip));
     }
+    refresh_tray_from_db(&app);
     Ok(())
+}
+
+#[tauri::command]
+fn set_global_capture_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
+    let target = if shortcut.trim().is_empty() {
+        "Ctrl+Space".to_string()
+    } else {
+        shortcut.trim().to_string()
+    };
+    let _ = app.global_shortcut().unregister_all();
+    app.global_shortcut()
+        .register(target.as_str())
+        .map_err(|e| format!("Kısayol kaydedilemedi ({}): {}", target, e))?;
+    Ok(target)
 }
 
 #[tauri::command]
@@ -122,6 +305,9 @@ fn db_save_collection(
     {
         let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
         db::save_collection(&mut conn, &collection, &payload_json)?;
+    }
+    if collection == "tasks" || collection == "dali_tasks" {
+        refresh_tray_from_db(&app);
     }
     let _ = app.emit(
         "dali://data-changed",
@@ -143,7 +329,14 @@ fn db_mutate_task(
         let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
         db::mutate_task(&mut conn, mutation)?
     };
-    let _ = app.emit("dali://data-changed", "tasks");
+    refresh_tray_from_db(&app);
+    let _ = app.emit(
+        "dali://data-changed",
+        serde_json::json!({
+            "collection": "tasks",
+            "origin": "rust",
+        }),
+    );
     Ok(record)
 }
 
@@ -158,7 +351,14 @@ fn db_migrate_legacy_json(
         db::migrate_legacy_json(&mut conn, &payload)?
     };
     if migrated {
-        let _ = app.emit("dali://data-changed", "all");
+        refresh_tray_from_db(&app);
+        let _ = app.emit(
+            "dali://data-changed",
+            serde_json::json!({
+                "collection": "all",
+                "origin": "migration",
+            }),
+        );
     }
     Ok(migrated)
 }
@@ -184,7 +384,14 @@ fn db_restore_snapshot(
         let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
         db::restore_snapshot(&mut conn, &state.snapshots_dir, &filename)?
     };
-    let _ = app.emit("dali://data-changed", "all");
+    refresh_tray_from_db(&app);
+    let _ = app.emit(
+        "dali://data-changed",
+        serde_json::json!({
+            "collection": "all",
+            "origin": "snapshot",
+        }),
+    );
     Ok(restored)
 }
 
@@ -209,6 +416,127 @@ fn exit_app(app: AppHandle) {
     app.exit(0);
 }
 
+fn parse_hhmm_minutes(s: &str) -> Option<u32> {
+    let clean = s.split('T').last().unwrap_or(s);
+    let mut parts = clean.split(':');
+    let h: u32 = parts.next()?.parse().ok()?;
+    let m: u32 = parts.next()?.get(0..2)?.parse().ok()?;
+    if h > 23 || m > 59 {
+        return None;
+    }
+    Some(h * 60 + m)
+}
+
+fn is_in_quiet_hours(settings: &serde_json::Value, now_minutes: u32) -> bool {
+    if !settings
+        .get("quiet_hours_enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return false;
+    }
+    let start = settings
+        .get("quiet_hours_start")
+        .and_then(|v| v.as_str())
+        .and_then(parse_hhmm_minutes)
+        .unwrap_or(22 * 60);
+    let end = settings
+        .get("quiet_hours_end")
+        .and_then(|v| v.as_str())
+        .and_then(parse_hhmm_minutes)
+        .unwrap_or(8 * 60);
+
+    if start <= end {
+        now_minutes >= start && now_minutes <= end
+    } else {
+        now_minutes >= start || now_minutes <= end
+    }
+}
+
+fn spawn_background_reminder_loop(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut sent_keys: HashSet<String> = HashSet::new();
+        loop {
+            std::thread::sleep(Duration::from_secs(30));
+
+            let main_visible = app
+                .get_webview_window("main")
+                .and_then(|w| w.is_visible().ok())
+                .unwrap_or(false);
+            if main_visible {
+                continue;
+            }
+
+            let state = app.state::<DbState>();
+            let full_opt = {
+                if let Ok(conn) = state.conn.lock() {
+                    db::get_full_state(&conn).ok()
+                } else {
+                    None
+                }
+            };
+            let Some(full) = full_opt else {
+                continue;
+            };
+            let Some(settings) = full.settings.as_ref() else {
+                continue;
+            };
+            if !settings
+                .get("notifications_enabled")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
+                continue;
+            }
+
+            let now = Local::now();
+            let now_minutes = now.hour() * 60 + now.minute();
+            if is_in_quiet_hours(settings, now_minutes) {
+                continue;
+            }
+
+            let today = now.format("%Y-%m-%d").to_string();
+            let hhmm_now = format!("{:02}:{:02}", now.hour(), now.minute());
+
+            for task in full.tasks {
+                if task.status == "completed" || task.scheduled_date.as_deref() != Some(&today) {
+                    continue;
+                }
+                let Some(rem) = task.reminder_at.as_deref() else {
+                    continue;
+                };
+                let Some(rem_mins) = parse_hhmm_minutes(rem) else {
+                    continue;
+                };
+                let lead = task.remind_before_minutes.unwrap_or(0).max(0) as u32;
+                let trigger_mins = rem_mins.saturating_sub(lead);
+                let trigger_hhmm = format!("{:02}:{:02}", trigger_mins / 60, trigger_mins % 60);
+                if trigger_hhmm != hhmm_now {
+                    continue;
+                }
+
+                let dedup_key = format!("{}_{}_{}", task.id, today, trigger_hhmm);
+                if sent_keys.contains(&dedup_key) {
+                    continue;
+                }
+                sent_keys.insert(dedup_key);
+
+                let body = if lead > 0 {
+                    format!("{} ({} dk sonra)", task.title, lead)
+                } else {
+                    task.title.clone()
+                };
+                let _ = app
+                    .notification()
+                    .builder()
+                    .title("Dali Hatırlatıcı")
+                    .body(&body)
+                    .show();
+            }
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -218,18 +546,18 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, shortcut, event| {
+                .with_handler(|app, _shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.unminimize();
-                            let _ = window.set_always_on_top(true);
-                            let _ = window.set_focus();
-                            let _ = window.set_always_on_top(false);
-                            let shortcut_str = shortcut.to_string().to_lowercase();
-                            if shortcut_str.contains("space") {
+                        let main_focused = app
+                            .get_webview_window("main")
+                            .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
+                            .unwrap_or(false);
+                        if main_focused {
+                            if let Some(window) = app.get_webview_window("main") {
                                 let _ = window.emit("trigger-quick-capture", ());
                             }
+                        } else {
+                            let _ = show_or_create_capture_window(app);
                         }
                     }
                 })
@@ -240,48 +568,100 @@ pub fn run() {
             let db_path = data_dir.join("dali.db");
             let snapshots_dir = data_dir.join("snapshots");
             let conn = db::init_connection(&db_path).map_err(|e| {
-                std::io::Error::new(std::io::ErrorKind::Other, format!("SQLite başlatılamadı: {}", e))
+                std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    format!("SQLite başlatılamadı: {}", e),
+                )
             })?;
             let _ = db::create_snapshot(&conn, &snapshots_dir, false);
+
+            let initial_shortcut = db::get_full_state(&conn)
+                .ok()
+                .and_then(|s| s.settings)
+                .and_then(|v| {
+                    v.get("global_capture_shortcut")
+                        .and_then(|sc| sc.as_str().map(|s| s.to_string()))
+                })
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "Ctrl+Space".to_string());
+
+            let tray_menu = build_tray_menu(app.handle(), &conn)?;
+
             app.manage(DbState {
                 conn: Mutex::new(conn),
                 snapshots_dir,
             });
 
-            // Global kısayolları güvenle kaydet
-            let _ = app.global_shortcut().register("Ctrl+Space");
-            let _ = app.global_shortcut().register("CommandOrControl+Space");
-            // Sistem tepsisi menüsü oluştur
-            let quick_add_item = MenuItem::with_id(app, "quick_add", "⚡ Hızlı Görev Ekle (Ctrl+Space)", true, None::<&str>)?;
-            let show_item = MenuItem::with_id(app, "show", "Dali'yi Aç", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&quick_add_item, &show_item, &quit_item])?;
+            if app.global_shortcut().register(initial_shortcut.as_str()).is_err() {
+                let _ = app.global_shortcut().register("Ctrl+Space");
+            }
 
-            // Sistem tepsisi ikonu oluştur
             let tray_icon = tauri::include_image!("icons/128x128.png");
             let _tray = TrayIconBuilder::with_id("main_tray")
                 .icon(tray_icon)
                 .menu(&tray_menu)
                 .tooltip("Dali — Bugüne yer aç")
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "quick_add" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.unminimize();
-                            let _ = window.set_focus();
-                            let _ = window.emit("trigger-quick-capture", ());
+                .on_menu_event(|app, event| {
+                    let id = event.id.as_ref();
+                    if let Some(task_id) = id.strip_prefix("task:") {
+                        let now_iso = Local::now().to_rfc3339();
+                        let updated = {
+                            let state = app.state::<DbState>();
+                            let res = if let Ok(mut conn) = state.conn.lock() {
+                                db::mutate_task(
+                                    &mut conn,
+                                    TaskMutation::Toggle {
+                                        task_id: task_id.to_string(),
+                                        now_iso,
+                                    },
+                                )
+                                .is_ok()
+                            } else {
+                                false
+                            };
+                            res
+                        };
+                        if updated {
+                            refresh_tray_from_db(app);
+                            let _ = app.emit(
+                                "dali://data-changed",
+                                serde_json::json!({
+                                    "collection": "tasks",
+                                    "origin": "tray",
+                                }),
+                            );
                         }
+                        return;
                     }
-                    "show" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
+
+                    match id {
+                        "quick_add" => {
+                            let _ = show_or_create_capture_window(app);
                         }
+                        "toggle_widget" => {
+                            if let Some(win) = app.get_webview_window("widget") {
+                                if win.is_visible().unwrap_or(false) {
+                                    let _ = win.close();
+                                } else {
+                                    let _ = win.show();
+                                    let _ = win.set_focus();
+                                }
+                            } else {
+                                let _ = open_widget_window(app.clone());
+                            }
+                        }
+                        "show" => {
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.unminimize();
+                                let _ = window.set_focus();
+                            }
+                        }
+                        "quit" => {
+                            app.exit(0);
+                        }
+                        _ => {}
                     }
-                    "quit" => {
-                        app.exit(0);
-                    }
-                    _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
@@ -293,11 +673,14 @@ pub fn run() {
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
+                            let _ = window.unminimize();
                             let _ = window.set_focus();
                         }
                     }
                 })
                 .build(app)?;
+
+            spawn_background_reminder_loop(app.handle().clone());
 
             Ok(())
         })
@@ -308,11 +691,16 @@ pub fn run() {
             show_window,
             enter_widget_mode,
             exit_widget_mode,
+            open_widget_window,
+            close_widget_window,
+            open_quick_capture_window,
+            close_quick_capture_window,
             set_widget_size,
             set_always_on_top,
             enter_capture_overlay,
             exit_capture_overlay,
             update_tray_status,
+            set_global_capture_shortcut,
             db_get_state,
             db_save_collection,
             db_mutate_task,

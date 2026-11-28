@@ -8,6 +8,7 @@ import { RolloverService } from '../../domain/rollover/rolloverService';
 import { ReminderService } from '../../domain/reminder/reminderService';
 import { RecurrenceService } from '../../domain/recurrence/recurrenceService';
 import { DayRoutine, RoutineTaskItem } from '../../types/routine';
+import { RecurrenceRule } from '../../types/recurrence';
 import {
   LocalTaskRepository,
   LocalTaskEventRepository,
@@ -22,7 +23,16 @@ import { addDays, parseISO, format } from 'date-fns';
 export interface FeedbackAction {
   message: string;
   onUndo?: () => Promise<void>;
+  actionLabel?: string;
 }
+
+export type AddTaskInput = Omit<CreateTaskDTO, 'scheduled_date'> & {
+  scheduled_date?: string | null;
+  recurrence_interval?: number;
+  recurrence_weekdays?: number[];
+  recurrence_month_day?: number | null;
+  recurrence_end_date?: string | null;
+};
 
 interface TaskContextType {
   todayStr: string;
@@ -30,22 +40,31 @@ interface TaskContextType {
   setSelectedDate: (date: string) => void;
   tasks: Task[];
   allTasks: Task[];
+  backlogTasks: Task[];
   projects: Project[];
   projectsById: Record<string, Project>;
   refreshProjects: () => void;
+  recurrenceRules: RecurrenceRule[];
+  refreshRecurrenceRules: () => Promise<void>;
+  updateRecurrenceRule: (id: string, updates: Partial<RecurrenceRule>) => Promise<void>;
+  deleteRecurrenceRule: (id: string) => Promise<void>;
   settings: AppSettings;
   updateSettings: (updates: Partial<AppSettings>) => Promise<AppSettings>;
   isLoading: boolean;
   isReadOnly: boolean;
   feedback: FeedbackAction | null;
   clearFeedback: () => void;
-  setFeedback: (msg: string, onUndo?: () => Promise<void>) => void;
-  addTask: (dto: Omit<CreateTaskDTO, 'scheduled_date'> & { scheduled_date?: string }) => Promise<void>;
+  setFeedback: (msg: string, onUndo?: () => Promise<void>, actionLabel?: string) => void;
+  addTask: (dto: AddTaskInput) => Promise<void>;
   toggleTask: (id: string) => Promise<void>;
   updateTask: (id: string, updates: UpdateTaskDTO) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
-  moveTaskToDate: (id: string, targetDate: string) => Promise<void>;
+  moveTaskToDate: (id: string, targetDate: string | null) => Promise<void>;
   snoozeTaskToTomorrow: (id: string) => Promise<void>;
+  snoozeTaskReminder: (id: string, minutes?: number) => Promise<void>;
+  bulkCompleteTasks: (ids: string[]) => Promise<void>;
+  bulkMoveTasksToDate: (ids: string[], targetDate: string | null) => Promise<void>;
+  bulkDeleteTasks: (ids: string[]) => Promise<void>;
   reorderTasks: (orderedTaskIds: string[]) => Promise<void>;
   refreshTasks: () => Promise<void>;
   exportData: () => Promise<string>;
@@ -69,18 +88,34 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [tasks, setTasks] = useState<Task[]>([]);
   const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>(() => localProjectRepository.getProjects());
+  const [recurrenceRules, setRecurrenceRules] = useState<RecurrenceRule[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [feedback, setFeedbackState] = useState<FeedbackAction | null>(null);
 
+  const backlogTasks = useMemo(
+    () => allTasks.filter((t) => !t.scheduled_date),
+    [allTasks]
+  );
+
   const clearFeedback = () => setFeedbackState(null);
 
-  const setFeedback = (message: string, onUndo?: () => Promise<void>) => {
-    setFeedbackState({ message, onUndo });
+  const setFeedback = (message: string, onUndo?: () => Promise<void>, actionLabel?: string) => {
+    setFeedbackState({ message, onUndo, actionLabel });
   };
 
   const refreshProjects = useCallback(() => {
     setProjects(localProjectRepository.getProjects());
+  }, []);
+
+  const refreshRecurrenceRules = useCallback(async () => {
+    try {
+      const raw = localStorage.getItem('dali_recurrence_rules');
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      setRecurrenceRules(Array.isArray(parsed) ? (parsed as RecurrenceRule[]) : []);
+    } catch {
+      setRecurrenceRules([]);
+    }
   }, []);
 
   const projectsById = useMemo(() => {
@@ -98,6 +133,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       syncAutostartSetting(next.launch_on_startup).catch((err) =>
         console.warn('Başlangıçta çalıştırma ayarı senkronize edilemedi:', err)
       );
+    }
+    if (updates.global_capture_shortcut !== undefined && isTauri()) {
+      invoke('set_global_capture_shortcut', {
+        shortcut: next.global_capture_shortcut,
+      }).catch((err) => console.warn('Global kısayol güncellenemedi:', err));
     }
     return next;
   }, []);
@@ -165,6 +205,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ]);
       setTasks(data);
       setAllTasks(fullList);
+      await refreshRecurrenceRules();
     } catch (err: any) {
       setFeedback(err.message || 'Görevler yüklenemedi.');
     } finally {
@@ -215,7 +256,13 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       for (const dueTask of dueTasks) {
         await ReminderService.sendNotification(dueTask);
-        setFeedback(`Hatırlatıcı: ${dueTask.title}`);
+        setFeedback(
+          `Hatırlatıcı: ${dueTask.title}`,
+          async () => {
+            await snoozeTaskReminder(dueTask.id, 15);
+          },
+          '15 dk Ertele'
+        );
       }
     }, 30000);
 
@@ -260,14 +307,18 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isReadOnly = isPastDate(selectedDate, todayStr);
 
-  const addTask = async (dto: Omit<CreateTaskDTO, 'scheduled_date'> & { scheduled_date?: string }) => {
+  const addTask = async (dto: AddTaskInput) => {
     try {
-      const targetDate = dto.scheduled_date || selectedDate;
-      if (dto.recurrence_frequency) {
+      const targetDate = dto.scheduled_date === undefined ? selectedDate : dto.scheduled_date;
+      if (dto.recurrence_frequency && targetDate !== null) {
         await recurrenceService.createRule(
           {
             title: dto.title,
             frequency: dto.recurrence_frequency,
+            interval: dto.recurrence_interval,
+            weekdays: dto.recurrence_weekdays,
+            month_day: dto.recurrence_month_day,
+            end_date: dto.recurrence_end_date,
             start_date: targetDate,
             reminder_at: dto.reminder_at || null,
           },
@@ -328,7 +379,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
               {
                 title: updates.title || task.title,
                 frequency: updates.recurrence_frequency,
-                start_date: task.scheduled_date,
+                start_date: task.scheduled_date || todayStr,
               },
               todayStr
             );
@@ -340,12 +391,23 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cleanUpdates: Partial<Task> = {};
       if (updates.title !== undefined) cleanUpdates.title = updates.title;
       if (updates.notes !== undefined) cleanUpdates.notes = updates.notes;
-      if (updates.reminder_at !== undefined) cleanUpdates.reminder_at = updates.reminder_at;
+      if (updates.scheduled_date !== undefined) cleanUpdates.scheduled_date = updates.scheduled_date;
+      if (updates.reminder_at !== undefined) {
+        cleanUpdates.reminder_at = updates.reminder_at;
+        ReminderService.clearTaskSentCache(id);
+      }
+      if (updates.remind_before_minutes !== undefined) {
+        cleanUpdates.remind_before_minutes = updates.remind_before_minutes;
+        ReminderService.clearTaskSentCache(id);
+      }
       if (updates.sort_order !== undefined) cleanUpdates.sort_order = updates.sort_order;
       if (updates.icon !== undefined) cleanUpdates.icon = updates.icon;
       if (updates.priority !== undefined) cleanUpdates.priority = updates.priority;
       if (updates.subtasks !== undefined) cleanUpdates.subtasks = updates.subtasks;
       if (updates.project_id !== undefined) cleanUpdates.project_id = updates.project_id;
+      if (updates.estimated_minutes !== undefined) cleanUpdates.estimated_minutes = updates.estimated_minutes;
+      if (updates.actual_minutes !== undefined) cleanUpdates.actual_minutes = updates.actual_minutes;
+      if (updates.board_stage !== undefined) cleanUpdates.board_stage = updates.board_stage;
 
       await taskService.updateTask(id, cleanUpdates, todayStr);
 
@@ -394,7 +456,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const moveTaskToDate = async (id: string, targetDate: string) => {
+  const moveTaskToDate = async (id: string, targetDate: string | null) => {
     try {
       await taskService.moveTask(id, targetDate, todayStr);
       await loadTasksForDate(selectedDate);
@@ -409,7 +471,8 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const task = await taskRepo.findById(id);
       if (!task) return;
 
-      const tomorrow = format(addDays(parseISO(task.scheduled_date), 1), 'yyyy-MM-dd');
+      const baseDate = task.scheduled_date || todayStr;
+      const tomorrow = format(addDays(parseISO(baseDate), 1), 'yyyy-MM-dd');
       const originalDate = task.scheduled_date;
 
       await taskService.moveTask(id, tomorrow, todayStr);
@@ -425,6 +488,46 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setFeedback(err.message);
       throw err;
     }
+  };
+
+  const snoozeTaskReminder = async (id: string, minutes: number = 15) => {
+    const newTime = ReminderService.computeSnoozedReminderTime(minutes);
+    ReminderService.clearTaskSentCache(id);
+    await taskService.updateTask(id, { reminder_at: newTime }, todayStr);
+    await loadTasksForDate(selectedDate);
+    setFeedback(`Hatırlatıcı ${newTime} saatine (${minutes} dk) ertelendi.`);
+  };
+
+  const bulkCompleteTasks = async (ids: string[]) => {
+    await taskService.bulkComplete(ids, todayStr);
+    await loadTasksForDate(selectedDate);
+    setFeedback(`${ids.length} görev tamamlandı.`);
+  };
+
+  const bulkMoveTasksToDate = async (ids: string[], targetDate: string | null) => {
+    await taskService.bulkMoveToDate(ids, targetDate, todayStr);
+    await loadTasksForDate(selectedDate);
+    setFeedback(
+      targetDate
+        ? `${ids.length} görev ${targetDate} tarihine taşındı.`
+        : `${ids.length} görev Bekleme Havuzuna alındı.`
+    );
+  };
+
+  const bulkDeleteTasks = async (ids: string[]) => {
+    await taskService.bulkDelete(ids, todayStr);
+    await loadTasksForDate(selectedDate);
+    setFeedback(`${ids.length} görev silindi.`);
+  };
+
+  const updateRecurrenceRule = async (id: string, updates: Partial<RecurrenceRule>) => {
+    await recurrenceRepo.update(id, updates);
+    await loadTasksForDate(selectedDate);
+  };
+
+  const deleteRecurrenceRule = async (id: string) => {
+    await recurrenceRepo.delete(id);
+    await refreshRecurrenceRules();
   };
 
   const reorderTasks = async (orderedTaskIds: string[]) => {
@@ -520,9 +623,14 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setSelectedDate,
         tasks,
         allTasks,
+        backlogTasks,
         projects,
         projectsById,
         refreshProjects,
+        recurrenceRules,
+        refreshRecurrenceRules,
+        updateRecurrenceRule,
+        deleteRecurrenceRule,
         settings,
         updateSettings,
         isLoading,
@@ -536,6 +644,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteTask,
         moveTaskToDate,
         snoozeTaskToTomorrow,
+        snoozeTaskReminder,
+        bulkCompleteTasks,
+        bulkMoveTasksToDate,
+        bulkDeleteTasks,
         reorderTasks,
         refreshTasks,
         exportData,

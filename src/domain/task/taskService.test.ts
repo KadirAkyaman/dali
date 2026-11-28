@@ -114,4 +114,41 @@ describe('TaskService & Past-Day Read-Only Rules', () => {
     expect(fetched?.title).toBe('Ana Başlık Görevi');
     expect(fetched?.subtasks?.length).toBe(2);
   });
+
+  it('supports unscheduled Backlog tasks (scheduled_date: null) without rolling them over', async () => {
+    const backlogTask = await taskService.createTask(
+      { title: 'Daha sonra planla', scheduled_date: null, estimated_minutes: 30 },
+      today
+    );
+    expect(backlogTask.scheduled_date).toBeNull();
+    expect(backlogTask.estimated_minutes).toBe(30);
+
+    const backlogList = await taskRepo.findBacklog();
+    expect(backlogList).toHaveLength(1);
+    expect(backlogList[0].id).toBe(backlogTask.id);
+
+    const strandedBeforeToday = await taskRepo.findOpenTasksBeforeDate(today);
+    expect(strandedBeforeToday).toHaveLength(0);
+
+    const movedToToday = await taskService.moveTask(backlogTask.id, today, today);
+    expect(movedToToday.scheduled_date).toBe(today);
+    expect(await taskRepo.findBacklog()).toHaveLength(0);
+  });
+
+  it('supports bulk complete, bulk move and bulk delete operations', async () => {
+    const t1 = await taskService.createTask({ title: 'A', scheduled_date: today }, today);
+    const t2 = await taskService.createTask({ title: 'B', scheduled_date: today }, today);
+    const t3 = await taskService.createTask({ title: 'C', scheduled_date: today }, today);
+
+    await taskService.bulkComplete([t1.id, t2.id], today);
+    expect((await taskRepo.findById(t1.id))?.status).toBe('completed');
+    expect((await taskRepo.findById(t2.id))?.status).toBe('completed');
+
+    await taskService.bulkMoveToDate([t3.id], tomorrow, today);
+    expect((await taskRepo.findById(t3.id))?.scheduled_date).toBe(tomorrow);
+
+    await taskService.bulkDelete([t1.id, t2.id], today);
+    expect(await taskRepo.findById(t1.id)).toBeNull();
+    expect(await taskRepo.findById(t2.id)).toBeNull();
+  });
 });
