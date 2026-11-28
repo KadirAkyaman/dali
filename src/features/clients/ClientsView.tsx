@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDownLeft, ArrowLeft, ArrowRight, Building2, CalendarDays, Check, CheckCircle2, Clock3, Download, Edit2, Plus, Receipt, Search, Trash2, TrendingUp, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Building2, CalendarDays, Check, CheckCircle2, Clock3, Download, Edit2, Plus, Receipt, Search, Trash2, TrendingUp, Wallet } from 'lucide-react';
 import { Client, CURRENCY_SYMBOLS, MONTH_NAMES_TR, getFirstBillingPeriod } from '../../types/client';
 import { Expense, EXPENSE_CATEGORY_LABELS } from '../../types/expense';
+import { INCOME_CATEGORY_LABELS, OneTimeIncome } from '../../types/income';
 import { localClientRepository } from '../../repositories/localClientRepository';
 import { localExpenseRepository } from '../../repositories/localExpenseRepository';
+import { localIncomeRepository } from '../../repositories/localIncomeRepository';
 import { ClientModal } from '../../components/clients/ClientModal';
 import { ExpenseModal } from '../../components/clients/ExpenseModal';
+import { OneTimeIncomeModal } from '../../components/clients/OneTimeIncomeModal';
 import { PaymentRecordModal } from '../../components/clients/PaymentRecordModal';
 import styles from './ClientsView.module.css';
 
@@ -19,6 +22,7 @@ const mixedMoney = (totals: Partial<Record<Client['currency'], number>>) => {
 export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const [clients, setClients] = useState<Client[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [incomes, setIncomes] = useState<OneTimeIncome[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -27,6 +31,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const [editing, setEditing] = useState<Client | null>(null);
   const [paymentMonth, setPaymentMonth] = useState<string | null>(null);
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [incomeModalOpen, setIncomeModalOpen] = useState(false);
   const [expenseMonth, setExpenseMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -36,7 +41,8 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const currentKey = todayStr.slice(0, 7);
   const refresh = () => setClients(localClientRepository.getClients());
   const refreshExpenses = () => setExpenses(localExpenseRepository.getExpenses());
-  useEffect(() => { refresh(); refreshExpenses(); }, []);
+  const refreshIncomes = () => setIncomes(localIncomeRepository.getIncomes());
+  useEffect(() => { refresh(); refreshExpenses(); refreshIncomes(); }, []);
 
   const alerts = useMemo(() => localClientRepository.getOverdueAlerts(todayStr), [clients, todayStr]);
   const selected = clients.find((client) => client.id === selectedId) || null;
@@ -56,6 +62,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const overdue: Partial<Record<Client['currency'], number>> = {};
   const yearly: Partial<Record<Client['currency'], number>> = {};
   const currentExpenses = expenses.filter((expense) => expense.spent_at.slice(0, 7) === currentKey);
+  const currentIncomes = incomes.filter((income) => income.received_at.slice(0, 7) === currentKey);
   const monthlyExpenses: Partial<Record<Client['currency'], number>> = {};
   const net: Partial<Record<Client['currency'], number>> = {};
   clients.forEach((client) => {
@@ -68,15 +75,25 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     }
   });
   currentExpenses.forEach((expense) => { monthlyExpenses[expense.currency] = (monthlyExpenses[expense.currency] || 0) + expense.amount; });
+  currentIncomes.forEach((income) => { collected[income.currency] = (collected[income.currency] || 0) + income.amount; });
   new Set([...Object.keys(collected), ...Object.keys(monthlyExpenses)]).forEach((currency) => {
     const code = currency as Client['currency'];
     net[code] = (collected[code] || 0) - (monthlyExpenses[code] || 0);
   });
   alerts.forEach((alert) => { overdue[alert.currency] = (overdue[alert.currency] || 0) + alert.remaining_amount; });
   const unknownOverdueCount = alerts.filter((alert) => alert.amount_unknown).length;
+  const periodIncomes = incomes.filter((income) => income.received_at.slice(0, 7) === expenseMonth).sort((a, b) => b.received_at.localeCompare(a.received_at));
+  const periodIncomeTotals: Partial<Record<Client['currency'], number>> = {};
+  periodIncomes.forEach((income) => { periodIncomeTotals[income.currency] = (periodIncomeTotals[income.currency] || 0) + income.amount; });
+  const periodExpenses = expenses.filter((expense) => expense.spent_at.slice(0, 7) === expenseMonth).sort((a, b) => b.spent_at.localeCompare(a.spent_at));
+  const periodExpenseTotals: Partial<Record<Client['currency'], number>> = {};
+  periodExpenses.forEach((expense) => { periodExpenseTotals[expense.currency] = (periodExpenseTotals[expense.currency] || 0) + expense.amount; });
   clients.forEach((client) => Object.entries(client.records).filter(([key]) => key.startsWith(String(year))).forEach(([, record]) => {
     yearly[client.currency] = (yearly[client.currency] || 0) + record.installments.reduce((sum, payment) => sum + payment.amount, 0);
   }));
+  incomes.filter((income) => income.received_at.startsWith(String(year))).forEach((income) => {
+    yearly[income.currency] = (yearly[income.currency] || 0) + income.amount;
+  });
 
   const openPayment = (y: number, m: number) => setPaymentMonth(`${y}-${String(m).padStart(2, '0')}`);
   const saveClient = (data: Omit<Client, 'id' | 'created_at' | 'records'>) => {
@@ -90,6 +107,17 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     localExpenseRepository.createExpense(expense);
     refreshExpenses();
     setExpenseModalOpen(false);
+  };
+  const saveIncome = (income: Omit<OneTimeIncome, 'id' | 'created_at'>) => {
+    localIncomeRepository.createIncome(income);
+    refreshIncomes();
+    setIncomeModalOpen(false);
+  };
+  const deleteIncome = (income: OneTimeIncome) => {
+    if (confirm(`“${income.title}” gelir kaydını silmek istiyor musun?`)) {
+      localIncomeRepository.deleteIncome(income.id);
+      refreshIncomes();
+    }
   };
   const deleteExpense = (expense: Expense) => {
     if (confirm(`“${expense.title}” gider kaydını silmek istiyor musun?`)) {
@@ -112,6 +140,10 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
       const remaining = client.is_variable_fee ? (record?.is_collection_incomplete ? record.remaining_amount || 0 : paid > 0 ? 0 : '') : Math.max(0, target - paid);
       rows.push([client.name, client.notes || '', `${name} ${year}`, `${client.billing_start_day}-${client.billing_end_day}`, client.is_variable_fee && target <= 0 ? 'Belirsiz' : `${target} ${client.currency}`, `${paid} ${client.currency}`, remaining === '' ? 'Belirsiz' : `${remaining} ${client.currency}`, status, record?.installments.map((payment) => payment.paid_date).join(', ') || '', record?.installments.map((payment) => payment.note || payment.method || '').filter(Boolean).join(' / ') || '', record?.custom_notes || '']);
     }));
+    incomes.filter((income) => income.received_at.startsWith(String(year))).forEach((income) => {
+      const date = new Date(`${income.received_at}T12:00:00`).toLocaleDateString('tr-TR');
+      rows.push([`Tek seferlik gelir: ${income.title}`, `${income.source || 'Bağımsız gelir'} · ${INCOME_CATEGORY_LABELS[income.category]}`, date, date, '', `${income.amount} ${income.currency}`, `0 ${income.currency}`, 'Tahsil edildi', date, '', income.note || '']);
+    });
     const csv = `\uFEFF${rows.map((row) => row.map(quote).join(';')).join('\r\n')}`;
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
@@ -148,7 +180,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     </section>}
 
     <section className={styles.metrics}>
-      <article className={styles.metric}><div className={styles.metricIcon}><Wallet size={17}/></div><span>Bu ay tahsil edildi</span><strong>{mixedMoney(collected)}</strong><small>Aktif kurumlardan alınan</small></article>
+      <article className={styles.metric}><div className={styles.metricIcon}><Wallet size={17}/></div><span>Bu ay gelir</span><strong>{mixedMoney(collected)}</strong><small>Kurum tahsilatı ve tek seferlik gelir</small></article>
       <article className={styles.metric}><div className={styles.metricIcon}><CalendarDays size={17}/></div><span>Bu ay beklenen</span><strong>{unknownExpectedCount > 0 && !Object.values(expected).some((amount) => (amount || 0) > 0) ? 'Tutar bekleniyor' : mixedMoney(expected)}</strong><small>{unknownExpectedCount ? `${unknownExpectedCount} kurumda ücret belirsiz` : `${activeClients.length} aktif kurum`}</small></article>
       <article className={`${styles.metric} ${styles.metricExpense}`}><div className={styles.metricIcon}><ArrowDownLeft size={17}/></div><span>Bu ay gider</span><strong>{mixedMoney(monthlyExpenses)}</strong><small>{currentExpenses.length} gider kaydı</small></article>
       <article className={`${styles.metric} ${styles.metricNet}`}><div className={styles.metricIcon}><TrendingUp size={17}/></div><span>Tahsilat − gider</span><strong>{mixedMoney(net)}</strong><small>Bu ay net nakit akışı</small></article>
@@ -157,16 +189,19 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     </section>
 
     <section className={styles.expensesPanel}>
-      <div className={styles.expenseHeader}><div><span className={styles.eyebrow}>İŞLETME HARCAMALARI</span><h2>Giderler</h2><p>Yazılım abonelikleri, sistemler, reklam ve operasyon harcamaları</p></div><div className={styles.expenseActions}><input aria-label="Gider dönemi" type="month" value={expenseMonth} onChange={(event) => setExpenseMonth(event.target.value)}/><button className={styles.primaryButton} onClick={() => setExpenseModalOpen(true)}><Plus size={16}/> Gider ekle</button></div></div>
-      {(() => {
-        const periodExpenses = expenses.filter((expense) => expense.spent_at.slice(0, 7) === expenseMonth).sort((a, b) => b.spent_at.localeCompare(a.spent_at));
-        const periodTotals: Partial<Record<Client['currency'], number>> = {};
-        periodExpenses.forEach((expense) => { periodTotals[expense.currency] = (periodTotals[expense.currency] || 0) + expense.amount; });
-        return <>
-          <div className={styles.expenseSummary}><div><span>{new Date(`${expenseMonth}-15T12:00:00`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })} toplamı</span><strong>{mixedMoney(periodTotals)}</strong></div><span className={styles.expenseCount}>{periodExpenses.length} kayıt</span></div>
+      <div className={styles.expenseHeader}><div><span className={styles.eyebrow}>NAKİT AKIŞI</span><h2>Gelir ve gider hareketleri</h2><p>Kurum tahsilatlarından ayrı olarak tek seferlik gelirleri ve işletme harcamalarını takip et.</p></div><div className={styles.expenseActions}><input aria-label="Hareket dönemi" type="month" value={expenseMonth} onChange={(event) => setExpenseMonth(event.target.value)}/></div></div>
+      <div className={styles.cashFlowGrid}>
+        <article className={styles.cashPanel}>
+          <div className={styles.cashPanelHeader}><div><span className={styles.cashPanelIcon}><ArrowUpRight size={16}/></span><div><strong>Tek seferlik gelirler</strong><small>Kurum aylık ücretinden bağımsız tahsilatlar</small></div></div><button className={styles.incomeButton} onClick={() => setIncomeModalOpen(true)}><Plus size={14}/> Gelir ekle</button></div>
+          <div className={styles.expenseSummary}><div><span>{new Date(`${expenseMonth}-15T12:00:00`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })} toplamı</span><strong>{mixedMoney(periodIncomeTotals)}</strong></div><span className={styles.expenseCount}>{periodIncomes.length} kayıt</span></div>
+          {periodIncomes.length ? <div className={styles.expenseList}>{periodIncomes.map((income) => <article key={income.id} className={styles.expenseRow}><div className={`${styles.expenseGlyph} ${styles.incomeGlyph}`}><ArrowUpRight size={16}/></div><div className={styles.expenseName}><strong>{income.title}</strong><span>{income.source || INCOME_CATEGORY_LABELS[income.category]}{income.source ? ` · ${INCOME_CATEGORY_LABELS[income.category]}` : ''}</span>{income.note && <small>{income.note}</small>}</div><time>{new Date(`${income.received_at}T12:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })}</time><strong className={`${styles.expenseAmount} ${styles.incomeAmount}`}>+ {money(income.amount, income.currency)}</strong><button className={styles.expenseDelete} onClick={() => deleteIncome(income)} aria-label={`${income.title} gelirini sil`} title="Gelir kaydını sil"><Trash2 size={14}/></button></article>)}</div> : <div className={styles.expenseEmpty}><div className={styles.incomeEmptyIcon}><ArrowUpRight size={18}/></div><span>Bu dönemde tek seferlik gelir yok</span><small>Ek iş, satış veya diğer bir defalık tahsilatı buraya kaydet.</small></div>}
+        </article>
+        <article className={styles.cashPanel}>
+          <div className={styles.cashPanelHeader}><div><span className={styles.cashPanelIcon}><ArrowDownLeft size={16}/></span><div><strong>İşletme giderleri</strong><small>Yazılım, sistem, reklam ve operasyon giderleri</small></div></div><button className={styles.primaryButton} onClick={() => setExpenseModalOpen(true)}><Plus size={14}/> Gider ekle</button></div>
+          <div className={styles.expenseSummary}><div><span>{new Date(`${expenseMonth}-15T12:00:00`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })} toplamı</span><strong>{mixedMoney(periodExpenseTotals)}</strong></div><span className={styles.expenseCount}>{periodExpenses.length} kayıt</span></div>
           {periodExpenses.length ? <div className={styles.expenseList}>{periodExpenses.map((expense) => <article key={expense.id} className={styles.expenseRow}><div className={styles.expenseGlyph}><Receipt size={16}/></div><div className={styles.expenseName}><strong>{expense.title}</strong><span>{expense.vendor || EXPENSE_CATEGORY_LABELS[expense.category]}{expense.vendor ? ` · ${EXPENSE_CATEGORY_LABELS[expense.category]}` : ''}</span>{expense.note && <small>{expense.note}</small>}</div><time>{new Date(`${expense.spent_at}T12:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })}</time><strong className={styles.expenseAmount}>− {money(expense.amount, expense.currency)}</strong><button className={styles.expenseDelete} onClick={() => deleteExpense(expense)} aria-label={`${expense.title} giderini sil`} title="Gideri sil"><Trash2 size={14}/></button></article>)}</div> : <div className={styles.expenseEmpty}><div><Receipt size={18}/></div><span>Bu dönemde gider kaydı yok</span><small>Bir sistem veya işletme harcaması ekleyerek başlayabilirsin.</small></div>}
-        </>;
-      })()}
+        </article>
+      </div>
     </section>
 
     <section className={styles.workspace}>
@@ -195,6 +230,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
     {clientModal && <ClientModal client={editing} onClose={() => { setClientModal(false); setEditing(null); }} onSave={saveClient}/>}
     {expenseModalOpen && <ExpenseModal todayStr={todayStr} onClose={() => setExpenseModalOpen(false)} onSave={saveExpense}/>}
+    {incomeModalOpen && <OneTimeIncomeModal todayStr={todayStr} onClose={() => setIncomeModalOpen(false)} onSave={saveIncome}/>}
     {selected && paymentMonth && <PaymentRecordModal client={selected} yearMonth={paymentMonth} todayStr={todayStr} onClose={() => setPaymentMonth(null)} onAddPayment={(amount, date, note, method) => { localClientRepository.addPayment(selected.id, paymentMonth, amount, date, note, method); refresh(); }} onMarkFullPaid={() => { localClientRepository.markMonthFullyPaid(selected.id, paymentMonth, todayStr); refresh(); }} onResetPayment={() => { localClientRepository.resetMonthPayment(selected.id, paymentMonth); refresh(); }} onToggleInvoice={(invoice) => { localClientRepository.toggleInvoiceStatus(selected.id, paymentMonth, invoice); refresh(); }} onSaveMonthNotes={(notes) => { localClientRepository.saveMonthNotes(selected.id, paymentMonth, notes); refresh(); }} onSetMonthCollectionIncomplete={(incomplete, remainingAmount) => { localClientRepository.setMonthCollectionIncomplete(selected.id, paymentMonth, incomplete, remainingAmount); refresh(); }}/ >}
   </div>;
 };
