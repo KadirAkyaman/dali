@@ -1,27 +1,20 @@
 import React, { useMemo } from 'react';
 import { BarChart3, CheckCircle2, Flame, Timer, TrendingUp, Calendar, Zap } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { localFocusRepository } from '../../repositories/localFocusRepository';
 import { WeeklyStatsCard } from '../../components/stats/WeeklyStatsCard';
 import styles from './AnalyticsView.module.css';
 
 export const AnalyticsView: React.FC = () => {
-  const { tasks, todayStr } = useTasks();
+  const { allTasks: tasks, todayStr } = useTasks();
 
   // Metrics
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.status === 'completed').length;
   const overallRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
-  // Focus time from localStorage
-  const focusSessions = (() => {
-    try {
-      const saved = localStorage.getItem('dali_focus_sessions');
-      return saved ? parseInt(saved, 10) : 0;
-    } catch {
-      return 0;
-    }
-  })();
-  const totalFocusMinutes = focusSessions * 25;
+  // Focus time from unified LocalFocusRepository
+  const totalFocusMinutes = localFocusRepository.getTotalFocusMinutes();
 
   // Current streak calculation
   const currentStreak = useMemo(() => {

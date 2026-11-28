@@ -33,6 +33,15 @@ export class LocalTaskRepository implements ITaskRepository {
     localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
   }
 
+  async findAll(): Promise<Task[]> {
+    return this.getTasks().sort((a, b) => {
+      const dateCompare = a.scheduled_date.localeCompare(b.scheduled_date);
+      if (dateCompare !== 0) return dateCompare;
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      return a.created_at.localeCompare(b.created_at);
+    });
+  }
+
   async findById(id: string): Promise<Task | null> {
     const tasks = this.getTasks();
     return tasks.find((t) => t.id === id) || null;

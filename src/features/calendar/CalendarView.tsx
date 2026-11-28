@@ -31,7 +31,8 @@ import { formatMonthYear, isPastDate, formatDisplayDate } from '../../domain/dat
 import { LocalTaskRepository } from '../../repositories/localRepository';
 import styles from './CalendarView.module.css';
 
-const turkishWeekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const weekdaysMondayFirst = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const weekdaysSundayFirst = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 const taskRepo = new LocalTaskRepository();
 
 interface CalendarViewProps {
@@ -39,7 +40,7 @@ interface CalendarViewProps {
 }
 
 export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView }) => {
-  const { todayStr, addTask, toggleTask, deleteTask, tasks } = useTasks();
+  const { todayStr, addTask, toggleTask, deleteTask, tasks, settings } = useTasks();
   const [inspectedDate, setInspectedDate] = useState<string>(todayStr);
   const [inspectedTasks, setInspectedTasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState<string>('');
@@ -59,10 +60,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
     refreshInspectedTasks();
   }, [refreshInspectedTasks, tasks]);
 
+  const weekStartsOn = settings.week_starts_on ?? 1;
+  const turkishWeekdays = weekStartsOn === 0 ? weekdaysSundayFirst : weekdaysMondayFirst;
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(monthStart);
-  const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
-  const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
+  const startDate = startOfWeek(monthStart, { weekStartsOn });
+  const endDate = endOfWeek(monthEnd, { weekStartsOn });
 
   const days = eachDayOfInterval({ start: startDate, end: endDate });
   const monthTaskTotal = Object.values(monthCounts).reduce((sum, item) => sum + item.total, 0);

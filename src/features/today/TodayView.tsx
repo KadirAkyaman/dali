@@ -16,6 +16,7 @@ import styles from './TodayView.module.css';
 export const TodayView: React.FC = () => {
   const {
     tasks,
+    settings,
     selectedDate,
     setSelectedDate,
     todayStr,
@@ -59,9 +60,9 @@ export const TodayView: React.FC = () => {
     new Set(tasks.map((t) => t.icon).filter(Boolean))
   ) as string[];
 
-  // Tamamlanmamış olanlar üstte, tamamlananlar altta
+  // Tamamlananları ayara göre alta taşı veya mevcut sırada tut
   const sortedTasks = [...tasks].sort((a, b) => {
-    if (a.status !== b.status) {
+    if (settings.move_completed_to_bottom && a.status !== b.status) {
       return a.status === 'completed' ? 1 : -1;
     }
     return a.sort_order - b.sort_order;

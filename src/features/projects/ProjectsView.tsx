@@ -15,7 +15,7 @@ import styles from './ProjectsView.module.css';
 const projectRepo = new LocalProjectRepository();
 
 export const ProjectsView: React.FC = () => {
-  const { tasks, addTask, toggleTask, deleteTask, todayStr } = useTasks();
+  const { allTasks, addTask, toggleTask, deleteTask, todayStr, refreshProjects: refreshContextProjects } = useTasks();
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
 
@@ -33,6 +33,7 @@ export const ProjectsView: React.FC = () => {
   const refreshProjects = () => {
     const list = projectRepo.getProjects();
     setProjects(list);
+    refreshContextProjects();
     if (!selectedProjectId && list.length > 0) {
       setSelectedProjectId(list[0].id);
     }
@@ -44,7 +45,7 @@ export const ProjectsView: React.FC = () => {
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
 
-  const projectTasks = tasks.filter((t) => t.project_id === selectedProject?.id);
+  const projectTasks = allTasks.filter((t) => t.project_id === selectedProject?.id);
   const completedCount = projectTasks.filter((t) => t.status === 'completed').length;
   const totalCount = projectTasks.length;
   const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
@@ -100,6 +101,7 @@ export const ProjectsView: React.FC = () => {
       projectRepo.deleteProject(id);
       const list = projectRepo.getProjects();
       setProjects(list);
+      refreshContextProjects();
       if (selectedProjectId === id) {
         setSelectedProjectId(list[0]?.id || null);
       }
@@ -158,7 +160,7 @@ export const ProjectsView: React.FC = () => {
                 <div className={styles.areaList}>
                   {areaProjects.map((proj) => {
                     const isSelected = proj.id === selectedProject?.id;
-                    const pTasks = tasks.filter((t) => t.project_id === proj.id);
+                    const pTasks = allTasks.filter((t) => t.project_id === proj.id);
                     const pCompleted = pTasks.filter((t) => t.status === 'completed').length;
 
                     return (

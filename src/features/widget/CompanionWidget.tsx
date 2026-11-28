@@ -33,7 +33,7 @@ const WIDGET_SIZES = [
 const OPACITY_OPTIONS = [50, 70, 85, 95, 100];
 
 export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull }) => {
-  const { todayStr, selectedDate, setSelectedDate, tasks, toggleTask, addTask, refreshTasks } = useTasks();
+  const { todayStr, selectedDate, setSelectedDate, tasks, settings, toggleTask, addTask, refreshTasks } = useTasks();
   const { resolvedTheme } = useTheme();
 
   // Widget moduna geçildiğinde her zaman bugünü garantiye al ve görevleri tazele
@@ -49,6 +49,10 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
       if (s.widget_always_on_top !== undefined) {
         setIsPinned(s.widget_always_on_top);
         invokeTauri('set_always_on_top', { alwaysOnTop: s.widget_always_on_top });
+      }
+      if (s.widget_size) {
+        const mappedSize = s.widget_size === 'compact' ? 'small' : s.widget_size === 'large' ? 'large' : 'medium';
+        setActiveSize(mappedSize);
       }
     });
   }, [todayStr, selectedDate, setSelectedDate, refreshTasks]);
@@ -78,13 +82,19 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
 
   const [activeSize, setActiveSize] = useState<string>('medium');
 
-  const todayTasks = tasks.filter((t) => t.scheduled_date === todayStr);
-  const completedCount = todayTasks.filter((t) => t.status === 'completed').length;
-  const totalCount = todayTasks.length;
+  const todayTasks = tasks.filter((t) => {
+    if (t.scheduled_date !== todayStr) return false;
+    if (!settings.widget_show_routines && t.recurrence_rule_id) return false;
+    if (settings.widget_only_pending && t.status === 'completed') return false;
+    return true;
+  });
+  const allTodayTasks = tasks.filter((t) => t.scheduled_date === todayStr);
+  const completedCount = allTodayTasks.filter((t) => t.status === 'completed').length;
+  const totalCount = allTodayTasks.length;
   const progressPercent = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
 
   // Active uncompleted tasks for mini mode
-  const pendingTasks = todayTasks.filter((t) => t.status !== 'completed');
+  const pendingTasks = allTodayTasks.filter((t) => t.status !== 'completed');
 
   const invokeTauri = async (command: string, args?: Record<string, any>) => {
     try {

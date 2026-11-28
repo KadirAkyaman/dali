@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { Task, CreateTaskDTO, UpdateTaskDTO } from '../../types/task';
+import { Project } from '../../types/project';
+import { AppSettings, DEFAULT_APP_SETTINGS } from '../../types/settings';
 import { TaskService } from '../../domain/task/taskService';
 import { RolloverService } from '../../domain/rollover/rolloverService';
 import { ReminderService } from '../../domain/reminder/reminderService';
@@ -12,6 +14,7 @@ import {
   LocalSettingsRepository,
   LocalRecurrenceRepository,
 } from '../../repositories/localRepository';
+import { localProjectRepository } from '../../repositories/localProjectRepository';
 import { getTodayDateString, isPastDate } from '../../domain/date/dateService';
 import { addDays, parseISO, format } from 'date-fns';
 
@@ -25,6 +28,12 @@ interface TaskContextType {
   selectedDate: string;
   setSelectedDate: (date: string) => void;
   tasks: Task[];
+  allTasks: Task[];
+  projects: Project[];
+  projectsById: Record<string, Project>;
+  refreshProjects: () => void;
+  settings: AppSettings;
+  updateSettings: (updates: Partial<AppSettings>) => Promise<AppSettings>;
   isLoading: boolean;
   isReadOnly: boolean;
   feedback: FeedbackAction | null;
@@ -57,6 +66,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [todayStr, setTodayStr] = useState<string>(getTodayDateString());
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [allTasks, setAllTasks] = useState<Task[]>([]);
+  const [projects, setProjects] = useState<Project[]>(() => localProjectRepository.getProjects());
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [feedback, setFeedbackState] = useState<FeedbackAction | null>(null);
 
@@ -65,6 +77,24 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const setFeedback = (message: string, onUndo?: () => Promise<void>) => {
     setFeedbackState({ message, onUndo });
   };
+
+  const refreshProjects = useCallback(() => {
+    setProjects(localProjectRepository.getProjects());
+  }, []);
+
+  const projectsById = useMemo(() => {
+    const map: Record<string, Project> = {};
+    for (const proj of projects) {
+      map[proj.id] = proj;
+    }
+    return map;
+  }, [projects]);
+
+  const updateSettings = useCallback(async (updates: Partial<AppSettings>): Promise<AppSettings> => {
+    const next = await settingsRepo.updateSettings(updates);
+    setSettings(next);
+    return next;
+  }, []);
 
   // Görevleri yükleme
   const loadTasksForDate = useCallback(async (date: string) => {
@@ -123,8 +153,12 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.error('Haftalık rutin senkronizasyon hatası:', routErr);
       }
 
-      const data = await taskService.getTasksForDate(date);
+      const [data, fullList] = await Promise.all([
+        taskService.getTasksForDate(date),
+        taskRepo.findAll(),
+      ]);
       setTasks(data);
+      setAllTasks(fullList);
     } catch (err: any) {
       setFeedback(err.message || 'Görevler yüklenemedi.');
     } finally {
@@ -132,17 +166,27 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Başlangıç: Aktarım kontrolü ve bugünü yükleme
+  // Başlangıç: Ayarlar, aktarım kontrolü ve bugünü yükleme
   useEffect(() => {
     const init = async () => {
       const currentToday = getTodayDateString();
       setTodayStr(currentToday);
       setSelectedDate(currentToday);
 
+      const loadedSettings = await settingsRepo.getSettings();
+      setSettings(loadedSettings);
+
       try {
-        const rolloverRes = await rolloverService.processDailyRollover(currentToday);
-        if (rolloverRes.rolledOverCount > 0) {
-          setFeedback(`${rolloverRes.rolledOverCount} açık görev bugüne aktarıldı.`);
+        const now = new Date();
+        const [rollH = 0, rollM = 0] = (loadedSettings.rollover_time || '00:00').split(':').map(Number);
+        const rolloverThresholdReached =
+          now.getHours() > rollH || (now.getHours() === rollH && now.getMinutes() >= rollM);
+
+        if (rolloverThresholdReached) {
+          const rolloverRes = await rolloverService.processDailyRollover(currentToday);
+          if (rolloverRes.rolledOverCount > 0) {
+            setFeedback(`${rolloverRes.rolledOverCount} açık görev bugüne aktarıldı.`);
+          }
         }
       } catch (e) {
         console.error('Aktarım hatası:', e);
@@ -157,14 +201,14 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Hatırlatıcı kontrol aralığı (Her 30 saniyede bir kontrol)
   useEffect(() => {
     const interval = setInterval(async () => {
-      const settings = await settingsRepo.getSettings();
-      if (!settings.notifications_enabled) return;
+      const currentSettings = await settingsRepo.getSettings();
+      if (!currentSettings.notifications_enabled) return;
 
       const currentTasks = await taskService.getTasksForDate(todayStr);
-      const dueTasks = ReminderService.getDueTasks(currentTasks, settings, todayStr);
+      const dueTasks = ReminderService.getDueTasks(currentTasks, currentSettings, todayStr);
 
       for (const dueTask of dueTasks) {
-        ReminderService.sendNotification(dueTask);
+        await ReminderService.sendNotification(dueTask);
         setFeedback(`Hatırlatıcı: ${dueTask.title}`);
       }
     }, 30000);
@@ -177,10 +221,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loadTasksForDate(selectedDate);
   }, [selectedDate, loadTasksForDate]);
 
-  // Sistem tepsisi durum güncellemesi (Item 4: Tray Menu Hızlı Bakış)
+  // Sistem tepsisi durum güncellemesi
   useEffect(() => {
     if (!isTauri()) return;
-    const todayTasks = tasks.filter((t) => t.scheduled_date === todayStr);
+    const todayTasks = allTasks.filter((t) => t.scheduled_date === todayStr);
     const pendingCount = todayTasks.filter((t) => t.status !== 'completed').length;
     const completedCount = todayTasks.filter((t) => t.status === 'completed').length;
 
@@ -188,7 +232,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       pendingCount,
       completedCount,
     }).catch(() => {});
-  }, [tasks, todayStr]);
+  }, [allTasks, todayStr]);
 
   const isReadOnly = isPastDate(selectedDate, todayStr);
 
@@ -373,36 +417,68 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await loadTasksForDate(selectedDate);
   }, [loadTasksForDate, selectedDate]);
 
-  // Faz 2: Veri Yedekleme Dışa Aktarma
+  const readJsonArray = (key: string) => {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  };
+
   const exportData = async (): Promise<string> => {
-    const rawTasks = localStorage.getItem('dali_tasks') || '[]';
-    const rawEvents = localStorage.getItem('dali_task_events') || '[]';
     const rawSettings = localStorage.getItem('dali_settings') || '{}';
 
     const backup = {
-      version: '0.1.0',
+      version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.10.2',
       exported_at: new Date().toISOString(),
-      tasks: JSON.parse(rawTasks),
-      events: JSON.parse(rawEvents),
+      tasks: readJsonArray('dali_tasks'),
+      events: readJsonArray('dali_task_events'),
       settings: JSON.parse(rawSettings),
+      clients: readJsonArray('dali_clients'),
+      projects: readJsonArray('dali_projects'),
+      expenses: readJsonArray('dali_expenses'),
+      incomes: readJsonArray('dali_one_time_incomes'),
+      notes: readJsonArray('dali_notes_collection'),
+      habits: readJsonArray('dali_habits'),
+      routines: readJsonArray('dali_weekly_routines'),
+      recurrence_rules: readJsonArray('dali_recurrence_rules'),
+      focus_sessions: readJsonArray('dali_focus_session_records'),
     };
 
     return JSON.stringify(backup, null, 2);
   };
 
-  // Faz 2: Veri Yedekleme İçe Aktarma
   const importData = async (jsonStr: string): Promise<void> => {
     try {
       const parsed = JSON.parse(jsonStr);
-      if (parsed.tasks && Array.isArray(parsed.tasks)) {
-        localStorage.setItem('dali_tasks', JSON.stringify(parsed.tasks));
+      const arrayMap: Record<string, string> = {
+        tasks: 'dali_tasks',
+        events: 'dali_task_events',
+        clients: 'dali_clients',
+        projects: 'dali_projects',
+        expenses: 'dali_expenses',
+        incomes: 'dali_one_time_incomes',
+        notes: 'dali_notes_collection',
+        habits: 'dali_habits',
+        routines: 'dali_weekly_routines',
+        recurrence_rules: 'dali_recurrence_rules',
+        focus_sessions: 'dali_focus_session_records',
+      };
+
+      for (const [field, storageKey] of Object.entries(arrayMap)) {
+        if (Array.isArray(parsed[field])) {
+          localStorage.setItem(storageKey, JSON.stringify(parsed[field]));
+        }
       }
-      if (parsed.events && Array.isArray(parsed.events)) {
-        localStorage.setItem('dali_task_events', JSON.stringify(parsed.events));
-      }
+
       if (parsed.settings && typeof parsed.settings === 'object') {
         localStorage.setItem('dali_settings', JSON.stringify(parsed.settings));
+        const nextSettings = await settingsRepo.getSettings();
+        setSettings(nextSettings);
       }
+
+      refreshProjects();
       await loadTasksForDate(selectedDate);
       setFeedback('Yedek verileri başarıyla geri yüklendi.');
     } catch {
@@ -417,6 +493,12 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         selectedDate,
         setSelectedDate,
         tasks,
+        allTasks,
+        projects,
+        projectsById,
+        refreshProjects,
+        settings,
+        updateSettings,
         isLoading,
         isReadOnly,
         feedback,

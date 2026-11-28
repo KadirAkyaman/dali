@@ -2,21 +2,18 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Download, Upload, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { useTheme } from '../../app/providers/ThemeProvider';
 import { useTasks } from '../../app/providers/TaskProvider';
-import { ThemeMode, AppSettings } from '../../types/settings';
-import { LocalSettingsRepository } from '../../repositories/localRepository';
+import { ThemeMode } from '../../types/settings';
 import { UpdaterService, UpdateStatus } from '../../services/updaterService';
 import { NotificationService } from '../../services/notificationService';
 import styles from './SettingsView.module.css';
 
-const settingsRepo = new LocalSettingsRepository();
-
 export const SettingsView: React.FC = () => {
   const { theme, setTheme } = useTheme();
-  const { exportData, importData } = useTasks();
-  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const { exportData, importData, settings, updateSettings } = useTasks();
   const [notificationPermission, setNotificationPermission] = useState<string>('default');
   const [updateState, setUpdateState] = useState<UpdateStatus>({ status: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.10.2';
 
   const handleCheckUpdate = async () => {
     setUpdateState({ status: 'checking' });
@@ -45,22 +42,16 @@ export const SettingsView: React.FC = () => {
   };
 
   useEffect(() => {
-    settingsRepo.getSettings().then(setSettings);
     NotificationService.hasPermission().then((has) => {
       setNotificationPermission(has ? 'granted' : 'default');
     });
   }, []);
 
   const handleAutoRolloverToggle = async () => {
-    if (!settings) return;
-    const newValue = !settings.auto_rollover_enabled;
-    const updated = await settingsRepo.updateSettings({ auto_rollover_enabled: newValue });
-    setSettings(updated);
+    await updateSettings({ auto_rollover_enabled: !settings.auto_rollover_enabled });
   };
 
   const handleNotificationsToggle = async () => {
-    if (!settings) return;
-
     if (!settings.notifications_enabled) {
       const granted = await NotificationService.requestPermission();
       setNotificationPermission(granted ? 'granted' : 'denied');
@@ -76,16 +67,11 @@ export const SettingsView: React.FC = () => {
       );
     }
 
-    const newValue = !settings.notifications_enabled;
-    const updated = await settingsRepo.updateSettings({ notifications_enabled: newValue });
-    setSettings(updated);
+    await updateSettings({ notifications_enabled: !settings.notifications_enabled });
   };
 
   const handleQuietHoursToggle = async () => {
-    if (!settings) return;
-    const newValue = !settings.quiet_hours_enabled;
-    const updated = await settingsRepo.updateSettings({ quiet_hours_enabled: newValue });
-    setSettings(updated);
+    await updateSettings({ quiet_hours_enabled: !settings.quiet_hours_enabled });
   };
 
   const handleExport = async () => {
@@ -191,16 +177,15 @@ export const SettingsView: React.FC = () => {
               type="range"
               min="20"
               max="100"
-              value={settings?.widget_opacity ?? 96}
+              value={settings.widget_opacity}
               onChange={async (e) => {
                 const val = parseInt(e.target.value, 10);
-                const updated = await settingsRepo.updateSettings({ widget_opacity: val });
-                setSettings(updated);
+                await updateSettings({ widget_opacity: val });
                 localStorage.setItem('dali_widget_opacity', String(val));
               }}
               className={styles.rangeSlider}
             />
-            <span className={styles.sliderBadge}>%{settings?.widget_opacity ?? 96}</span>
+            <span className={styles.sliderBadge}>%{settings.widget_opacity}</span>
           </div>
         </div>
 
@@ -215,13 +200,11 @@ export const SettingsView: React.FC = () => {
           <button
             type="button"
             className={`${styles.toggleSwitch} ${
-              settings?.widget_always_on_top ? styles.toggleSwitchChecked : ''
+              settings.widget_always_on_top ? styles.toggleSwitchChecked : ''
             }`}
             onClick={async () => {
-              if (!settings) return;
               const val = !settings.widget_always_on_top;
-              const updated = await settingsRepo.updateSettings({ widget_always_on_top: val });
-              setSettings(updated);
+              await updateSettings({ widget_always_on_top: val });
               localStorage.setItem('dali_widget_pinned', String(val));
             }}
             aria-label="Her zaman üstte kal ayarını aç veya kapat"
@@ -244,12 +227,9 @@ export const SettingsView: React.FC = () => {
                 key={sz}
                 type="button"
                 className={`${styles.segmentButton} ${
-                  (settings?.widget_size || 'standard') === sz ? styles.segmentButtonActive : ''
+                  (settings.widget_size || 'standard') === sz ? styles.segmentButtonActive : ''
                 }`}
-                onClick={async () => {
-                  const updated = await settingsRepo.updateSettings({ widget_size: sz });
-                  setSettings(updated);
-                }}
+                onClick={() => updateSettings({ widget_size: sz })}
               >
                 {sz === 'compact' ? 'Kompakt' : sz === 'standard' ? 'Standart' : 'Geniş'}
               </button>
@@ -268,14 +248,9 @@ export const SettingsView: React.FC = () => {
           <button
             type="button"
             className={`${styles.toggleSwitch} ${
-              settings?.widget_show_routines ? styles.toggleSwitchChecked : ''
+              settings.widget_show_routines ? styles.toggleSwitchChecked : ''
             }`}
-            onClick={async () => {
-              if (!settings) return;
-              const val = !settings.widget_show_routines;
-              const updated = await settingsRepo.updateSettings({ widget_show_routines: val });
-              setSettings(updated);
-            }}
+            onClick={() => updateSettings({ widget_show_routines: !settings.widget_show_routines })}
             aria-label="Widget'ta rutinleri göster ayarını aç veya kapat"
           >
             <div className={styles.toggleThumb} />
@@ -293,18 +268,64 @@ export const SettingsView: React.FC = () => {
           <button
             type="button"
             className={`${styles.toggleSwitch} ${
-              settings?.widget_only_pending ? styles.toggleSwitchChecked : ''
+              settings.widget_only_pending ? styles.toggleSwitchChecked : ''
             }`}
-            onClick={async () => {
-              if (!settings) return;
-              const val = !settings.widget_only_pending;
-              const updated = await settingsRepo.updateSettings({ widget_only_pending: val });
-              setSettings(updated);
-            }}
+            onClick={() => updateSettings({ widget_only_pending: !settings.widget_only_pending })}
             aria-label="Widget'ta tamamlananları gizle ayarını aç veya kapat"
           >
             <div className={styles.toggleThumb} />
           </button>
+        </div>
+      </section>
+
+      {/* Bölgesel & Takvim Tercihleri */}
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>Tarih ve Saat Tercihleri</h2>
+
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>Haftanın İlk Günü</span>
+            <span className={styles.description}>Takvim ve haftalık plan görünümünün başlangıç günü.</span>
+          </div>
+          <div className={styles.segmentedControl}>
+            <button
+              type="button"
+              className={`${styles.segmentButton} ${settings.week_starts_on === 1 ? styles.segmentButtonActive : ''}`}
+              onClick={() => updateSettings({ week_starts_on: 1 })}
+            >
+              Pazartesi
+            </button>
+            <button
+              type="button"
+              className={`${styles.segmentButton} ${settings.week_starts_on === 0 ? styles.segmentButtonActive : ''}`}
+              onClick={() => updateSettings({ week_starts_on: 0 })}
+            >
+              Pazar
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>Saat Biçimi</span>
+            <span className={styles.description}>Görev ve zaman çizelgesi saatlerinin gösterim formatı.</span>
+          </div>
+          <div className={styles.segmentedControl}>
+            <button
+              type="button"
+              className={`${styles.segmentButton} ${settings.time_format === '24h' ? styles.segmentButtonActive : ''}`}
+              onClick={() => updateSettings({ time_format: '24h' })}
+            >
+              24 Saat
+            </button>
+            <button
+              type="button"
+              className={`${styles.segmentButton} ${settings.time_format === '12h' ? styles.segmentButtonActive : ''}`}
+              onClick={() => updateSettings({ time_format: '12h' })}
+            >
+              12 Saat (AM/PM)
+            </button>
+          </div>
         </div>
       </section>
 
@@ -322,10 +343,45 @@ export const SettingsView: React.FC = () => {
           <button
             type="button"
             className={`${styles.toggleSwitch} ${
-              settings?.auto_rollover_enabled ? styles.toggleSwitchChecked : ''
+              settings.auto_rollover_enabled ? styles.toggleSwitchChecked : ''
             }`}
             onClick={handleAutoRolloverToggle}
             aria-label="Otomatik aktarımı aç veya kapat"
+          >
+            <div className={styles.toggleThumb} />
+          </button>
+        </div>
+
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>Aktarım Saati</span>
+            <span className={styles.description}>
+              Yeni günde otomatik aktarım kontrolünün başlayacağı yerel saat.
+            </span>
+          </div>
+          <input
+            type="time"
+            aria-label="Aktarım saati"
+            value={settings.rollover_time}
+            onChange={(e) => updateSettings({ rollover_time: e.target.value || '00:00' })}
+            className={styles.timeInput}
+          />
+        </div>
+
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>Tamamlananları Alta Taşı</span>
+            <span className={styles.description}>
+              Günlük akışta biten görevleri otomatik olarak listenin altında gruplar.
+            </span>
+          </div>
+          <button
+            type="button"
+            className={`${styles.toggleSwitch} ${
+              settings.move_completed_to_bottom ? styles.toggleSwitchChecked : ''
+            }`}
+            onClick={() => updateSettings({ move_completed_to_bottom: !settings.move_completed_to_bottom })}
+            aria-label="Tamamlananları alta taşı ayarını aç veya kapat"
           >
             <div className={styles.toggleThumb} />
           </button>
@@ -348,7 +404,7 @@ export const SettingsView: React.FC = () => {
           <button
             type="button"
             className={`${styles.toggleSwitch} ${
-              settings?.notifications_enabled ? styles.toggleSwitchChecked : ''
+              settings.notifications_enabled ? styles.toggleSwitchChecked : ''
             }`}
             onClick={handleNotificationsToggle}
             aria-label="Bildirimleri aç veya kapat"
@@ -361,14 +417,14 @@ export const SettingsView: React.FC = () => {
           <div className={styles.labelCol}>
             <span className={styles.label}>Sessiz Saatler</span>
             <span className={styles.description}>
-              22:00 ile 08:00 arasında bildirim sesleri ve uyarılar iletilmez.
+              Seçili saat aralığında bildirim sesleri ve uyarılar iletilmez.
             </span>
           </div>
 
           <button
             type="button"
             className={`${styles.toggleSwitch} ${
-              settings?.quiet_hours_enabled ? styles.toggleSwitchChecked : ''
+              settings.quiet_hours_enabled ? styles.toggleSwitchChecked : ''
             }`}
             onClick={handleQuietHoursToggle}
             aria-label="Sessiz saatleri aç veya kapat"
@@ -376,6 +432,32 @@ export const SettingsView: React.FC = () => {
             <div className={styles.toggleThumb} />
           </button>
         </div>
+
+        {settings.quiet_hours_enabled && (
+          <div className={styles.row}>
+            <div className={styles.labelCol}>
+              <span className={styles.label}>Sessiz Saat Aralığı</span>
+              <span className={styles.description}>Başlangıç ve bitiş saatini özelleştirin.</span>
+            </div>
+            <div className={styles.timeRangeGroup}>
+              <input
+                type="time"
+                aria-label="Sessiz saat başlangıcı"
+                value={settings.quiet_hours_start}
+                onChange={(e) => updateSettings({ quiet_hours_start: e.target.value })}
+                className={styles.timeInput}
+              />
+              <span>—</span>
+              <input
+                type="time"
+                aria-label="Sessiz saat bitişi"
+                value={settings.quiet_hours_end}
+                onChange={(e) => updateSettings({ quiet_hours_end: e.target.value })}
+                className={styles.timeInput}
+              />
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Masaüstü ve Sistem Entegrasyonu (Faz 3) */}
@@ -392,14 +474,9 @@ export const SettingsView: React.FC = () => {
           <button
             type="button"
             className={`${styles.toggleSwitch} ${
-              settings?.launch_on_startup ? styles.toggleSwitchChecked : ''
+              settings.launch_on_startup ? styles.toggleSwitchChecked : ''
             }`}
-            onClick={async () => {
-              if (!settings) return;
-              const val = !settings.launch_on_startup;
-              const updated = await settingsRepo.updateSettings({ launch_on_startup: val });
-              setSettings(updated);
-            }}
+            onClick={() => updateSettings({ launch_on_startup: !settings.launch_on_startup })}
             aria-label="Windows başlangıcında başlatmayı aç veya kapat"
           >
             <div className={styles.toggleThumb} />
@@ -453,7 +530,7 @@ export const SettingsView: React.FC = () => {
         <h2 className={styles.sectionTitle}>Dali Hakkında ve Güncellemeler</h2>
         <div className={styles.row}>
           <div className={styles.labelCol}>
-            <span className={styles.label}>Sürüm 0.9.3</span>
+            <span className={styles.label}>Sürüm {appVersion}</span>
             <span className={styles.description}>
               Bugüne yer aç. Minimalist kişisel günlük çalışma planlayıcısı.
             </span>

@@ -22,11 +22,10 @@ import { SubtaskList } from './SubtaskList';
 import { DynamicIcon } from '../ui/DynamicIcon';
 import { ModernProjectSelect } from '../ui/ModernProjectSelect';
 import { LocalRecurrenceRepository } from '../../repositories/localRepository';
-import { LocalProjectRepository } from '../../repositories/localProjectRepository';
+import { useTasks } from '../../app/providers/TaskProvider';
 import styles from './TaskItem.module.css';
 
 const recurrenceRepo = new LocalRecurrenceRepository();
-const projectRepo = new LocalProjectRepository();
 
 interface TaskItemProps {
   task: Task;
@@ -172,9 +171,20 @@ export const TaskItem: React.FC<TaskItemProps> = ({
     }
   };
 
+  const { projectsById, settings } = useTasks();
   const subtasks = task.subtasks || [];
   const completedSubtasksCount = subtasks.filter((s) => s.completed).length;
-  const project = task.project_id ? projectRepo.getProjects().find((p) => p.id === task.project_id) : null;
+  const project = task.project_id ? projectsById[task.project_id] || null : null;
+
+  const formatTimeLabel = (hhmm: string) => {
+    if (settings.time_format !== '12h') return hhmm;
+    const [hStr, mStr] = hhmm.split(':');
+    const h = parseInt(hStr, 10);
+    if (Number.isNaN(h)) return hhmm;
+    const period = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${mStr || '00'} ${period}`;
+  };
 
   const getPriorityDotClass = (p?: TaskPriority | null) => {
     if (p === 'low') return styles.priorityLow;
@@ -384,7 +394,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                   {task.reminder_at && (
                     <span className={styles.timeBadge} title="Hatırlatıcı saati">
                       <Clock size={11} strokeWidth={2} />
-                      <span>{task.reminder_at}</span>
+                      <span>{formatTimeLabel(task.reminder_at)}</span>
                     </span>
                   )}
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Plus, Timer } from 'lucide-react';
 import { Task } from '../../types/task';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
+import { useTasks } from '../../app/providers/TaskProvider';
 import styles from './TimeboxView.module.css';
 
 interface TimeboxViewProps {
@@ -40,7 +41,18 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
   onAddTaskAtHour,
   onStartFocus,
 }) => {
+  const { settings } = useTasks();
   const [assigningTaskId, setAssigningTaskId] = useState<string | null>(null);
+
+  const formatClock = (hhmm: string) => {
+    if (settings.time_format !== '12h') return hhmm;
+    const [hStr, mStr] = hhmm.split(':');
+    const h = parseInt(hStr, 10);
+    if (Number.isNaN(h)) return hhmm;
+    const period = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${mStr || '00'} ${period}`;
+  };
 
   // Group tasks by hour
   const tasksByHour: Record<string, Task[]> = {};
@@ -169,7 +181,7 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
                 }
               }}
             >
-              <div className={styles.hourLabel}>{hour}</div>
+              <div className={styles.hourLabel}>{formatClock(hour)}</div>
 
               <div className={styles.slotContent}>
                 {slotTasks.map((task) => (
@@ -228,7 +240,7 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                       <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>
-                        {task.reminder_at}
+                        {task.reminder_at ? formatClock(task.reminder_at) : ''}
                       </span>
                       {onStartFocus && task.status !== 'completed' && (
                         <button

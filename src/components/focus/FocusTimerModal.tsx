@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause, RotateCcw, X, Sparkles } from 'lucide-react';
 import { Task } from '../../types/task';
 import { NotificationService } from '../../services/notificationService';
+import { localFocusRepository } from '../../repositories/localFocusRepository';
 import styles from './FocusTimerModal.module.css';
 
 interface FocusTimerModalProps {
@@ -21,6 +22,7 @@ export const FocusTimerModal: React.FC<FocusTimerModalProps> = ({
   const [timeLeft, setTimeLeft] = useState<number>(25 * 60);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const timerRef = useRef<any>(null);
+  const startedAtRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -31,11 +33,28 @@ export const FocusTimerModal: React.FC<FocusTimerModalProps> = ({
 
   useEffect(() => {
     if (isRunning) {
+      if (!startedAtRef.current) {
+        startedAtRef.current = new Date().toISOString();
+      }
       timerRef.current = setInterval(() => {
         setTimeLeft((prev) => {
           if (prev <= 1) {
             clearInterval(timerRef.current);
             setIsRunning(false);
+            if (mode === 'focus') {
+              const nowIso = new Date().toISOString();
+              localFocusRepository.addSession({
+                task_id: task?.id ?? null,
+                project_id: task?.project_id ?? null,
+                client_id: null,
+                mode: 'focus',
+                duration_minutes: 25,
+                started_at: startedAtRef.current || nowIso,
+                completed_at: nowIso,
+                billable: false,
+              });
+              startedAtRef.current = null;
+            }
             const msg =
               mode === 'focus'
                 ? 'Odaklanma seansı bitti! 5 dakika mola verebilirsin.'

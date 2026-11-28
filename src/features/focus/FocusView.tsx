@@ -5,6 +5,7 @@ import { useTasks } from '../../app/providers/TaskProvider';
 import { Task } from '../../types/task';
 import { NotificationService } from '../../services/notificationService';
 import { ambientSound } from '../../services/ambientSoundService';
+import { localFocusRepository } from '../../repositories/localFocusRepository';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import styles from './FocusView.module.css';
 
@@ -15,10 +16,13 @@ export const FocusView: React.FC = () => {
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [soundMode, setSoundMode] = useState<'off' | 'rain' | 'waves'>('off');
-  const [completedSessions, setCompletedSessions] = useState<number>(() => {
-    const val = localStorage.getItem('dali_pomodoro_sessions');
-    return val ? parseInt(val, 10) : 0;
-  });
+  const [completedSessions, setCompletedSessions] = useState<number>(() =>
+    localFocusRepository.getFocusSessions().length
+  );
+  const [totalFocusMinutes, setTotalFocusMinutes] = useState<number>(() =>
+    localFocusRepository.getTotalFocusMinutes()
+  );
+  const sessionStartRef = useRef<string | null>(null);
 
   const timerRef = useRef<any>(null);
 
@@ -45,9 +49,19 @@ export const FocusView: React.FC = () => {
             setIsRunning(false);
 
             if (mode === 'focus') {
-              const nextCount = completedSessions + 1;
-              setCompletedSessions(nextCount);
-              localStorage.setItem('dali_pomodoro_sessions', String(nextCount));
+              const nowIso = new Date().toISOString();
+              localFocusRepository.addSession({
+                task_id: selectedTask?.id ?? null,
+                project_id: selectedTask?.project_id ?? null,
+                client_id: null,
+                mode: 'focus',
+                duration_minutes: 25,
+                started_at: sessionStartRef.current || nowIso,
+                completed_at: nowIso,
+                billable: false,
+              });
+              setCompletedSessions(localFocusRepository.getFocusSessions().length);
+              setTotalFocusMinutes(localFocusRepository.getTotalFocusMinutes());
               NotificationService.sendNotification(
                 'Dali Odak Sayacı',
                 'Tebrikler! 25 dakikalık odak seansını başarıyla tamamladın. Şimdi kısa bir mola zamanı.'
@@ -70,9 +84,12 @@ export const FocusView: React.FC = () => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isRunning, mode, completedSessions]);
+  }, [isRunning, mode, selectedTask]);
 
   const handleTogglePlay = () => {
+    if (!isRunning) {
+      sessionStartRef.current = new Date().toISOString();
+    }
     setIsRunning(!isRunning);
   };
 
@@ -286,7 +303,7 @@ export const FocusView: React.FC = () => {
           <span className={styles.statLabel}>Tamamlanan Seans</span>
         </div>
         <div className={styles.statBox}>
-          <span className={styles.statValue}>{completedSessions * 25} dk</span>
+          <span className={styles.statValue}>{totalFocusMinutes} dk</span>
           <span className={styles.statLabel}>Toplam Odak Süresi</span>
         </div>
         <div className={styles.statBox}>

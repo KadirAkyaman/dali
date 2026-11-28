@@ -1,6 +1,7 @@
 import { Task } from '../../types/task';
 import { AppSettings } from '../../types/settings';
 import { getTodayDateString } from '../date/dateService';
+import { NotificationService } from '../../services/notificationService';
 
 export class ReminderService {
   private static sentNotificationIds: Set<string> = new Set();
@@ -64,16 +65,9 @@ export class ReminderService {
   }
 
   /**
-   * Dispatches system notification
+   * Dispatches system notification through Tauri/Browser NotificationService
    */
   static async sendNotification(task: Task): Promise<void> {
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
-
-    if (Notification.permission === 'granted') {
-      new Notification('Dali Hatırlatıcı', {
-        body: task.title,
-        icon: '/vite.svg',
-      });
-    }
+    await NotificationService.sendNotification('Dali Hatırlatıcı', task.title);
   }
 }

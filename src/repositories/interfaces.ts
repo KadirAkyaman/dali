@@ -3,6 +3,7 @@ import { AppSettings } from '../types/settings';
 import { RecurrenceRule, CreateRecurrenceRuleDTO } from '../types/recurrence';
 
 export interface ITaskRepository {
+  findAll(): Promise<Task[]>;
   findById(id: string): Promise<Task | null>;
   findByDate(date: string): Promise<Task[]>;
   findByRecurrenceRuleAndDate(ruleId: string, date: string): Promise<Task | null>;
