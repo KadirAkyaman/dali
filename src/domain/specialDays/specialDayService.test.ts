@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   detectCsvStructure,
   evaluateSpecialDays,
@@ -83,5 +85,34 @@ describe('specialDayService', () => {
 
     const alerts = getAlertSpecialDays(items, '2026-11-29');
     expect(alerts.map((a) => a.item.id)).toEqual(['sd1', 'sd2']);
+  });
+
+  it('imports ozel-gunler-2027.csv with zero errors and accurate categories', () => {
+    const csvText = readFileSync(resolve(process.cwd(), 'ozel-gunler-2027.csv'), 'utf-8');
+    const detected = detectCsvStructure(csvText);
+
+    expect(detected.delimiter).toBe(';');
+    expect(detected.hasHeaderRow).toBe(true);
+    expect(detected.suggestedMapping.titleCol).toBe(0);
+    expect(detected.suggestedMapping.dateCol).toBe(1);
+    expect(detected.suggestedMapping.categoryCol).toBe(2);
+    expect(detected.suggestedMapping.personCol).toBe(3);
+    expect(detected.suggestedMapping.notesCol).toBe(4);
+
+    const imported = importSpecialDaysFromParsedCsv(detected.rows, detected.suggestedMapping);
+    expect(imported.errors).toHaveLength(0);
+    expect(imported.valid.length).toBeGreaterThanOrEqual(50);
+
+    const ramazan1 = imported.valid.find((d) => d.title === 'Ramazan Bayramı 1. Gün');
+    expect(ramazan1?.date).toBe('2027-03-09');
+    expect(ramazan1?.category).toBe('holiday');
+
+    const ataturk = imported.valid.find((d) => d.title === "Atatürk'ü Anma Günü");
+    expect(ataturk?.date).toBe('2027-11-10');
+    expect(ataturk?.category).toBe('memorial');
+
+    const anneler = imported.valid.find((d) => d.title === 'Anneler Günü');
+    expect(anneler?.date).toBe('2027-05-09');
+    expect(anneler?.category).toBe('other');
   });
 });
