@@ -23,6 +23,9 @@ import { BacklogView } from '../features/backlog/BacklogView';
 import { WeeklyPlannerView } from '../features/weekly/WeeklyPlannerView';
 import { SpecialDaysView } from '../features/specialDays/SpecialDaysView';
 import { MediaDownloaderView } from '../features/media/MediaDownloaderView';
+import { ClipboardView } from '../features/clipboard/ClipboardView';
+import { CapturesView } from '../features/captures/CapturesView';
+import { ScreenCaptureEditor } from '../features/captures/ScreenCaptureEditor';
 import { CompanionWidget } from '../features/widget/CompanionWidget';
 import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
 import { CommandPalette } from '../components/command/CommandPalette';
@@ -39,11 +42,13 @@ const DaliApp: React.FC = () => {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isShutdownOpen, setIsShutdownOpen] = useState(false);
   const [isWeeklyReviewOpen, setIsWeeklyReviewOpen] = useState(false);
-  const [windowMode] = useState<'main' | 'widget' | 'capture'>(() => {
+  const [windowMode] = useState<'main' | 'widget' | 'capture' | 'clipboard' | 'screen-capture'>(() => {
     if (typeof window !== 'undefined') {
       const mode = new URLSearchParams(window.location.search).get('mode');
       if (mode === 'widget') return 'widget';
       if (mode === 'capture') return 'capture';
+      if (mode === 'clipboard') return 'clipboard';
+      if (mode === 'screen-capture') return 'screen-capture';
     }
     return 'main';
   });
@@ -299,7 +304,28 @@ const DaliApp: React.FC = () => {
           setActiveTab('settings');
         } else if (e.key.toLowerCase() === 'm') {
           e.preventDefault();
-          if (isWidgetMode) {
+          if (windowMode === 'screen-capture') {
+    return (
+      <ErrorBoundary>
+        <ScreenCaptureEditor />
+      </ErrorBoundary>
+    );
+  }
+
+  if (windowMode === 'clipboard') {
+    return (
+      <ErrorBoundary>
+        <ClipboardView
+          compact
+          onCloseWindow={() => {
+            invokeTauri('close_clipboard_window');
+          }}
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  if (isWidgetMode) {
             handleExitWidgetMode();
           } else {
             handleEnterWidgetMode();
@@ -344,6 +370,27 @@ const DaliApp: React.FC = () => {
     );
   }
 
+  if (windowMode === 'screen-capture') {
+    return (
+      <ErrorBoundary>
+        <ScreenCaptureEditor />
+      </ErrorBoundary>
+    );
+  }
+
+  if (windowMode === 'clipboard') {
+    return (
+      <ErrorBoundary>
+        <ClipboardView
+          compact
+          onCloseWindow={() => {
+            invokeTauri('close_clipboard_window');
+          }}
+        />
+      </ErrorBoundary>
+    );
+  }
+
   if (isWidgetMode) {
     return <CompanionWidget onExpandToFull={handleExitWidgetMode} />;
   }
@@ -366,7 +413,9 @@ const DaliApp: React.FC = () => {
         activeTab === 'notes' ||
         activeTab === 'analytics' ||
         activeTab === 'special_days' ||
-        activeTab === 'media'
+        activeTab === 'media' ||
+        activeTab === 'clipboard' ||
+        activeTab === 'captures'
       }
     >
       {activeTab === 'today' && (
@@ -392,6 +441,8 @@ const DaliApp: React.FC = () => {
       )}
       {activeTab === 'special_days' && <SpecialDaysView />}
       {activeTab === 'media' && <MediaDownloaderView />}
+      {activeTab === 'clipboard' && <ClipboardView />}
+      {activeTab === 'captures' && <CapturesView />}
       {activeTab === 'projects' && <ProjectsView />}
       {activeTab === 'clients' && <ClientsView onBack={() => setActiveTab('today')} />}
       {activeTab === 'focus' && <FocusView />}

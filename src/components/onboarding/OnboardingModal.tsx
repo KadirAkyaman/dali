@@ -31,6 +31,8 @@ const MODULE_LABELS: Record<OptionalModuleKey, string> = {
   routines: 'Tekrarlananlar',
   special_days: 'Özel Günler',
   media: 'Medya İndirici',
+  clipboard: 'Pano Geçmişi',
+  captures: 'Ekran Yakalamaları',
   analytics: 'İstatistikler',
 };
 
@@ -46,6 +48,8 @@ const PRESET_MODULES: Record<PresetId, EnabledModules> = {
     routines: true,
     special_days: true,
     media: true,
+    clipboard: true,
+    captures: true,
     analytics: true,
   },
   freelancer: {
@@ -59,6 +63,8 @@ const PRESET_MODULES: Record<PresetId, EnabledModules> = {
     routines: false,
     special_days: true,
     media: true,
+    clipboard: true,
+    captures: true,
     analytics: true,
   },
   full: { ...DEFAULT_ENABLED_MODULES },

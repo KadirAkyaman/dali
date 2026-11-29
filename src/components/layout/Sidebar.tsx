@@ -10,7 +10,9 @@ import {
   BarChart3,
   CalendarDays,
   CalendarRange,
+  Camera,
   CheckCircle2,
+  Clipboard,
   Download,
   Settings2,
   Minimize2,
@@ -40,6 +42,8 @@ export type ActiveTab =
   | 'notes'
   | 'routines'
   | 'media'
+  | 'clipboard'
+  | 'captures'
   | 'analytics'
   | 'completed'
   | 'settings';
@@ -130,6 +134,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'projects', label: 'Projeler', icon: FolderKanban, moduleKey: 'projects' },
         { id: 'notes', label: 'Notlar', icon: FileText, moduleKey: 'notes' },
         { id: 'focus', label: 'Odaklan', icon: Timer, moduleKey: 'focus' },
+        { id: 'clipboard', label: 'Pano', icon: Clipboard, moduleKey: 'clipboard' },
+        { id: 'captures', label: 'Ekran Yakalamaları', icon: Camera, moduleKey: 'captures' },
         { id: 'media', label: 'Medya İndirici', icon: Download, moduleKey: 'media' },
       ],
     },

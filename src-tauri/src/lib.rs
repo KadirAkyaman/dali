@@ -1,3 +1,4 @@
+mod clipboard_capture;
 mod db;
 mod media;
 
@@ -176,6 +177,147 @@ async fn open_widget_window(app: AppHandle) -> Result<(), String> {
 fn close_widget_window(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("widget") {
         win.hide().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn show_or_create_clipboard_window(app: &AppHandle) -> Result<(), String> {
+    if is_pin_locked(app) {
+        focus_main_window(app);
+        return Err("Uygulama PIN ile kilitli. Önce kilidi açın.".to_string());
+    }
+
+    if let Some(win) = app.get_webview_window("clipboard") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_focus();
+        let _ = win.emit("dali://clipboard-opened", ());
+        return Ok(());
+    }
+
+    let win = WebviewWindowBuilder::new(
+        app,
+        "clipboard",
+        WebviewUrl::App("index.html?mode=clipboard".into()),
+    )
+    .title("Dali Pano Geçmişi")
+    .inner_size(760.0, 580.0)
+    .center()
+    .decorations(false)
+    .transparent(true)
+    .background_color(Color(12, 14, 20, 220))
+    .shadow(true)
+    .resizable(true)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .visible(true)
+    .focused(true)
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    let win_for_events = win.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = win_for_events.hide();
+        }
+    });
+    let _ = win.show();
+    let _ = win.set_focus();
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_clipboard_window(app: AppHandle) -> Result<(), String> {
+    show_or_create_clipboard_window(&app)
+}
+
+#[tauri::command]
+fn close_clipboard_window(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("clipboard") {
+        let _ = win.hide();
+    }
+    Ok(())
+}
+
+fn show_or_create_screen_capture_window(app: &AppHandle) -> Result<(), String> {
+    if is_pin_locked(app) {
+        focus_main_window(app);
+        return Err("Uygulama PIN ile kilitli. Önce kilidi açın.".to_string());
+    }
+
+    if let Some(existing) = app.get_webview_window("screen-capture") {
+        let _ = existing.hide();
+    }
+
+    let pending = clipboard_capture::capture_screen_into_pending()?;
+
+    let monitor = app
+        .get_webview_window("main")
+        .and_then(|w| w.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+
+    let apply_fullscreen = |win: &tauri::WebviewWindow| {
+        if let Some(ref m) = monitor {
+            let _ = win.set_position(tauri::Position::Physical(*m.position()));
+            let _ = win.set_size(tauri::Size::Physical(*m.size()));
+        }
+    };
+
+    if let Some(win) = app.get_webview_window("screen-capture") {
+        apply_fullscreen(&win);
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_focus();
+        let _ = win.emit("dali://screen-captured", &pending);
+        return Ok(());
+    }
+
+    let win = WebviewWindowBuilder::new(
+        app,
+        "screen-capture",
+        WebviewUrl::App("index.html?mode=screen-capture".into()),
+    )
+    .title("Dali Ekran Yakalama")
+    .decorations(false)
+    .transparent(true)
+    .background_color(Color(0, 0, 0, 0))
+    .shadow(false)
+    .resizable(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .visible(false)
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    let win_for_events = win.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = win_for_events.hide();
+        }
+    });
+
+    apply_fullscreen(&win);
+    let _ = win.show();
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_focus();
+    let _ = win.emit("dali://screen-captured", &pending);
+    Ok(())
+}
+
+#[tauri::command]
+async fn trigger_screen_capture(app: AppHandle) -> Result<(), String> {
+    show_or_create_screen_capture_window(&app)
+}
+
+#[tauri::command]
+fn close_screen_capture_window(app: AppHandle) -> Result<(), String> {
+    clipboard_capture::clear_pending_screen_capture();
+    if let Some(win) = app.get_webview_window("screen-capture") {
+        let _ = win.hide();
     }
     Ok(())
 }
@@ -426,6 +568,8 @@ fn set_global_capture_shortcut(app: AppHandle, shortcut: String) -> Result<Strin
     }
 
     let _ = app.global_shortcut().unregister_all();
+    let _ = app.global_shortcut().register("Ctrl+Shift+V");
+    let _ = app.global_shortcut().register("Ctrl+P");
     if let Err(e) = app.global_shortcut().register(target.as_str()) {
         let restored = app.global_shortcut().register(prev.as_str()).is_ok();
         if let Some(state) = app.try_state::<ActiveShortcutState>() {
@@ -826,12 +970,37 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
                         if is_pin_locked(app) {
                             focus_main_window(app);
                             return;
                         }
+                        let clip_sc: Result<tauri_plugin_global_shortcut::Shortcut, _> = "Ctrl+Shift+V".parse();
+                        let cap_sc: Result<tauri_plugin_global_shortcut::Shortcut, _> = "Ctrl+P".parse();
+
+                        if clip_sc.map(|s| s == *shortcut).unwrap_or(false) {
+                            if let Some(cw) = app.get_webview_window("clipboard") {
+                                if cw.is_visible().unwrap_or(false) {
+                                    let _ = cw.hide();
+                                    return;
+                                }
+                            }
+                            let handle = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = show_or_create_clipboard_window(&handle);
+                            });
+                            return;
+                        }
+
+                        if cap_sc.map(|s| s == *shortcut).unwrap_or(false) {
+                            let handle = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = show_or_create_screen_capture_window(&handle);
+                            });
+                            return;
+                        }
+
                         if let Some(qc) = app.get_webview_window("quick-capture") {
                             if qc.is_visible().unwrap_or(false) {
                                 let _ = qc.hide();
@@ -895,6 +1064,8 @@ pub fn run() {
                     active_shortcut = "Ctrl+Space".to_string();
                 }
             }
+            let _ = app.global_shortcut().register("Ctrl+Shift+V");
+            let _ = app.global_shortcut().register("Ctrl+P");
             app.manage(ActiveShortcutState(Mutex::new((active_shortcut, shortcut_registered))));
 
             let tray_icon = tauri::include_image!("icons/128x128.png");
@@ -974,6 +1145,7 @@ pub fn run() {
                 .build(app)?;
 
             spawn_background_reminder_loop(app.handle().clone());
+            clipboard_capture::start_clipboard_watcher(app.handle().clone());
 
             if let Some(main_win) = app.get_webview_window("main") {
                 let main_app = app.handle().clone();
@@ -1032,6 +1204,24 @@ pub fn run() {
             close_widget_window,
             open_quick_capture_window,
             close_quick_capture_window,
+            open_clipboard_window,
+            close_clipboard_window,
+            trigger_screen_capture,
+            close_screen_capture_window,
+            clipboard_capture::get_clipboard_history,
+            clipboard_capture::get_clipboard_image_data,
+            clipboard_capture::copy_clipboard_entry,
+            clipboard_capture::toggle_pin_clipboard_entry,
+            clipboard_capture::delete_clipboard_entry,
+            clipboard_capture::clear_clipboard_history,
+            clipboard_capture::get_pending_screen_capture,
+            clipboard_capture::clear_pending_screen_capture,
+            clipboard_capture::save_screen_capture,
+            clipboard_capture::get_screen_captures,
+            clipboard_capture::get_capture_image_data,
+            clipboard_capture::update_screen_capture,
+            clipboard_capture::delete_screen_capture,
+            clipboard_capture::copy_capture_to_clipboard,
             set_widget_size,
             set_always_on_top,
             enter_capture_overlay,

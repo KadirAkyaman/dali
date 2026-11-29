@@ -4,7 +4,7 @@ export type TaskStatus = 'open' | 'completed';
 
 export type TaskPriority = 'low' | 'medium' | 'high';
 
-export type TaskBoardStage = 'todo' | 'in_progress' | 'done';
+export type TaskBoardStage = 'todo' | 'in_progress' | 'on_hold' | 'done';
 
 export interface Subtask {
   id: string;

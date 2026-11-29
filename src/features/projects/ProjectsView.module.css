@@ -272,7 +272,7 @@
 
 .kanbanGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(190px, 1fr));
+  grid-template-columns: repeat(4, minmax(165px, 1fr));
   gap: var(--space-3);
 }
 

@@ -1,0 +1,224 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rangeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-transform: capitalize;
+}
+
+.navBtns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scrollBox {
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-panel);
+}
+
+.grid {
+  min-width: 760px;
+  display: flex;
+  flex-direction: column;
+}
+
+.headerRow {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  border-bottom: 1px solid var(--glass-border);
+  background: var(--glass-elevated);
+}
+
+.labelColHeader {
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-right: 1px solid var(--glass-border);
+}
+
+.daysHeader {
+  display: grid;
+  grid-template-columns: repeat(18, 1fr);
+}
+
+.dayCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 2px;
+  border-right: 1px solid color-mix(in srgb, var(--glass-border) 50%, transparent);
+}
+
+.dayCellToday {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.dayWeekday {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+}
+
+.dayNum {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.dataRow {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  border-bottom: 1px solid color-mix(in srgb, var(--glass-border) 55%, transparent);
+}
+
+.dataRow:last-child {
+  border-bottom: none;
+}
+
+.labelCol {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border-right: 1px solid var(--glass-border);
+  min-width: 0;
+}
+
+.rowCheck {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.rowTitle {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+
+.rowTitleDone {
+  text-decoration: line-through;
+  color: var(--text-tertiary);
+}
+
+.rowDate {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.daysTrack {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(18, 1fr);
+  min-height: 36px;
+}
+
+.trackSlot {
+  border-right: 1px solid color-mix(in srgb, var(--glass-border) 35%, transparent);
+  cursor: pointer;
+}
+
+.trackSlot:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.trackSlotToday {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.barPill {
+  position: absolute;
+  top: 7px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  box-shadow: var(--shadow-subtle);
+  pointer-events: none;
+}
+
+.barDone {
+  background: var(--success, #22c55e);
+}
+
+.barOverdue {
+  background: var(--danger, #e5484d);
+}
+
+.emptyRow {
+  padding: 28px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.unscheduledBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  background: var(--glass-panel);
+  border: 1px solid var(--glass-border);
+}
+
+.unscheduledTitle {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.unscheduledList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.unscheduledChip {
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.unscheduledChip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}

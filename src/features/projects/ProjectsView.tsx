@@ -35,6 +35,8 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import { ModernIconPicker } from '../../components/ui/ModernIconPicker';
+import { ProjectTimelineView } from './ProjectTimelineView';
+import { CapturesView } from '../captures/CapturesView';
 import styles from './ProjectsView.module.css';
 
 const projectRepo = new LocalProjectRepository();
@@ -42,6 +44,7 @@ const projectRepo = new LocalProjectRepository();
 const BOARD_COLUMNS: { id: TaskBoardStage; label: string }[] = [
   { id: 'todo', label: 'Yapılacak' },
   { id: 'in_progress', label: 'Devam Ediyor' },
+  { id: 'on_hold', label: 'Beklemede' },
   { id: 'done', label: 'Tamamlandı' },
 ];
 
@@ -61,7 +64,7 @@ export const ProjectsView: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [archiveFilter, setArchiveFilter] = useState<'active' | 'archived'>('active');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [detailTab, setDetailTab] = useState<'list' | 'kanban' | 'milestones'>('list');
+  const [detailTab, setDetailTab] = useState<'list' | 'kanban' | 'timeline' | 'captures' | 'milestones'>('list');
 
   // Form modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -417,6 +420,8 @@ export const ProjectsView: React.FC = () => {
                     options={[
                       { value: 'list', label: 'Liste' },
                       { value: 'kanban', label: 'Kanban' },
+                      { value: 'timeline', label: 'Zaman Çizelgesi' },
+                      { value: 'captures', label: 'Ekran Görüntüleri' },
                       {
                         value: 'milestones',
                         label: `Kilometre Taşları (${(selectedProject.milestones || []).length})`,
@@ -445,7 +450,7 @@ export const ProjectsView: React.FC = () => {
                 </div>
               </div>
 
-              {detailTab !== 'milestones' && (
+              {detailTab !== 'milestones' && detailTab !== 'captures' && (
                 <form onSubmit={handleAddProjectTask} className={styles.taskAddForm}>
                   <input
                     type="text"
@@ -565,6 +570,7 @@ export const ProjectsView: React.FC = () => {
                                 >
                                   <option value="todo">Yapılacak</option>
                                   <option value="in_progress">Devam Ediyor</option>
+                                  <option value="on_hold">Beklemede</option>
                                   <option value="done">Tamamlandı</option>
                                 </select>
                               </div>
@@ -575,6 +581,21 @@ export const ProjectsView: React.FC = () => {
                     );
                   })}
                 </div>
+              )}
+
+              {detailTab === 'timeline' && (
+                <ProjectTimelineView
+                  tasks={projectTasks}
+                  milestones={selectedProject.milestones || []}
+                  todayStr={todayStr}
+                  projectColor={selectedProject.color}
+                  onUpdateTaskDate={(taskId, newDate) => updateTask(taskId, { scheduled_date: newDate })}
+                  onToggleTask={(taskId) => toggleTask(taskId)}
+                />
+              )}
+
+              {detailTab === 'captures' && (
+                <CapturesView embeddedProjectId={selectedProject.id} />
               )}
 
               {detailTab === 'milestones' && (
