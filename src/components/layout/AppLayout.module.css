@@ -4,8 +4,10 @@
   width: 100vw;
   height: 100vh;
   background-color: var(--app-bg);
+  background-image: var(--canvas-aura);
   overflow: hidden;
   border-radius: var(--radius-sm);
+  position: relative;
 }
 
 .bodyWrapper {
@@ -44,6 +46,13 @@
 .wide .content {
   max-width: var(--content-wide-max-width);
   padding: var(--space-7) var(--space-7) 0;
+}
+
+.viewStage {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  animation: appleFadeUp 260ms var(--ease-apple) both;
 }
 
 .bottomSpacer {

@@ -10,11 +10,11 @@
   justify-content: space-between;
   user-select: none;
   overflow: hidden;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: var(--shadow-popover);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--glass-border-strong);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  box-shadow: var(--glass-specular), var(--shadow-modal);
 }
 
 .widgetHeader {
@@ -254,11 +254,11 @@
   justify-content: space-between;
   user-select: none;
   overflow: hidden;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: var(--shadow-popover);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--glass-border-strong);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  box-shadow: var(--glass-specular), var(--shadow-modal);
 }
 
 .miniBarHeader {

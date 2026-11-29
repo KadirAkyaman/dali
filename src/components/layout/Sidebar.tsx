@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CalendarCheck2,
   CalendarHeart,
+  ChevronDown,
   Timer,
   Flame,
   FileText,
@@ -66,6 +67,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
 }) => {
   const { allTasks, backlogTasks, todayStr, settings } = useTasks();
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [, setSpecialTick] = useState(0);
+
+  useEffect(() => {
+    const onSpecialChanged = () => setSpecialTick((n) => n + 1);
+    window.addEventListener('dali:special-days-changed', onSpecialChanged);
+    return () => window.removeEventListener('dali:special-days-changed', onSpecialChanged);
+  }, []);
+
+  const toggleGroup = (title: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [title]: !prev[title] }));
+  };
 
   const todayPendingCount = allTasks.filter(
     (t) => t.scheduled_date === todayStr && t.status === 'open'
@@ -148,39 +161,59 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className={`${styles.sidebar} ${collapsed ? styles.sidebarCollapsed : ''}`}>
       <div className={styles.scrollArea}>
-        {visibleGroups.map((group) => (
-          <div key={group.title} className={styles.section}>
-            {!collapsed && <span className={styles.sectionLabel}>{group.title}</span>}
-            <nav className={styles.navGroup} aria-label={group.title}>
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
-                    onClick={() => onTabChange(item.id)}
-                    aria-label={item.label}
-                    title={collapsed ? item.label : undefined}
-                  >
-                    <Icon className={styles.navItemIcon} />
-                    {!collapsed && <span className={styles.navLabel}>{item.label}</span>}
-                    {!collapsed && item.badge !== undefined && (
-                      <span
-                        className={`${styles.badge} ${
-                          item.badgeTone === 'danger' ? styles.badgeDanger : styles.badgeAccent
-                        }`}
+        {visibleGroups.map((group) => {
+          const isGroupCollapsed = !collapsed && Boolean(collapsedGroups[group.title]);
+          return (
+            <div key={group.title} className={styles.section}>
+              {!collapsed && (
+                <button
+                  type="button"
+                  className={styles.sectionToggle}
+                  onClick={() => toggleGroup(group.title)}
+                  aria-expanded={!isGroupCollapsed}
+                >
+                  <span>{group.title}</span>
+                  <ChevronDown
+                    size={12}
+                    className={`${styles.sectionChevron} ${
+                      isGroupCollapsed ? styles.sectionChevronCollapsed : ''
+                    }`}
+                  />
+                </button>
+              )}
+              {!isGroupCollapsed && (
+                <nav className={styles.navGroup} aria-label={group.title}>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
+                        onClick={() => onTabChange(item.id)}
+                        aria-label={item.label}
+                        title={collapsed ? item.label : undefined}
                       >
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-        ))}
+                        <Icon className={styles.navItemIcon} />
+                        {!collapsed && <span className={styles.navLabel}>{item.label}</span>}
+                        {!collapsed && item.badge !== undefined && (
+                          <span
+                            className={`${styles.badge} ${
+                              item.badgeTone === 'danger' ? styles.badgeDanger : styles.badgeAccent
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <div className={styles.bottomGroup}>

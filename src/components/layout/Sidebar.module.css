@@ -1,13 +1,18 @@
 .sidebar {
   width: var(--sidebar-width);
   min-width: var(--sidebar-width);
-  height: 100%;
-  background: transparent;
-  border-right: 1px solid var(--border);
+  height: calc(100% - 20px);
+  margin: 10px 0 10px 10px;
+  background: var(--glass-panel);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--shadow-card);
+  border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-3) var(--space-2);
   transition: width var(--transition-normal), min-width var(--transition-normal);
   user-select: none;
 }
@@ -15,7 +20,7 @@
 .sidebarCollapsed {
   width: var(--sidebar-collapsed-width);
   min-width: var(--sidebar-collapsed-width);
-  padding: var(--space-4) var(--space-2);
+  padding: var(--space-3) var(--space-2);
 }
 
 .scrollArea {
@@ -23,22 +28,41 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-3);
   padding-right: 2px;
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
 }
 
-.sectionLabel {
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: var(--font-medium);
-  letter-spacing: 0.01em;
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 10px;
+  border-radius: var(--radius-xs);
   color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: var(--font-semibold);
+  letter-spacing: 0.02em;
+  transition: color var(--transition-fast);
+}
+
+.sectionToggle:hover {
+  color: var(--text-secondary);
+}
+
+.sectionChevron {
+  opacity: 0.65;
+  transition: transform var(--transition-fast);
+}
+
+.sectionChevronCollapsed {
+  transform: rotate(-90deg);
 }
 
 .navGroup {
@@ -61,7 +85,8 @@
   font-size: var(--text-sm);
   font-weight: var(--font-medium);
   text-align: left;
-  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast),
+    border-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .sidebarCollapsed .navItem {
@@ -70,14 +95,18 @@
 }
 
 .navItem:hover {
-  background: var(--surface-subtle);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   color: var(--text-primary);
 }
 
+.navItem:hover .navItemIcon {
+  transform: scale(1.08);
+}
+
 .navItemActive {
-  background: var(--surface);
-  border-color: var(--border);
-  box-shadow: var(--shadow-subtle);
+  background: var(--glass-elevated);
+  border-color: var(--glass-border-strong);
+  box-shadow: var(--glass-specular), var(--shadow-subtle);
   color: var(--text-primary);
   font-weight: var(--font-semibold);
 }
@@ -87,15 +116,16 @@
 }
 
 .navItemActive:hover {
-  background: var(--surface);
+  background: var(--glass-elevated);
   color: var(--text-primary);
 }
 
 .navItemIcon {
-  width: 17px;
-  height: 17px;
-  stroke-width: 1.85px;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7px;
   flex-shrink: 0;
+  transition: transform 200ms var(--ease-spring), color var(--transition-fast);
 }
 
 .navLabel {

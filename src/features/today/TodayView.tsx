@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { addDays, format, parseISO } from 'date-fns';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   AlertTriangle,
   CheckCircle,
@@ -9,6 +10,7 @@ import {
   Clock,
   CalendarDays,
   MoonStar,
+  MoreHorizontal,
   Scissors,
   Sparkles,
   Timer,
@@ -56,6 +58,7 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
 
   const [viewMode, setViewMode] = useState<'list' | 'timebox'>('list');
   const [selectionMode, setSelectionMode] = useState(false);
+  const [showRadar, setShowRadar] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const tomorrowStr = useMemo(
     () => format(addDays(parseISO(todayStr), 1), 'yyyy-MM-dd'),
@@ -257,7 +260,6 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
       <header className={styles.header}>
         <div className={styles.headerMain}>
           <div className={styles.headingCopy}>
-            <span className={styles.eyebrow}>Günlük akış</span>
             <div className={styles.titleLine}>
               <h1 className={styles.title}>{formatDisplayDate(selectedDate)}</h1>
               {!isCurrentToday && (
@@ -272,7 +274,51 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                 </button>
               )}
             </div>
-            <p className={styles.subTitle}>Bugüne yer aç. Küçük adımlarla ilerle.</p>
+
+            <div className={styles.progressSummaryRow}>
+              {totalCount > 0 ? (
+                <span className={styles.progressRingWrap}>
+                  <svg width="16" height="16" viewBox="0 0 20 20" className={styles.progressRingSvg} aria-hidden="true">
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="7.5"
+                      fill="none"
+                      strokeWidth="2.2"
+                      className={styles.progressRingTrack}
+                    />
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="7.5"
+                      fill="none"
+                      strokeWidth="2.2"
+                      strokeDasharray={2 * Math.PI * 7.5}
+                      strokeDashoffset={2 * Math.PI * 7.5 * (1 - progressPercent / 100)}
+                      className={styles.progressRingBar}
+                    />
+                  </svg>
+                  <span>
+                    {completedCount} / {totalCount} görev tamamlandı · %{Math.round(progressPercent)}
+                  </span>
+                </span>
+              ) : (
+                <span className={styles.progressRingWrap}>Bugün için henüz görev yok</span>
+              )}
+
+              {procrastinatedTasks.length > 0 && (
+                <button
+                  type="button"
+                  className={`${styles.radarTriggerPill} ${showRadar ? styles.radarTriggerPillActive : ''}`}
+                  onClick={() => setShowRadar((prev) => !prev)}
+                  aria-expanded={showRadar}
+                  title="3+ gündür devreden görevleri incele"
+                >
+                  <AlertTriangle size={11} />
+                  <span>{procrastinatedTasks.length} devreden</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className={styles.headerActions}>
@@ -283,7 +329,7 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                 onClick={() => setViewMode('list')}
                 title="Liste görünümü"
               >
-                <List size={15} />
+                <List size={14} />
                 <span>Liste</span>
               </button>
               <button
@@ -292,36 +338,13 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                 onClick={() => setViewMode('timebox')}
                 title="Zaman çizelgesi görünümü"
               >
-                <Clock size={15} />
+                <Clock size={14} />
                 <span>Çizelge</span>
               </button>
             </div>
 
             {!isReadOnly && (
               <>
-                {viewMode === 'list' && totalCount > 0 && (
-                  <button
-                    type="button"
-                    className={`${styles.toolbarButton} ${selectionMode ? styles.toolbarButtonActive : ''}`}
-                    onClick={() => {
-                      setSelectionMode((prev) => !prev);
-                      setSelectedIds([]);
-                    }}
-                    title="Toplu seçim modu"
-                  >
-                    <CheckSquare size={15} />
-                    <span>{selectionMode ? 'Seçimi Bitir' : 'Toplu Seç'}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={styles.toolbarButton}
-                  onClick={() => setIsTemplatesOpen(true)}
-                  title="Hazır rutin şablonu yükle"
-                >
-                  <Sparkles size={15} />
-                  <span>Şablonlar</span>
-                </button>
                 <button
                   type="button"
                   className={`${styles.toolbarButton} ${styles.focusButton}`}
@@ -331,75 +354,72 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                   }}
                   title="Serbest odak sayacı"
                 >
-                  <Timer size={15} />
+                  <Timer size={14} />
                   <span>Odaklan</span>
                 </button>
-                {isCurrentToday && onOpenDailyShutdown && (
-                  <button
-                    type="button"
-                    className={styles.toolbarButton}
-                    onClick={onOpenDailyShutdown}
-                    title="Gün sonu kapanış ritüelini başlat"
-                  >
-                    <MoonStar size={15} />
-                    <span>Kapanış</span>
-                  </button>
-                )}
+
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      type="button"
+                      className={styles.moreMenuBtn}
+                      aria-label="Diğer gün aksiyonları"
+                      title="Şablonlar, toplu seçim ve kapanış"
+                    >
+                      <MoreHorizontal size={16} />
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content className={styles.dropdownContent} align="end" sideOffset={6}>
+                      <DropdownMenu.Item
+                        className={styles.dropdownItem}
+                        onSelect={() => setIsTemplatesOpen(true)}
+                      >
+                        <Sparkles size={14} />
+                        <span>Rutin Şablonları</span>
+                      </DropdownMenu.Item>
+                      {viewMode === 'list' && totalCount > 0 && (
+                        <DropdownMenu.Item
+                          className={styles.dropdownItem}
+                          onSelect={() => {
+                            setSelectionMode((prev) => !prev);
+                            setSelectedIds([]);
+                          }}
+                        >
+                          <CheckSquare size={14} />
+                          <span>{selectionMode ? 'Toplu Seçimi Bitir' : 'Toplu Seç'}</span>
+                        </DropdownMenu.Item>
+                      )}
+                      {isCurrentToday && onOpenDailyShutdown && (
+                        <DropdownMenu.Item
+                          className={styles.dropdownItem}
+                          onSelect={onOpenDailyShutdown}
+                        >
+                          <MoonStar size={14} />
+                          <span>Gün Sonu Kapanışı</span>
+                        </DropdownMenu.Item>
+                      )}
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
               </>
             )}
           </div>
         </div>
-
-        {/* Günün Motivasyon Cümlesi */}
-        {quote && (
-          <div className={styles.quoteContainer}>
-            <div className={styles.quoteTextCol}>
-              <span className={styles.quoteText}>“{quote.text}”</span>
-              <span className={styles.quoteAuthor}>— {quote.author}</span>
-            </div>
-            <button
-              type="button"
-              className={styles.quoteRefreshBtn}
-              onClick={handleNextQuote}
-              title="Başka bir motivasyon sözü göster"
-              aria-label="Başka bir motivasyon sözü göster"
-            >
-              <Sparkles size={14} />
-            </button>
-          </div>
-        )}
       </header>
 
-      {totalCount > 0 && (
-        <section className={styles.progressSection}>
-          <div className={styles.progressTextRow}>
-            <div className={styles.progressCopy}>
-              <span className={styles.progressEyebrow}>Günlük ilerleme</span>
-              <span className={styles.progressCount}>{completedCount} / {totalCount} görev tamamlandı</span>
-            </div>
-            <span className={styles.progressPercent}>%{Math.round(progressPercent)}</span>
-          </div>
-          <div className={styles.progressBarContainer}>
-            <div
-              className={styles.progressBarFill}
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-        </section>
-      )}
-
-      {procrastinatedTasks.length > 0 && (
+      {showRadar && procrastinatedTasks.length > 0 && (
         <section className={styles.procrastinationBanner} aria-label="Erteleme radarı">
           <div className={styles.procrastinationHeader}>
-            <AlertTriangle size={15} />
-            <strong>Erteleme Radarı ({procrastinatedTasks.length})</strong>
-            <span>3+ gündür devreden görevleri küçültmeyi veya havuza almayı dene.</span>
+            <AlertTriangle size={14} />
+            <strong>Devreden Görevler ({procrastinatedTasks.length})</strong>
+            <span>3+ gündür aktarılan işleri küçük bir adıma böl veya havuza al.</span>
           </div>
           <div className={styles.procrastinationList}>
             {procrastinatedTasks.map((t) => (
               <div key={t.id} className={styles.procrastinationItem}>
                 <span className={styles.procrastinationTitle}>
-                  <b>{t.rollover_count}x</b> {t.title}
+                  <b>{t.rollover_count}g</b> {t.title}
                 </span>
                 <div className={styles.procrastinationActions}>
                   <button
@@ -431,7 +451,7 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                       className={styles.radarBtn}
                       onClick={() => setAiBreakdownTaskTitle(t.title)}
                     >
-                      <Sparkles size={12} /> AI Parçala
+                      <Sparkles size={12} /> Parçala
                     </button>
                   )}
                 </div>
@@ -616,6 +636,24 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
             </div>
           )}
         </section>
+      )}
+
+      {quote && (
+        <footer className={styles.quoteContainer}>
+          <div className={styles.quoteTextCol}>
+            <span className={styles.quoteText}>“{quote.text}”</span>
+            <span className={styles.quoteAuthor}>— {quote.author}</span>
+          </div>
+          <button
+            type="button"
+            className={styles.quoteRefreshBtn}
+            onClick={handleNextQuote}
+            title="Başka bir motivasyon sözü göster"
+            aria-label="Başka bir motivasyon sözü göster"
+          >
+            <Sparkles size={13} />
+          </button>
+        </footer>
       )}
 
       {/* Rutin Şablonları Modalı */}

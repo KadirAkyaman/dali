@@ -299,18 +299,18 @@ export const SettingsView: React.FC = () => {
   };
 
   const THEME_OPTIONS: { id: ThemeMode; label: string; bg: string; accent: string; isDark: boolean }[] = [
-    { id: 'dark', label: 'Klasik Koyu', bg: '#171816', accent: '#A69CEB', isDark: true },
+    { id: 'dark', label: 'Klasik Koyu', bg: '#121312', accent: '#6E94FF', isDark: true },
     { id: 'oled', label: 'Saf OLED', bg: '#000000', accent: '#818CF8', isDark: true },
-    { id: 'midnight', label: 'Gece Mavisi', bg: '#0B0F19', accent: '#38BDF8', isDark: true },
-    { id: 'forest', label: 'Zümrüt Ormanı', bg: '#08120C', accent: '#10B981', isDark: true },
-    { id: 'amethyst', label: 'Ametist Moru', bg: '#0E0A19', accent: '#C084FC', isDark: true },
-    { id: 'espresso', label: 'Sıcak Espresso', bg: '#14100D', accent: '#D97706', isDark: true },
-    { id: 'light', label: 'Minimalist Açık', bg: '#F7F7F5', accent: '#8C83D8', isDark: false },
-    { id: 'sage', label: 'Adaçayı Yeşili', bg: '#F4F6F4', accent: '#558B6E', isDark: false },
-    { id: 'slate', label: 'Nordic Mavi', bg: '#F3F5F7', accent: '#4F7296', isDark: false },
-    { id: 'peach', label: 'Şeftali', bg: '#F8F5F3', accent: '#C86D51', isDark: false },
-    { id: 'mocha', label: 'Sıcak Kahve', bg: '#F6F4F2', accent: '#876751', isDark: false },
-    { id: 'system', label: 'Sistem Tercihi', bg: '#252624', accent: '#A69CEB', isDark: false },
+    { id: 'midnight', label: 'Gece Mavisi', bg: '#0A0F1A', accent: '#38BDF8', isDark: true },
+    { id: 'forest', label: 'Zümrüt Ormanı', bg: '#07110B', accent: '#10B981', isDark: true },
+    { id: 'amethyst', label: 'Ametist Moru', bg: '#0D0918', accent: '#C084FC', isDark: true },
+    { id: 'espresso', label: 'Sıcak Espresso', bg: '#130F0C', accent: '#E58D2B', isDark: true },
+    { id: 'light', label: 'Minimalist Açık', bg: '#F8F8F7', accent: '#2F5BE7', isDark: false },
+    { id: 'sage', label: 'Adaçayı Yeşili', bg: '#F2F5F2', accent: '#3F7D5C', isDark: false },
+    { id: 'slate', label: 'Nordic Mavi', bg: '#F1F4F8', accent: '#3D6691', isDark: false },
+    { id: 'peach', label: 'Şeftali', bg: '#F8F3F0', accent: '#BF5B3E', isDark: false },
+    { id: 'mocha', label: 'Sıcak Kahve', bg: '#F5F2EE', accent: '#7D5D46', isDark: false },
+    { id: 'system', label: 'Sistem Tercihi', bg: '#1C1D1B', accent: '#6E94FF', isDark: false },
   ];
 
   return (

@@ -15,15 +15,18 @@
   flex-wrap: wrap;
 }
 
-/* Hero Countdown Spotlight — Calm Editorial Card */
+/* Hero Countdown Spotlight — Frosted Apple Glass Card */
 .heroCard {
   position: relative;
   overflow: hidden;
   padding: 20px 24px;
   border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--glass-card);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--glass-border-strong);
   border-left: 3px solid var(--hero-color, var(--accent));
+  box-shadow: var(--glass-specular), var(--shadow-card);
   display: flex;
   align-items: center;
   justify-content: space-between;

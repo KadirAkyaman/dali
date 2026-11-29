@@ -11,13 +11,28 @@
 .metricsGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 0;
+  background: var(--glass-card);
+  backdrop-filter: var(--blur-subtle);
+  -webkit-backdrop-filter: var(--blur-subtle);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--shadow-card);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
 }
 
 .metricCard {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+.metricCard:not(:last-child) {
+  border-right: 1px solid var(--glass-border) !important;
 }
 
 .metricLabel {

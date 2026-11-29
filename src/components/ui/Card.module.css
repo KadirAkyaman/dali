@@ -1,18 +1,23 @@
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--glass-card);
+  backdrop-filter: var(--blur-subtle);
+  -webkit-backdrop-filter: var(--blur-subtle);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--shadow-card);
   border-radius: var(--radius-lg);
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+  transition: border-color var(--transition-fast), background var(--transition-fast),
+    transform var(--transition-fast);
 }
 
 .elevated {
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-subtle);
+  background: var(--glass-elevated);
+  border-color: var(--glass-border-strong);
+  box-shadow: var(--glass-specular), var(--shadow-subtle);
 }
 
 .interactive:hover {
-  border-color: var(--border-focus);
-  background: var(--surface-elevated);
+  border-color: var(--glass-border-strong);
+  background: var(--glass-elevated);
 }
 
 .pad_none {

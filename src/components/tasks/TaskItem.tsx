@@ -429,10 +429,6 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                 {project && (
                   <span
                     className={styles.projectBadge}
-                    style={{
-                      borderColor: `${project.color}50`,
-                      backgroundColor: `${project.color}15`,
-                    }}
                     title={`Proje: ${project.name} (${project.area})`}
                   >
                     <span className={styles.projectBadgeDot} style={{ backgroundColor: project.color }} />
@@ -469,10 +465,10 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                           : 'Hatırlatıcı saati'
                       }
                     >
-                      <Clock size={11} strokeWidth={2} />
+                      <Clock size={11} strokeWidth={1.8} />
                       <span>
                         {formatTimeLabel(task.reminder_at)}
-                        {task.remind_before_minutes ? ` (-${task.remind_before_minutes}d)` : ''}
+                        {task.remind_before_minutes ? ` -${task.remind_before_minutes}d` : ''}
                       </span>
                     </span>
                   )}
@@ -484,15 +480,21 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                   )}
 
                   {task.recurrence_rule_id && (
-                    <span className={styles.recurrenceBadge} title="Tekrarlanan görev">
-                      <RotateCw size={10} strokeWidth={2} />
-                      <span>Tekrarlanan</span>
+                    <span className={styles.recurrenceBadge} title="Tekrarlanan görev" aria-label="Tekrarlanan görev">
+                      <RotateCw size={11} strokeWidth={1.8} />
                     </span>
                   )}
 
                   {task.rollover_count > 0 && (
-                    <span className={styles.rolloverBadge} title={`${task.rollover_count} kez aktarıldı`}>
-                      {task.rollover_count === 1 ? 'Dünden aktarıldı' : `${task.rollover_count}x aktarıldı`}
+                    <span
+                      className={styles.rolloverBadge}
+                      title={
+                        task.rollover_count === 1
+                          ? 'Dünden aktarıldı'
+                          : `${task.rollover_count} gündür devrediyor`
+                      }
+                    >
+                      · {task.rollover_count}g
                     </span>
                   )}
                 </div>

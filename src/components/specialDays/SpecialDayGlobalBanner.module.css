@@ -12,17 +12,20 @@
   justify-content: space-between;
   gap: 12px;
   padding: 9px 14px;
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--sd-color, var(--accent)) 10%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--sd-color, var(--accent)) 32%, var(--border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--sd-color, var(--accent)) 10%, var(--glass-card));
+  backdrop-filter: var(--blur-subtle);
+  -webkit-backdrop-filter: var(--blur-subtle);
+  border: 1px solid color-mix(in srgb, var(--sd-color, var(--accent)) 28%, var(--glass-border));
+  box-shadow: var(--glass-specular), var(--shadow-subtle);
   cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition: transform 200ms var(--ease-spring), border-color var(--transition-fast);
   text-align: left;
   width: 100%;
 }
 
 .upcomingBanner:hover {
-  transform: translateY(-1px);
+  transform: scale(1.006);
   border-color: var(--sd-color, var(--accent));
 }
 

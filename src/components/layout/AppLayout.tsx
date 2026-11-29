@@ -84,7 +84,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         <main className={styles.contentWrapper}>
           <div className={styles.content}>
             <SpecialDayGlobalBanner onOpenSpecialDays={() => handleTabChange('special_days')} />
-            {children}
+            <div key={activeTab} className={styles.viewStage}>
+              {children}
+            </div>
             <div className={styles.bottomSpacer} />
           </div>
           {feedback && (

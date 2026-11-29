@@ -12,9 +12,9 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
       render(<App />);
     });
 
-    expect(screen.getByText('dali')).toBeInTheDocument();
+    expect(screen.getByText('Dali')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Günlük Akış|Bugün/i })).toBeInTheDocument();
-    expect(screen.getByText(/Bugüne yer aç/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /görev ekle/i })).toBeInTheDocument();
   });
 
   it('yeni görev ekleme, tamamlama ve ilerleme çubuğu akışını sorunsuz çalıştırır', async () => {
@@ -150,7 +150,7 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
 
     await waitFor(() => {
       expect(screen.getByText('Her gün 20 sayfa kitap oku')).toBeInTheDocument();
-      expect(screen.getByText('Tekrarlanan')).toBeInTheDocument();
+      expect(screen.getByLabelText('Tekrarlanan görev')).toBeInTheDocument();
     });
   });
 

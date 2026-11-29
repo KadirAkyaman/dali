@@ -368,32 +368,32 @@
 /* System Dark Fallback */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='sage']):not([data-theme='slate']):not([data-theme='peach']):not([data-theme='mocha']) {
-    --app-bg: #131413;
-    --surface: #1B1C1A;
-    --surface-elevated: #222320;
-    --surface-subtle: #252623;
-    --surface-hover: #2E302C;
+    --app-bg: #121312;
+    --surface: #181918;
+    --surface-elevated: #1E201E;
+    --surface-subtle: #222422;
+    --surface-hover: #2A2C29;
     --surface-highlight: rgba(255, 255, 255, 0.04);
-    --glass-bg: rgba(27, 28, 26, 0.86);
-    --text-primary: #F2F2EE;
-    --text-secondary: #A9ABA3;
-    --text-tertiary: #7A7D75;
-    --border: #2C2E2A;
-    --border-focus: #454842;
-    --accent: #9C91F0;
-    --accent-hover: #B0A6F5;
-    --accent-contrast: #12111C;
-    --accent-soft: rgba(156, 145, 240, 0.14);
-    --accent-soft-hover: rgba(156, 145, 240, 0.22);
-    --focus-ring: rgba(156, 145, 240, 0.28);
-    --success: #70B48D;
-    --success-soft: rgba(112, 180, 141, 0.14);
-    --warning: #DFA663;
-    --warning-soft: rgba(223, 166, 99, 0.14);
-    --danger: #E07D7E;
-    --danger-soft: rgba(224, 125, 126, 0.14);
+    --glass-bg: rgba(24, 25, 24, 0.84);
+    --text-primary: #F1F1EE;
+    --text-secondary: #A3A69F;
+    --text-tertiary: #72756F;
+    --border: #262825;
+    --border-focus: #3D403B;
+    --accent: #6E94FF;
+    --accent-hover: #87A7FF;
+    --accent-contrast: #0D111C;
+    --accent-soft: rgba(110, 148, 255, 0.14);
+    --accent-soft-hover: rgba(110, 148, 255, 0.22);
+    --focus-ring: rgba(110, 148, 255, 0.28);
+    --success: #64B387;
+    --success-soft: rgba(100, 179, 135, 0.14);
+    --warning: #DDA35D;
+    --warning-soft: rgba(221, 163, 93, 0.14);
+    --danger: #E07879;
+    --danger-soft: rgba(224, 120, 121, 0.14);
     --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28);
-    --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.26);
+    --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.24);
     --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--border);
     --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.65);
   }

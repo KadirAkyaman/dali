@@ -53,20 +53,22 @@
 }
 
 .inputCard {
-  background: var(--surface);
-  border: 1px solid var(--border-focus);
+  background: var(--glass-elevated);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--glass-specular), var(--shadow-popover);
   padding: 15px;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  animation: slideDown 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: applePopIn 200ms var(--ease-spring);
 }
 
 .inputCard:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-card);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--glass-specular), 0 0 0 3px var(--focus-ring), var(--shadow-popover);
 }
 
 .inputMainRow {
@@ -76,10 +78,10 @@
 }
 
 .dummyCheckbox {
-  width: 20px;
-  height: 20px;
-  border-radius: 7px;
-  border: 1.6px dashed var(--border-focus);
+  width: 19px;
+  height: 19px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--border-focus);
   flex-shrink: 0;
 }
 

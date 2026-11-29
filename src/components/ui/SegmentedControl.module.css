@@ -1,26 +1,28 @@
 .group {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   padding: 3px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  background: var(--glass-panel);
+  backdrop-filter: var(--blur-subtle);
+  -webkit-backdrop-filter: var(--blur-subtle);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-full);
 }
 
 .item {
-  height: 30px;
+  height: 29px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 11px;
-  border-radius: calc(var(--radius-md) - 3px);
+  padding: 0 12px;
+  border-radius: var(--radius-full);
   font-size: var(--text-xs);
   font-weight: var(--font-semibold);
   color: var(--text-secondary);
   white-space: nowrap;
   transition: background var(--transition-fast), color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    box-shadow var(--transition-fast), transform var(--transition-fast);
 }
 
 .item:hover {
@@ -28,7 +30,7 @@
 }
 
 .itemActive {
-  background: var(--surface);
+  background: var(--glass-elevated);
   color: var(--text-primary);
-  box-shadow: var(--shadow-subtle);
+  box-shadow: var(--glass-specular), var(--shadow-subtle);
 }
