@@ -58,6 +58,7 @@ interface TaskItemProps {
   onStartFocus?: (task: Task) => void;
   onMoveUp?: (index: number) => void;
   onMoveDown?: (index: number) => void;
+  onPointerDragStart?: (index: number, clientY: number) => void;
   onDragStart?: (index: number) => void;
   onDragOver?: (index: number) => void;
   onDrop?: (index: number) => void;
@@ -82,6 +83,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   onStartFocus,
   onMoveUp,
   onMoveDown,
+  onPointerDragStart,
   onDragStart,
   onDragOver,
   onDrop,
@@ -212,15 +214,23 @@ export const TaskItem: React.FC<TaskItemProps> = ({
 
   return (
     <div
+      data-task-row-index={index}
       style={{ display: 'flex', flexDirection: 'column', width: '100%' }}
       className={isDragging ? styles.dragging : ''}
     >
       <div
         className={`${styles.taskItem} ${isDragOver ? styles.dragOver : ''}`}
-        draggable={!isReadOnly && !isEditing}
+        onPointerDown={(e) => {
+          if (isReadOnly || isEditing || e.button !== 0 || !onPointerDragStart) return;
+          const target = e.target as HTMLElement;
+          if (target.closest('button, input, textarea, select, a, label, [role="button"]')) {
+            return;
+          }
+          onPointerDragStart(index, e.clientY);
+        }}
+        draggable={false}
         onDragStart={(e) => {
-          e.dataTransfer.setData('text/plain', String(index));
-          e.dataTransfer.effectAllowed = 'move';
+          e.preventDefault();
           onDragStart && onDragStart(index);
         }}
         onDragEnd={() => {
@@ -229,13 +239,11 @@ export const TaskItem: React.FC<TaskItemProps> = ({
         onDragEnter={(e) => {
           if (!isReadOnly) {
             e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
           }
         }}
         onDragOver={(e) => {
           if (!isReadOnly) {
             e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
             onDragOver && onDragOver(index);
           }
         }}
@@ -250,6 +258,11 @@ export const TaskItem: React.FC<TaskItemProps> = ({
           <div className={styles.dragControls}>
             <div
               className={styles.dragHandle}
+              onPointerDown={(e) => {
+                if (e.button !== 0 || !onPointerDragStart) return;
+                e.stopPropagation();
+                onPointerDragStart(index, e.clientY);
+              }}
               title="Sıralamak için basılı tutup sürükleyin"
             >
               <GripVertical size={13} style={{ pointerEvents: 'none' }} />

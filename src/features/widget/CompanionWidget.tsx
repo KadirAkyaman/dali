@@ -14,7 +14,6 @@ import * as Popover from '@radix-ui/react-popover';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import { useTasks } from '../../app/providers/TaskProvider';
-import { useTheme } from '../../app/providers/ThemeProvider';
 import { useFocus } from '../../app/providers/FocusProvider';
 import { formatDisplayDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
@@ -23,15 +22,6 @@ import styles from './CompanionWidget.module.css';
 interface CompanionWidgetProps {
   onExpandToFull: () => void;
 }
-
-const DARK_THEME_IDS = new Set([
-  'dark',
-  'oled',
-  'midnight',
-  'forest',
-  'amethyst',
-  'espresso',
-]);
 
 const WIDGET_SIZES = [
   { id: 'small', label: 'Küçük', width: 300, height: 420 },
@@ -53,7 +43,6 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
     addTask,
     refreshTasks,
   } = useTasks();
-  const { resolvedTheme } = useTheme();
   const focus = useFocus();
   const [remoteFocus, setRemoteFocus] = useState<{
     isRunning: boolean;
@@ -97,11 +86,16 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
     : null;
 
   useEffect(() => {
+    void refreshTasks();
+    // Only refresh once on widget mount; live cross-window sync handles subsequent updates
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     if (selectedDate !== todayStr) {
       setSelectedDate(todayStr);
     }
-    refreshTasks();
-  }, [todayStr, selectedDate, setSelectedDate, refreshTasks]);
+  }, [todayStr, selectedDate, setSelectedDate]);
 
   useEffect(() => {
     if (settings.widget_opacity) {
@@ -244,10 +238,7 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
     await invokeTauri('close_window');
   };
 
-  const isDarkTheme = DARK_THEME_IDS.has(resolvedTheme);
-  const widgetBg = isDarkTheme
-    ? `color-mix(in srgb, var(--surface) ${opacity}%, transparent)`
-    : `rgba(255, 255, 255, ${opacity / 100})`;
+  const widgetBg = `color-mix(in srgb, var(--surface) ${opacity}%, transparent)`;
 
   // ==========================================
   // ULTRA-MINI BAR MODU RENDER

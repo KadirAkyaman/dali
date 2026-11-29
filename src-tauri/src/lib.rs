@@ -120,6 +120,8 @@ fn open_widget_window(app: AppHandle) -> Result<(), String> {
         .title("Dali Mini Widget")
         .inner_size(340.0, 520.0)
         .decorations(false)
+        .transparent(true)
+        .shadow(false)
         .resizable(true)
         .always_on_top(true)
         .build()
@@ -140,27 +142,49 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
         focus_main_window(app);
         return Err("Uygulama PIN ile kilitli. Önce kilidi açın.".to_string());
     }
+
+    let monitor = app
+        .get_webview_window("main")
+        .and_then(|w| w.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    let work_area = monitor.map(|m| *m.work_area());
+
     if let Some(win) = app.get_webview_window("quick-capture") {
+        if let Some(area) = work_area {
+            let _ = win.set_position(tauri::Position::Physical(area.position));
+            let _ = win.set_size(tauri::Size::Physical(area.size));
+        }
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_always_on_top(true);
         let _ = win.set_focus();
+        let _ = win.emit("dali://capture-opened", ());
         return Ok(());
     }
 
-    WebviewWindowBuilder::new(
+    let win = WebviewWindowBuilder::new(
         app,
         "quick-capture",
         WebviewUrl::App("index.html?mode=capture".into()),
     )
     .title("Dali Hızlı Ekle")
-    .inner_size(600.0, 320.0)
     .decorations(false)
+    .transparent(true)
+    .shadow(false)
     .resizable(false)
     .always_on_top(true)
-    .center()
+    .skip_taskbar(true)
+    .visible(false)
     .build()
     .map_err(|e| e.to_string())?;
+
+    if let Some(area) = work_area {
+        let _ = win.set_position(tauri::Position::Physical(area.position));
+        let _ = win.set_size(tauri::Size::Physical(area.size));
+    }
+    let _ = win.show();
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_focus();
     Ok(())
 }
 

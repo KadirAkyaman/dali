@@ -169,30 +169,36 @@ const DaliApp: React.FC = () => {
     }
   }, [windowMode, isSingleWindowWidget]);
 
-  const [wasMaxBeforeCapture, setWasMaxBeforeCapture] = useState(false);
+  const [captureSessionSeq, setCaptureSessionSeq] = useState(0);
+
+  useEffect(() => {
+    if (windowMode !== 'capture' || !isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    listen('dali://capture-opened', () => {
+      setCaptureSessionSeq((s) => s + 1);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [windowMode]);
 
   const handleOpenQuickCapture = useCallback(async () => {
-    setIsQuickCaptureOpen(true);
     if (isTauri()) {
       try {
-        const wasMax = await invoke<boolean>('enter_capture_overlay');
-        setWasMaxBeforeCapture(Boolean(wasMax));
+        await invoke('open_quick_capture_window');
+        return;
       } catch {
-        // web fallback
+        // fallback to in-app overlay
       }
     }
+    setIsQuickCaptureOpen(true);
   }, []);
 
   const handleCloseQuickCapture = useCallback(async () => {
     setIsQuickCaptureOpen(false);
-    if (isTauri()) {
-      try {
-        await invoke('exit_capture_overlay', { wasMaximized: wasMaxBeforeCapture });
-      } catch {
-        // web fallback
-      }
-    }
-  }, [wasMaxBeforeCapture]);
+  }, []);
 
   // Tauri Global Shortcut Event Dinleyicileri (Ctrl+Space)
   useEffect(() => {
@@ -284,6 +290,7 @@ const DaliApp: React.FC = () => {
   if (windowMode === 'capture') {
     return (
       <QuickCaptureModal
+        key={captureSessionSeq}
         isOpen={true}
         standalone={true}
         todayStr={todayStr}

@@ -151,37 +151,93 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
     await reorderTasks(reordered.map((t) => t.id));
   };
 
-  const handleDrop = async (targetIndex: number) => {
-    if (draggedIndex === null || draggedIndex === targetIndex) {
-      setDraggedIndex(null);
-      setDragOverIndex(null);
-      return;
-    }
-
-    const draggedTask = displayedTasks[draggedIndex];
+  const reorderByDisplayIndices = async (sourceIndex: number, targetIndex: number) => {
+    if (sourceIndex === targetIndex) return;
+    const draggedTask = displayedTasks[sourceIndex];
     const targetTask = displayedTasks[targetIndex];
-    if (!draggedTask || !targetTask) {
-      setDraggedIndex(null);
-      setDragOverIndex(null);
-      return;
-    }
+    if (!draggedTask || !targetTask) return;
 
     const idxA = sortedTasks.findIndex((t) => t.id === draggedTask.id);
     const idxB = sortedTasks.findIndex((t) => t.id === targetTask.id);
-    if (idxA === -1 || idxB === -1) {
-      setDraggedIndex(null);
-      setDragOverIndex(null);
-      return;
-    }
+    if (idxA === -1 || idxB === -1) return;
 
     const reordered = [...sortedTasks];
     const [movedItem] = reordered.splice(idxA, 1);
     reordered.splice(idxB, 0, movedItem);
+    await reorderTasks(reordered.map((t) => t.id));
+  };
 
+  const handlePointerDragStart = (sourceIndex: number, startY: number) => {
+    let active = false;
+    let currentTarget: number | null = null;
+    const prevUserSelect = document.body.style.userSelect;
+
+    const computeTargetFromY = (clientY: number): number | null => {
+      const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-task-row-index]'));
+      if (rows.length === 0) return null;
+      let bestIdx = sourceIndex;
+      let bestDist = Infinity;
+      for (const row of rows) {
+        const idxAttr = row.getAttribute('data-task-row-index');
+        if (idxAttr === null) continue;
+        const rowIdx = parseInt(idxAttr, 10);
+        if (Number.isNaN(rowIdx)) continue;
+        const rect = row.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        const dist = Math.abs(clientY - midY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = rowIdx;
+        }
+      }
+      return bestIdx;
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (!active && Math.abs(ev.clientY - startY) >= 5) {
+        active = true;
+        document.body.style.userSelect = 'none';
+        setDraggedIndex(sourceIndex);
+      }
+      if (!active) return;
+      const nextTarget = computeTargetFromY(ev.clientY);
+      currentTarget = nextTarget;
+      setDragOverIndex(nextTarget !== null && nextTarget !== sourceIndex ? nextTarget : null);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      document.body.style.userSelect = prevUserSelect;
+      setDraggedIndex(null);
+      setDragOverIndex(null);
+    };
+
+    const onUp = () => {
+      const wasActive = active;
+      const target = currentTarget;
+      cleanup();
+      if (wasActive && target !== null && target !== sourceIndex) {
+        void reorderByDisplayIndices(sourceIndex, target);
+      }
+    };
+
+    const onCancel = () => {
+      cleanup();
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+  };
+
+  const handleDrop = async (targetIndex: number) => {
+    const src = draggedIndex;
     setDraggedIndex(null);
     setDragOverIndex(null);
-
-    await reorderTasks(reordered.map((t) => t.id));
+    if (src === null || src === targetIndex) return;
+    await reorderByDisplayIndices(src, targetIndex);
   };
 
   const handleApplyTemplate = async (
@@ -462,6 +518,7 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                 }}
                 onMoveUp={handleMoveUp}
                 onMoveDown={handleMoveDown}
+                onPointerDragStart={handlePointerDragStart}
                 onDragStart={handleDragStart}
                 onDragOver={handleDragOver}
                 onDrop={handleDrop}
@@ -539,6 +596,7 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                     onStartFocus={(t) => { setFocusTask(t); setIsFocusModalOpen(true); }}
                     onMoveUp={handleMoveUp}
                     onMoveDown={handleMoveDown}
+                    onPointerDragStart={handlePointerDragStart}
                     onDragStart={handleDragStart}
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}

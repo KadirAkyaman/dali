@@ -26,7 +26,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   isOpen,
   todayStr,
   onClose,
-  standalone = false,
+  standalone: _standalone = false,
   onAddTask,
 }) => {
   const [captureMode, setCaptureMode] = useState<'task' | 'note'>('task');
@@ -45,9 +45,22 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       setIcon('');
       setPriority('');
       setIsDatePopoverOpen(false);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      setTimeout(() => inputRef.current?.focus(), 40);
     }
   }, [isOpen, todayStr]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown, true);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown, true);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -113,8 +126,8 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 
   return (
     <div
-      className={standalone ? styles.standaloneWrap : styles.backdrop}
-      onClick={standalone ? undefined : onClose}
+      className={styles.backdrop}
+      onClick={onClose}
     >
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         {/* Mod Seçici (Görev / Not) */}
