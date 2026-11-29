@@ -30,6 +30,8 @@ import { PinLockOverlay } from '../components/security/PinLockOverlay';
 import { OnboardingModal } from '../components/onboarding/OnboardingModal';
 import { DailyShutdownModal } from '../components/rituals/DailyShutdownModal';
 import { WeeklyReviewModal } from '../components/rituals/WeeklyReviewModal';
+import { UpdatePromptModal } from '../components/ui/UpdatePromptModal';
+import { UpdaterService } from '../services/updaterService';
 
 const DaliApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
@@ -96,7 +98,32 @@ const DaliApp: React.FC = () => {
   const [pinUnlocked, setPinUnlocked] = useState(false);
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [hasAutoCheckedOnboarding, setHasAutoCheckedOnboarding] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<{
+    version: string;
+    notes?: string;
+  } | null>(null);
   const isPinLocked = Boolean(settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked);
+
+  useEffect(() => {
+    if (windowMode !== 'main' || !isTauri()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      UpdaterService.checkForUpdates()
+        .then((res) => {
+          if (!cancelled && res.available && res.version) {
+            setAvailableUpdate({
+              version: res.version,
+              notes: res.notes,
+            });
+          }
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [windowMode]);
 
   useEffect(() => {
     if (!settings.pin_lock_enabled || !settings.pin_hash) {
@@ -421,6 +448,15 @@ const DaliApp: React.FC = () => {
         <PinLockOverlay
           pinHash={settings.pin_hash}
           onUnlock={() => setPinUnlocked(true)}
+        />
+      )}
+
+      {availableUpdate && (
+        <UpdatePromptModal
+          isOpen={Boolean(availableUpdate)}
+          version={availableUpdate.version}
+          notes={availableUpdate.notes}
+          onClose={() => setAvailableUpdate(null)}
         />
       )}
     </AppLayout>
