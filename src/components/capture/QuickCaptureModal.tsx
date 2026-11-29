@@ -52,7 +52,10 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const onGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      const isToggleKey =
+        (e.ctrlKey || e.metaKey) &&
+        (e.code === 'Space' || e.key === ' ' || (e.code === 'Period' && !e.shiftKey && !e.altKey));
+      if (e.key === 'Escape' || isToggleKey) {
         e.preventDefault();
         e.stopPropagation();
         onClose();

@@ -179,15 +179,28 @@ const DaliApp: React.FC = () => {
 
   const lastQuickToggleRef = useRef(0);
 
-  const toggleInAppQuickCapture = useCallback((forceOpen?: boolean) => {
+  const toggleInAppQuickCapture = useCallback(async (forceOpen?: boolean) => {
     const now = Date.now();
     if (now - lastQuickToggleRef.current < 220) return;
     lastQuickToggleRef.current = now;
+
+    if (isTauri() && windowMode === 'main') {
+      try {
+        if (forceOpen === false) {
+          await invoke('close_quick_capture_window');
+        } else {
+          await invoke('open_quick_capture_window');
+        }
+        return;
+      } catch {
+        // Fallback to in-app Spotlight modal
+      }
+    }
     setIsQuickCaptureOpen((prev) => (typeof forceOpen === 'boolean' ? forceOpen : !prev));
-  }, []);
+  }, [windowMode]);
 
   const handleOpenQuickCapture = useCallback(() => {
-    toggleInAppQuickCapture(true);
+    void toggleInAppQuickCapture(true);
   }, [toggleInAppQuickCapture]);
 
   const handleCloseQuickCapture = useCallback(() => {

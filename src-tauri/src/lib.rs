@@ -9,7 +9,7 @@ use std::time::Duration;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    window::Color,
+    window::{Color, Effect, EffectState, EffectsBuilder},
     AppHandle, Emitter, LogicalSize, Manager, Size, State, WebviewUrl, WebviewWindowBuilder,
     Window, WindowEvent,
 };
@@ -185,8 +185,27 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
         return Err("Uygulama PIN ile kilitli. Önce kilidi açın.".to_string());
     }
 
+    let monitor = app
+        .get_webview_window("main")
+        .and_then(|w| w.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+
+    let apply_fullscreen_blur_geometry = |win: &tauri::WebviewWindow| {
+        if let Some(ref m) = monitor {
+            let _ = win.set_position(tauri::Position::Physical(*m.position()));
+            let _ = win.set_size(tauri::Size::Physical(*m.size()));
+        }
+        let _ = win.set_effects(
+            EffectsBuilder::new()
+                .effect(Effect::Acrylic)
+                .state(EffectState::Active)
+                .color(Color(6, 8, 14, 175))
+                .build(),
+        );
+    };
+
     if let Some(win) = app.get_webview_window("quick-capture") {
-        let _ = win.center();
+        apply_fullscreen_blur_geometry(&win);
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_always_on_top(true);
@@ -201,17 +220,14 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
         WebviewUrl::App("index.html?mode=capture".into()),
     )
     .title("Dali Hızlı Ekle")
-    .inner_size(620.0, 420.0)
-    .center()
     .decorations(false)
     .transparent(true)
-    .background_color(Color(0, 0, 0, 0))
+    .background_color(Color(6, 8, 14, 175))
     .shadow(false)
     .resizable(false)
     .always_on_top(true)
     .skip_taskbar(true)
-    .visible(true)
-    .focused(true)
+    .visible(false)
     .build();
 
     let win = match built {
@@ -231,6 +247,7 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
         }
     });
 
+    apply_fullscreen_blur_geometry(&win);
     let _ = win.show();
     let _ = win.set_always_on_top(true);
     let _ = win.set_focus();
@@ -820,18 +837,10 @@ pub fn run() {
                                 return;
                             }
                         }
-                        let main_focused = app
-                            .get_webview_window("main")
-                            .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
-                            .unwrap_or(false);
-                        if main_focused {
-                            let _ = app.emit("trigger-quick-capture", ());
-                        } else {
-                            let handle = app.clone();
-                            tauri::async_runtime::spawn(async move {
-                                let _ = show_or_create_capture_window(&handle);
-                            });
-                        }
+                        let handle = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let _ = show_or_create_capture_window(&handle);
+                        });
                     }
                 })
                 .build(),
@@ -964,6 +973,15 @@ pub fn run() {
                 .build(app)?;
 
             spawn_background_reminder_loop(app.handle().clone());
+
+            if let Some(main_win) = app.get_webview_window("main") {
+                let main_app = app.handle().clone();
+                main_win.on_window_event(move |event| {
+                    if let WindowEvent::Focused(true) = event {
+                        hide_capture_window(&main_app);
+                    }
+                });
+            }
 
             Ok(())
         })

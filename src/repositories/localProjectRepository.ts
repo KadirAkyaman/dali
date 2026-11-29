@@ -3,38 +3,17 @@ import { persistCollection } from '../services/storageBridge';
 
 const STORAGE_KEY = 'dali_projects';
 
-const DEFAULT_PROJECTS: Project[] = [
-  {
-    id: 'proj-dali',
-    name: 'Dali Uygulaması',
-    color: '#8C83D8',
-    area: 'İş',
-    description: 'Minimalist kişisel günlük çalışma planlayıcısı geliştirmesi.',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'proj-personal',
-    name: 'Kişisel Gelişim & Sağlık',
-    color: '#10B981',
-    area: 'Kişisel',
-    description: 'Günlük alışkanlıklar, kitap okuma ve sağlık hedefleri.',
-    created_at: new Date().toISOString(),
-  },
-];
-
 export class LocalProjectRepository {
   getProjects(): Project[] {
     try {
       const data = localStorage.getItem(STORAGE_KEY);
       if (data) {
         const parsed = JSON.parse(data);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
-      const initial = JSON.parse(JSON.stringify(DEFAULT_PROJECTS));
-      this.saveProjects(initial);
-      return initial;
+      return [];
     } catch {
-      return JSON.parse(JSON.stringify(DEFAULT_PROJECTS));
+      return [];
     }
   }
 

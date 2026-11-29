@@ -1,15 +1,18 @@
+/* Apple Frosted Glass Mini Widget & Mini Bar */
 .widgetContainer {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding: var(--space-3) var(--space-4);
+  padding: 12px 14px 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 10px;
   user-select: none;
   overflow: hidden;
+  background-image: var(--canvas-aura);
   border-radius: var(--radius-lg);
   border: 1px solid var(--glass-border-strong);
   backdrop-filter: var(--blur-glass);
@@ -17,12 +20,21 @@
   box-shadow: var(--glass-specular), var(--shadow-modal);
 }
 
+.widgetTopSection {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .widgetHeader {
-  height: 32px;
+  height: 34px;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--glass-border);
   -webkit-app-region: drag;
   cursor: grab;
 }
@@ -30,22 +42,45 @@
 .brandGroup {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 7px;
   -webkit-app-region: no-drag;
 }
 
-.brandDot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
+.brandMark {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
 }
 
 .brandText {
-  font-size: var(--text-sm);
-  font-weight: var(--font-semibold);
-  letter-spacing: -0.02em;
+  font-size: 13.5px;
+  font-weight: var(--font-bold);
+  letter-spacing: -0.025em;
   color: var(--text-primary);
+}
+
+.focusPill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: var(--font-semibold);
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.miniProgressBadge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: var(--font-semibold);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .headerControls {
@@ -58,139 +93,315 @@
 .controlButton {
   width: 26px;
   height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   color: var(--text-secondary);
   border-radius: var(--radius-xs);
-  transition: all var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
   background: transparent;
   cursor: pointer;
 }
 
 .controlButton:hover {
-  background-color: var(--surface-subtle);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   color: var(--text-primary);
 }
 
 .controlButtonActive {
   color: var(--accent);
-  background-color: var(--accent-soft);
+  background: var(--accent-soft);
 }
 
 .closeButton:hover {
-  background-color: var(--danger-soft);
+  background: var(--danger-soft);
   color: var(--danger);
 }
 
+.dateHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
 .dateTitle {
-  font-size: var(--text-base);
-  font-weight: var(--font-semibold);
+  font-size: 15.5px;
+  font-weight: var(--font-bold);
+  letter-spacing: -0.025em;
   color: var(--text-primary);
-  margin-top: var(--space-3);
+}
+
+.ringBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--font-semibold);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ringSvg {
+  transform: rotate(-90deg);
+}
+
+.ringTrack {
+  stroke: var(--glass-border-strong);
+}
+
+.ringBar {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 400ms var(--ease-apple);
+}
+
+.taskList {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 10px;
+  padding-right: 2px;
+  overflow-y: auto;
+}
+
+.widgetTaskRow {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  border-bottom-color: var(--glass-border);
+  background: transparent;
+  font-size: 12.5px;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.widgetTaskRow:hover {
+  background: var(--glass-card);
+  border-color: var(--glass-border);
+}
+
+.widgetTaskRowDone {
+  opacity: 0.58;
+}
+
+.widgetTaskCheck,
+.miniBarCheck {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: transparent;
+  border: 1.5px solid var(--border-focus);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms var(--ease-spring);
+}
+
+.widgetTaskCheck:hover,
+.miniBarCheck:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: scale(1.08);
+}
+
+.widgetTaskCheckDone {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.widgetTaskTitle {
+  min-width: 0;
+  flex: 1;
+  color: var(--text-primary);
+  font-weight: var(--font-medium);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.widgetTaskTitleDone {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+.widgetTaskIcon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.widgetTaskTime {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.widgetPriority {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+}
+
+.priorityLow { background: var(--accent); }
+.priorityMedium { background: var(--warning); }
+.priorityHigh { background: var(--danger); }
+
+.emptyState {
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  padding: 28px 12px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--glass-border-strong);
+}
+
+.widgetBottomCluster {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .miniQuote {
-  font-size: var(--text-2xs);
-  font-style: italic;
-  color: var(--text-secondary);
-  line-height: 1.35;
-  margin-top: 4px;
-  margin-bottom: 2px;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  line-height: 1.4;
+  padding-top: 6px;
+  border-top: 1px solid var(--glass-border);
   cursor: pointer;
   transition: color var(--transition-fast);
 }
 
 .miniQuote:hover {
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
 
 .miniQuoteAuthor {
-  font-style: normal;
-  color: var(--text-tertiary);
-}
-
-.progressRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--text-2xs);
-  color: var(--text-secondary);
-  margin-top: var(--space-2);
-  margin-bottom: var(--space-1);
-}
-
-.miniProgressBar {
-  width: 100%;
-  height: 3px;
-  background-color: var(--border);
-  border-radius: var(--radius-full);
-  overflow: hidden;
-}
-
-.miniProgressFill {
-  height: 100%;
-  background-color: var(--success);
-  border-radius: var(--radius-full);
-  transition: width var(--transition-slow);
-}
-
-.taskList {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: var(--space-3);
-  overflow-y: auto;
-  min-height: 0;
-}
-
-.emptyState {
-  text-align: center;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  padding: var(--space-8) 0;
+  opacity: 0.75;
 }
 
 .widgetFooter {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  border-top: 1px solid var(--glass-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.quickAddTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--text-secondary);
+  background: var(--glass-card);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.quickAddTrigger:hover {
+  color: var(--text-primary);
+  border-color: var(--glass-border-strong);
+  background: var(--glass-elevated);
+}
+
+.quickAddForm {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quickAddInput {
+  flex: 1;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--glass-elevated);
+  border: 1px solid var(--glass-border-strong);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.quickAddInput:focus {
+  border-color: var(--accent);
+}
+
+.quickAddSubmit {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 11.5px;
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.quickAddSubmit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .openFullText {
-  font-size: var(--text-xs);
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--accent);
-  font-weight: var(--font-medium);
+  font-size: 11px;
+  font-weight: var(--font-semibold);
   cursor: pointer;
-  background: none;
-  border: none;
+  white-space: nowrap;
+  transition: background var(--transition-fast), transform var(--transition-fast);
 }
 
 .openFullText:hover {
-  text-decoration: underline;
+  background: var(--accent-soft-hover);
+  transform: scale(1.02);
 }
 
 .settingsPopover {
-  width: 230px;
-  background-color: var(--surface);
-  border: 1px solid var(--border);
+  width: 232px;
+  background: var(--glass-elevated);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--glass-border-strong);
   border-radius: var(--radius-md);
   padding: var(--space-3);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--glass-specular), var(--shadow-popover);
   z-index: 1000;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  animation: applePopIn 180ms var(--ease-spring);
 }
 
 .popoverTitle {
   font-size: var(--text-xs);
   font-weight: var(--font-semibold);
   color: var(--text-primary);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--glass-border);
   padding-bottom: 4px;
 }
 
@@ -218,42 +429,42 @@
   padding: 4px 0;
   text-align: center;
   border-radius: var(--radius-xs);
-  background-color: var(--surface-subtle);
+  background: var(--glass-panel);
   color: var(--text-secondary);
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
 
 .pillButton:hover {
-  background-color: var(--surface-hover);
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
 .pillButtonActive {
-  background-color: var(--accent);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--accent-contrast);
   border-color: var(--accent);
 }
 
 .pillButtonActive:hover {
-  background-color: var(--accent-hover);
-  color: #ffffff;
+  background: var(--accent-hover);
 }
 
-/* --- Ultra-Mini Bar Modu Stilleri --- */
+/* --- Ultra-Mini Bar Modu --- */
 .miniBarContainer {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding: 8px 12px;
+  padding: 8px 12px 10px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   user-select: none;
   overflow: hidden;
+  background-image: var(--canvas-aura);
   border-radius: var(--radius-lg);
   border: 1px solid var(--glass-border-strong);
   backdrop-filter: var(--blur-glass);
@@ -262,13 +473,14 @@
 }
 
 .miniBarHeader {
+  min-height: 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   -webkit-app-region: drag;
   cursor: grab;
   padding-bottom: 4px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--glass-border);
 }
 
 .miniBarContent {
@@ -290,8 +502,9 @@
 }
 
 .miniBarTaskText {
-  font-size: var(--text-xs);
-  font-weight: var(--font-medium);
+  font-size: 12.5px;
+  font-weight: var(--font-semibold);
+  letter-spacing: -0.01em;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -301,24 +514,27 @@
 .miniBarNav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
+  padding: 2px 4px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--glass-card);
   flex-shrink: 0;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   color: var(--text-tertiary);
 }
 
 .miniBarNavBtn {
-  width: 18px;
-  height: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 3px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  border: none;
-  transition: all var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .miniBarNavBtn:hover {
@@ -326,81 +542,27 @@
   color: var(--text-primary);
 }
 
-/* Refined standard and ultra-mini widgets */
-.widgetContainer, .miniBarContainer {
-  border-radius: 16px;
-  border-color: color-mix(in srgb, var(--border) 78%, var(--text-primary));
-  box-shadow: 0 10px 36px color-mix(in srgb, var(--text-primary) 12%, transparent);
-}
-.widgetContainer { padding: 11px 13px 12px; }
-.widgetHeader { height: 37px; flex: 0 0 auto; border-color: color-mix(in srgb, var(--border) 75%, transparent); }
-.brandDot { width: 9px; height: 9px; box-shadow: 0 0 0 4px var(--accent-soft); }
-.brandText { font-size: 13px; letter-spacing: -.035em; }
-.controlButton { width: 29px; height: 29px; border-radius: 9px; }
-.controlButton:hover { background: var(--surface-hover); }
-.dateTitle { margin: 11px 0 0; font-size: 16px; letter-spacing: -.025em; }
-.miniQuote { margin: 8px 0 0; padding: 8px 10px; background: color-mix(in srgb, var(--surface-subtle) 76%, transparent); border-left: 2px solid var(--accent); border-radius: 0 9px 9px 0; font-size: 10px; line-height: 1.45; }
-.progressRow { margin-top: 10px; font-size: 10px; }
-.miniProgressBar { height: 5px; background: var(--surface-subtle); }
-.taskList { gap: 5px; margin-top: 11px; padding-right: 2px; }
-.widgetTaskRow {
-  min-height: 34px;
+.miniBarEmpty {
+  width: 100%;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  font-size: 12px;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  color: var(--text-secondary);
+  font-size: 11.5px;
 }
-.widgetTaskRow:hover { background: var(--surface); border-color: var(--border-focus); }
-.widgetTaskRowDone { opacity: .65; }
-.widgetTaskCheck, .miniBarCheck {
-  width: 19px;
-  height: 19px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  background: var(--surface);
-  border: 1.5px solid var(--border-focus);
-  border-radius: 6px;
+
+.miniBarOpenButton {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 0;
+  border-radius: var(--radius-full);
+  padding: 5px 10px;
+  font-size: 10.5px;
+  font-weight: var(--font-semibold);
   cursor: pointer;
 }
-.widgetTaskCheckDone { background: var(--success); border-color: var(--success); }
-.widgetTaskTitle { min-width: 0; flex: 1; color: var(--text-primary); line-height: 1.4; overflow-wrap: anywhere; }
-.widgetTaskTitleDone { color: var(--text-tertiary); text-decoration: line-through; }
-.widgetTaskIcon { flex: 0 0 auto; font-size: 13px; }
-.widgetPriority { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; }
-.priorityLow { background: var(--accent); }
-.priorityMedium { background: var(--warning); }
-.priorityHigh { background: var(--danger); }
-.emptyState { padding: 30px 14px; background: var(--surface-subtle); border: 1px dashed var(--border-focus); border-radius: 12px; font-size: 11px; }
-.widgetFooter { padding-top: 9px; border-color: var(--border); }
-.openFullText { min-height: 28px; padding: 0 9px; background: var(--accent-soft); border-radius: 8px; font-size: 10px; }
-.openFullText:hover { text-decoration: none; background: var(--accent-soft-hover); }
 
-.miniBarContainer { padding: 9px 12px 10px; border-radius: 15px; }
-.miniBarHeader { min-height: 30px; padding-bottom: 5px; border-color: var(--border); }
-.miniBarHeader .brandText { font-size: 12px; }
-.miniBarHeader .brandDot { width: 7px; height: 7px; }
-.miniBarHeader .controlButton { width: 25px; height: 25px; border-radius: 8px; }
-.miniBarContent { gap: 8px; padding-top: 8px; }
-.miniBarTaskMain { gap: 8px; }
-.miniBarCheck { width: 20px; height: 20px; border-radius: 7px; }
-.miniBarTaskText { font-size: 12px; font-weight: 600; letter-spacing: -.01em; }
-.miniBarNav { gap: 4px; padding: 3px 4px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); font-size: 10px; }
-.miniBarNavBtn { width: 22px; height: 22px; border-radius: 7px; }
-.miniBarEmpty { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary); font-size: 11px; }
-.miniBarOpenButton { color: var(--accent); background: var(--accent-soft); border: 0; border-radius: 8px; padding: 6px 9px; font-size: 10px; font-weight: 600; cursor: pointer; }
-.miniBarOpenButton:hover { background: var(--accent-soft-hover); }
-
-@media (max-width: 340px) {
-  .miniBarContainer { padding-left: 9px; padding-right: 9px; }
-  .miniBarHeader .controlButton { width: 22px; }
-  .miniBarTaskMain { gap: 6px; }
-  .miniBarNav { gap: 1px; }
+.miniBarOpenButton:hover {
+  background: var(--accent-soft-hover);
 }
-

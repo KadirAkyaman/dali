@@ -17,6 +17,7 @@ import { useTasks } from '../../app/providers/TaskProvider';
 import { useFocus } from '../../app/providers/FocusProvider';
 import { formatDisplayDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
+import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import styles from './CompanionWidget.module.css';
 
 interface CompanionWidgetProps {
@@ -255,9 +256,16 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
       >
         <div className={styles.miniBarHeader} data-tauri-drag-region>
           <div className={styles.brandGroup}>
-            <div className={styles.brandDot} />
-            <span className={styles.brandText}>dali</span>
-            <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginLeft: 2 }}>
+            <span className={styles.brandMark} aria-hidden="true">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="3" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
+                <rect x="13" y="3" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
+                <rect x="3" y="13" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
+                <rect x="13" y="13" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
+              </svg>
+            </span>
+            <span className={styles.brandText}>Dali</span>
+            <span className={styles.miniProgressBadge}>
               %{Math.round(progressPercent)}
             </span>
           </div>
@@ -317,7 +325,9 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
                   />
                 )}
                 {currentMiniTask.icon && (
-                  <span className={styles.widgetTaskIcon}>{currentMiniTask.icon}</span>
+                  <span className={styles.widgetTaskIcon}>
+                    <DynamicIcon name={currentMiniTask.icon} size={11} />
+                  </span>
                 )}
                 <span className={styles.miniBarTaskText} title={currentMiniTask.title}>
                   {currentMiniTask.title}
@@ -377,25 +387,20 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
         backgroundColor: widgetBg,
       }}
     >
-      <div>
+      <div className={styles.widgetTopSection}>
         <div className={styles.widgetHeader} data-tauri-drag-region>
           <div className={styles.brandGroup}>
-            <div className={styles.brandDot} />
-            <span className={styles.brandText}>dali</span>
+            <span className={styles.brandMark} aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="3" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
+                <rect x="13" y="3" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
+                <rect x="3" y="13" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
+                <rect x="13" y="13" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
+              </svg>
+            </span>
+            <span className={styles.brandText}>Dali</span>
             {formattedFocusClock && (
-              <span
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '10px',
-                  fontWeight: 600,
-                  padding: '1px 6px',
-                  borderRadius: '999px',
-                  background: 'var(--accent-soft)',
-                  color: 'var(--accent)',
-                  marginLeft: 4,
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
+              <span className={styles.focusPill}>
                 {formattedFocusClock}
               </span>
             )}
@@ -523,32 +528,27 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
           </div>
         </div>
 
-        <h2 className={styles.dateTitle}>{formatDisplayDate(todayStr)}</h2>
-
-        {showQuote && quote && (
-          <p
-            className={styles.miniQuote}
-            onClick={() => setQuote(QuoteService.getRandomQuote())}
-            title="Tıkla ve yeni bir söz gör"
-          >
-            “{quote.text}” <span className={styles.miniQuoteAuthor}>— {quote.author}</span>
-          </p>
-        )}
-
-        {totalCount > 0 && (
-          <div>
-            <div className={styles.progressRow}>
-              <span>{completedCount} / {totalCount} tamamlandı</span>
-              <span>%{Math.round(progressPercent)}</span>
-            </div>
-            <div className={styles.miniProgressBar}>
-              <div
-                className={styles.miniProgressFill}
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          </div>
-        )}
+        <div className={styles.dateHeaderRow}>
+          <h2 className={styles.dateTitle}>{formatDisplayDate(todayStr)}</h2>
+          {totalCount > 0 && (
+            <span className={styles.ringBadge} title={`${completedCount} / ${totalCount} görev tamamlandı`}>
+              <svg width="14" height="14" viewBox="0 0 20 20" className={styles.ringSvg} aria-hidden="true">
+                <circle cx="10" cy="10" r="7.5" fill="none" strokeWidth="2.4" className={styles.ringTrack} />
+                <circle
+                  cx="10"
+                  cy="10"
+                  r="7.5"
+                  fill="none"
+                  strokeWidth="2.4"
+                  strokeDasharray={2 * Math.PI * 7.5}
+                  strokeDashoffset={2 * Math.PI * 7.5 * (1 - progressPercent / 100)}
+                  className={styles.ringBar}
+                />
+              </svg>
+              <span>{completedCount}/{totalCount}</span>
+            </span>
+          )}
+        </div>
 
         <div className={styles.taskList}>
           {todayTasks.length === 0 ? (
@@ -567,85 +567,82 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
                   onClick={() => toggleTask(t.id)}
                   aria-label={t.status === 'completed' ? 'Tamamlanmadı yap' : 'Tamamla'}
                 >
-                  {t.status === 'completed' && <Check size={10} strokeWidth={2.5} />}
+                  {t.status === 'completed' && <Check size={10} strokeWidth={2.6} />}
                 </button>
                 {t.priority && (
                   <span className={`${styles.widgetPriority} ${styles[`priority${t.priority[0].toUpperCase()}${t.priority.slice(1)}`]}`} />
                 )}
-                {t.icon && <span className={styles.widgetTaskIcon}>{t.icon}</span>}
+                {t.icon && (
+                  <span className={styles.widgetTaskIcon}>
+                    <DynamicIcon name={t.icon} size={11} />
+                  </span>
+                )}
                 <span
                   className={`${styles.widgetTaskTitle} ${t.status === 'completed' ? styles.widgetTaskTitleDone : ''}`}
                 >
                   {t.title}
                 </span>
+                {t.reminder_at && (
+                  <span className={styles.widgetTaskTime}>{t.reminder_at.slice(0, 5)}</span>
+                )}
               </div>
             ))
           )}
         </div>
       </div>
 
-      <div className={styles.widgetFooter}>
-        {isAdding ? (
-          <form onSubmit={handleQuickAdd} style={{ width: '100%', display: 'flex', gap: '6px' }}>
-            <input
-              type="text"
-              autoFocus
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="Yeni görev..."
-              style={{
-                flex: 1,
-                fontSize: '12px',
-                padding: '4px 6px',
-                border: '1px solid var(--accent)',
-                borderRadius: '6px',
-                outline: 'none',
-                color: 'var(--text-primary)',
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setIsAdding(false);
-              }}
-            />
-            <button
-              type="submit"
-              disabled={!newTitle.trim()}
-              style={{
-                fontSize: '12px',
-                backgroundColor: 'var(--accent)',
-                color: '#fff',
-                padding: '4px 8px',
-                borderRadius: '6px',
-                cursor: 'pointer',
-              }}
-            >
-              Ekle
-            </button>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setIsAdding(true)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontSize: '12px',
-              color: 'var(--text-secondary)',
-              cursor: 'pointer',
-            }}
+      <div className={styles.widgetBottomCluster}>
+        {showQuote && quote && (
+          <p
+            className={styles.miniQuote}
+            onClick={() => setQuote(QuoteService.getRandomQuote())}
+            title="Tıkla ve yeni bir söz gör"
           >
-            <Plus size={13} />
-            <span>Görev ekle</span>
-          </button>
+            “{quote.text}” <span className={styles.miniQuoteAuthor}>— {quote.author}</span>
+          </p>
         )}
 
-        <button
-          type="button"
-          className={styles.openFullText}
-          onClick={onExpandToFull}
-        >
-          Dali'yi Aç
-        </button>
+        <div className={styles.widgetFooter}>
+          {isAdding ? (
+            <form onSubmit={handleQuickAdd} className={styles.quickAddForm}>
+              <input
+                type="text"
+                autoFocus
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="Yeni görev..."
+                className={styles.quickAddInput}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setIsAdding(false);
+                }}
+              />
+              <button
+                type="submit"
+                disabled={!newTitle.trim()}
+                className={styles.quickAddSubmit}
+              >
+                Ekle
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsAdding(true)}
+              className={styles.quickAddTrigger}
+            >
+              <Plus size={13} />
+              <span>Görev ekle</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={styles.openFullText}
+            onClick={onExpandToFull}
+          >
+            Dali'yi Aç
+          </button>
+        </div>
       </div>
     </div>
   );

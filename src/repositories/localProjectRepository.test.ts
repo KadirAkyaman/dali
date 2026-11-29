@@ -6,10 +6,19 @@ describe('LocalProjectRepository', () => {
     localStorage.clear();
   });
 
-  it('should return initial projects when local storage is empty', () => {
+  it('should return empty array when local storage is empty or all projects are deleted', () => {
     const projects = localProjectRepository.getProjects();
-    expect(projects.length).toBeGreaterThan(0);
-    expect(projects.some((p) => p.name === 'Dali Uygulaması')).toBe(true);
+    expect(projects).toEqual([]);
+
+    const created = localProjectRepository.createProject({
+      name: 'Geçici Proje',
+      color: '#2F5BE7',
+      area: 'İş',
+    });
+    expect(localProjectRepository.getProjects()).toHaveLength(1);
+
+    localProjectRepository.deleteProject(created.id);
+    expect(localProjectRepository.getProjects()).toEqual([]);
   });
 
   it('should create a new project', () => {
