@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   CalendarCheck2,
+  CalendarHeart,
   Timer,
   Flame,
   FileText,
@@ -20,6 +21,8 @@ import {
 import { useTasks } from '../../app/providers/TaskProvider';
 import { OptionalModuleKey } from '../../types/settings';
 import { localClientRepository } from '../../repositories/localClientRepository';
+import { localSpecialDayRepository } from '../../repositories/localSpecialDayRepository';
+import { getAlertSpecialDays } from '../../domain/specialDays/specialDayService';
 import styles from './Sidebar.module.css';
 
 export type ActiveTab =
@@ -27,6 +30,7 @@ export type ActiveTab =
   | 'backlog'
   | 'weekly'
   | 'calendar'
+  | 'special_days'
   | 'projects'
   | 'clients'
   | 'focus'
@@ -68,6 +72,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ).length;
   const backlogPendingCount = backlogTasks.filter((t) => t.status === 'open').length;
   const overdueClientsCount = localClientRepository.getOverdueAlerts(todayStr).length;
+  const specialDaysAlertCount = getAlertSpecialDays(
+    localSpecialDayRepository.getSpecialDays(),
+    todayStr
+  ).length;
 
   const groups: { title: string; items: NavEntry[] }[] = [
     {
@@ -90,6 +98,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         { id: 'weekly', label: 'Haftalık Plan', icon: CalendarRange, moduleKey: 'weekly' },
         { id: 'calendar', label: 'Takvim', icon: CalendarDays },
+        {
+          id: 'special_days',
+          label: 'Özel Günler',
+          icon: CalendarHeart,
+          moduleKey: 'special_days',
+          badge: specialDaysAlertCount || undefined,
+          badgeTone: 'accent',
+        },
         { id: 'routines', label: 'Tekrarlananlar', icon: RotateCw, moduleKey: 'routines' },
       ],
     },

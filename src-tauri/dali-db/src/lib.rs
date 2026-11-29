@@ -321,6 +321,25 @@ pub struct FocusSessionRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SpecialDayRecord {
+    pub id: String,
+    pub title: String,
+    pub date: String,
+    #[serde(default = "default_true")]
+    pub recurring_yearly: bool,
+    #[serde(default = "default_other")]
+    pub category: String,
+    #[serde(default)]
+    pub person_or_tag: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct DbFullState {
     pub sqlite_migrated: bool,
     pub tasks: Vec<TaskRecord>,
@@ -334,6 +353,8 @@ pub struct DbFullState {
     pub habits: Vec<HabitRecord>,
     pub routines: Vec<DayRoutineRecord>,
     pub focus_sessions: Vec<FocusSessionRecord>,
+    #[serde(default)]
+    pub special_days: Vec<SpecialDayRecord>,
     pub settings: Option<Value>,
 }
 
@@ -361,6 +382,8 @@ pub struct MigrationPayload {
     pub routines: Option<Vec<DayRoutineRecord>>,
     #[serde(default)]
     pub focus_sessions: Option<Vec<FocusSessionRecord>>,
+    #[serde(default)]
+    pub special_days: Option<Vec<SpecialDayRecord>>,
     #[serde(default)]
     pub settings: Option<Value>,
 }
@@ -898,6 +921,37 @@ fn replace_focus_sessions(
     Ok(())
 }
 
+fn replace_special_days(
+    tx: &rusqlite::Transaction<'_>,
+    items: &[SpecialDayRecord],
+) -> Result<(), String> {
+    tx.execute("DELETE FROM special_days", [])
+        .map_err(|e| e.to_string())?;
+    let mut stmt = tx
+        .prepare(
+            "INSERT INTO special_days (
+                id, title, date, recurring_yearly, category,
+                person_or_tag, notes, color, created_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        )
+        .map_err(|e| e.to_string())?;
+    for s in items {
+        stmt.execute(params![
+            s.id,
+            s.title,
+            s.date,
+            if s.recurring_yearly { 1 } else { 0 },
+            s.category,
+            s.person_or_tag,
+            s.notes,
+            s.color,
+            s.created_at
+        ])
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn upsert_setting(tx: &rusqlite::Transaction<'_>, key: &str, value: &str) -> Result<(), String> {
     let now = Local::now().to_rfc3339();
     tx.execute(
@@ -972,6 +1026,11 @@ pub fn save_collection(
                 serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
             replace_focus_sessions(&tx, &items)?;
         }
+        "special_days" | "dali_special_days" => {
+            let items: Vec<SpecialDayRecord> =
+                serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
+            replace_special_days(&tx, &items)?;
+        }
         "settings" | "dali_settings" => {
             let _: Value = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
             upsert_setting(&tx, "app_settings", payload_json)?;
@@ -1035,6 +1094,9 @@ pub fn migrate_legacy_json(
     }
     if let Some(sessions) = &payload.focus_sessions {
         replace_focus_sessions(&tx, sessions)?;
+    }
+    if let Some(special_days) = &payload.special_days {
+        replace_special_days(&tx, special_days)?;
     }
     if let Some(settings) = &payload.settings {
         let serialized = serde_json::to_string(settings).map_err(|e| e.to_string())?;
@@ -1448,6 +1510,32 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
 
+    let mut sd_stmt = conn
+        .prepare(
+            "SELECT id, title, date, recurring_yearly, category,
+                    person_or_tag, notes, color, created_at
+             FROM special_days ORDER BY date ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let special_days = sd_stmt
+        .query_map([], |row| {
+            let rec_int: i64 = row.get(3)?;
+            Ok(SpecialDayRecord {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                date: row.get(2)?,
+                recurring_yearly: rec_int != 0,
+                category: row.get(4)?,
+                person_or_tag: row.get(5)?,
+                notes: row.get(6)?,
+                color: row.get(7)?,
+                created_at: row.get(8)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+
     Ok(DbFullState {
         sqlite_migrated,
         tasks,
@@ -1461,6 +1549,7 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         habits,
         routines,
         focus_sessions,
+        special_days,
         settings,
     })
 }

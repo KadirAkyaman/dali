@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { Sidebar, ActiveTab } from './Sidebar';
 import { Titlebar } from './Titlebar';
+import { SpecialDayGlobalBanner } from '../specialDays/SpecialDayGlobalBanner';
 import { useTasks } from '../../app/providers/TaskProvider';
 import styles from './AppLayout.module.css';
 
@@ -82,6 +83,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
         <main className={styles.contentWrapper}>
           <div className={styles.content}>
+            <SpecialDayGlobalBanner onOpenSpecialDays={() => handleTabChange('special_days')} />
             {children}
             <div className={styles.bottomSpacer} />
           </div>

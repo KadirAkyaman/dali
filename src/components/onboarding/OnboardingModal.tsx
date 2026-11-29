@@ -29,6 +29,7 @@ const MODULE_LABELS: Record<OptionalModuleKey, string> = {
   habits: 'Alışkanlıklar',
   notes: 'Notlar',
   routines: 'Tekrarlananlar',
+  special_days: 'Özel Günler',
   analytics: 'İstatistikler',
 };
 
@@ -42,6 +43,7 @@ const PRESET_MODULES: Record<PresetId, EnabledModules> = {
     habits: true,
     notes: true,
     routines: true,
+    special_days: true,
     analytics: true,
   },
   freelancer: {
@@ -53,6 +55,7 @@ const PRESET_MODULES: Record<PresetId, EnabledModules> = {
     habits: false,
     notes: true,
     routines: false,
+    special_days: true,
     analytics: true,
   },
   full: { ...DEFAULT_ENABLED_MODULES },

@@ -614,6 +614,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       routines: readJsonArray('dali_weekly_routines'),
       recurrence_rules: readJsonArray('dali_recurrence_rules'),
       focus_sessions: readJsonArray('dali_focus_session_records'),
+      special_days: readJsonArray('dali_special_days'),
     };
 
     return JSON.stringify(backup, null, 2);
@@ -634,6 +635,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         routines: 'dali_weekly_routines',
         recurrence_rules: 'dali_recurrence_rules',
         focus_sessions: 'dali_focus_session_records',
+        special_days: 'dali_special_days',
       };
 
       for (const [field, storageKey] of Object.entries(arrayMap)) {

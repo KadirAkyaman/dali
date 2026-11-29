@@ -194,6 +194,18 @@ CREATE TABLE IF NOT EXISTS focus_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_focus_sessions_completed ON focus_sessions(completed_at);
 
+CREATE TABLE IF NOT EXISTS special_days (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  date TEXT NOT NULL,
+  recurring_yearly INTEGER NOT NULL DEFAULT 1,
+  category TEXT NOT NULL,
+  person_or_tag TEXT,
+  notes TEXT,
+  color TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
