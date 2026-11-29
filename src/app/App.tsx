@@ -415,7 +415,8 @@ const DaliApp: React.FC = () => {
         activeTab === 'special_days' ||
         activeTab === 'media' ||
         activeTab === 'clipboard' ||
-        activeTab === 'captures'
+        activeTab === 'captures' ||
+        activeTab === 'settings'
       }
     >
       {activeTab === 'today' && (

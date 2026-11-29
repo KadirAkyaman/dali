@@ -91,11 +91,29 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
     });
-    expect(screen.getByText('Görünüm')).toBeInTheDocument();
+    expect(screen.getByText('Görünüm ve Renk Temaları')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Sol Menüler'));
+    });
+    expect(screen.getByText('Pano Geçmişi')).toBeInTheDocument();
+    expect(screen.getAllByText('Ekran Yakalamaları').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Medya İndirici').length).toBeGreaterThanOrEqual(2);
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Tarih & Görev Akışı'));
+    });
     expect(screen.getByText('Otomatik Aktarım')).toBeInTheDocument();
-    expect(screen.getByText('Hatırlatıcılar ve Bildirimler')).toBeInTheDocument();
-    expect(screen.getByText('Masaüstü ve Windows Entegrasyonu')).toBeInTheDocument();
-    expect(screen.getByText('Veri Yönetimi')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Kısayol & Bildirim'));
+    });
+    expect(screen.getByText('Hatırlatıcılar ve Windows Bildirimleri')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Veri & Güvenlik'));
+    });
+    expect(screen.getByText('Veri Yönetimi ve Yedekleme')).toBeInTheDocument();
   });
 
   it('Mini Pencere (Companion Widget) moduna geçebilir ve tekrar tam görünüme dönebilir', async () => {

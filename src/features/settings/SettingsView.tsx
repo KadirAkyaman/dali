@@ -1,16 +1,34 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
-  Download,
-  Upload,
-  RefreshCw,
+  BarChart3,
+  BellRing,
+  CalendarClock,
+  CalendarHeart,
+  CalendarRange,
+  Camera,
   CheckCircle2,
-  Lock,
-  ShieldCheck,
+  CircleDollarSign,
+  Clipboard,
+  Download,
+  FileText,
+  Flame,
+  FolderKanban,
   HardDrive,
-  RotateCcw,
-  Sparkles,
-  Check,
+  Inbox,
+  Keyboard,
   KeyRound,
+  LayoutGrid,
+  Lock,
+  type LucideIcon,
+  Minimize2,
+  Palette,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
+  ShieldCheck,
+  Sparkles,
+  Timer,
+  Upload,
 } from 'lucide-react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { useTheme } from '../../app/providers/ThemeProvider';
@@ -36,22 +54,54 @@ import {
 } from '../../services/cryptoBackupService';
 import styles from './SettingsView.module.css';
 
-const MODULE_LABELS: { key: OptionalModuleKey; label: string }[] = [
-  { key: 'backlog', label: 'Bekleme Havuzu' },
-  { key: 'weekly', label: 'Haftalık Plan' },
-  { key: 'projects', label: 'Projeler' },
-  { key: 'clients', label: 'Finans & Kurumlar' },
-  { key: 'focus', label: 'Odak Zamanlayıcı' },
-  { key: 'habits', label: 'Alışkanlıklar' },
-  { key: 'notes', label: 'Notlar' },
-  { key: 'routines', label: 'Tekrarlananlar' },
-  { key: 'analytics', label: 'İstatistikler' },
-  { key: 'special_days', label: 'Özel Günler' },
-  { key: 'media', label: 'Medya İndirici' },
+type SettingsCategory =
+  | 'appearance'
+  | 'modules'
+  | 'workflow'
+  | 'notifications'
+  | 'widget'
+  | 'security'
+  | 'system';
+
+const SETTINGS_CATEGORIES: {
+  id: SettingsCategory;
+  label: string;
+  sub: string;
+  icon: LucideIcon;
+}[] = [
+  { id: 'appearance', label: 'Görünüm & Tema', sub: 'Renk temaları ve arayüz', icon: Palette },
+  { id: 'modules', label: 'Sol Menüler', sub: 'Tüm modülleri aç/kapat', icon: LayoutGrid },
+  { id: 'workflow', label: 'Tarih & Görev Akışı', sub: 'Takvim ve aktarım', icon: CalendarClock },
+  { id: 'notifications', label: 'Kısayol & Bildirim', sub: 'Kısayollar ve Windows', icon: BellRing },
+  { id: 'widget', label: 'Mini Widget', sub: 'Şeffaflık ve filtreler', icon: Minimize2 },
+  { id: 'security', label: 'Veri & Güvenlik', sub: 'PIN, yedek ve snapshot', icon: ShieldCheck },
+  { id: 'system', label: 'Yapay Zeka & Sürüm', sub: 'Asistan ve güncelleme', icon: Sparkles },
+];
+
+const MODULE_ITEMS: {
+  key: OptionalModuleKey;
+  label: string;
+  desc: string;
+  icon: LucideIcon;
+}[] = [
+  { key: 'backlog', label: 'Bekleme Havuzu', desc: 'Tarihsiz görevler ve fikirler', icon: Inbox },
+  { key: 'weekly', label: 'Haftalık Plan', desc: '7 günlük planlama görünümü', icon: CalendarRange },
+  { key: 'projects', label: 'Projeler', desc: 'Kanban, zaman çizelgesi ve taşlar', icon: FolderKanban },
+  { key: 'clients', label: 'Finans & Kurumlar', desc: 'Gelir, gider ve müşteri takibi', icon: CircleDollarSign },
+  { key: 'focus', label: 'Odak Zamanlayıcı', desc: 'Pomodoro ve derin çalışma', icon: Timer },
+  { key: 'habits', label: 'Alışkanlıklar', desc: 'Günlük zincir ve seri takibi', icon: Flame },
+  { key: 'notes', label: 'Notlar', desc: 'Markdown not defteri', icon: FileText },
+  { key: 'routines', label: 'Tekrarlananlar', desc: 'Haftalık ve aylık rutinler', icon: RotateCw },
+  { key: 'special_days', label: 'Özel Günler', desc: 'Bayramlar, anmalar ve takvim', icon: CalendarHeart },
+  { key: 'clipboard', label: 'Pano Geçmişi', desc: 'Ctrl+Shift+V metin & görsel', icon: Clipboard },
+  { key: 'captures', label: 'Ekran Yakalamaları', desc: 'Ctrl+P çizim & kurum arşivi', icon: Camera },
+  { key: 'media', label: 'Medya İndirici', desc: 'Video/ses indirme ve kesit', icon: Download },
+  { key: 'analytics', label: 'İstatistikler', desc: 'Verimlilik ve odak analizleri', icon: BarChart3 },
 ];
 
 export const SettingsView: React.FC = () => {
   const { theme, setTheme } = useTheme();
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('appearance');
   const { exportData, importData, settings, updateSettings, refreshProjects, refreshTasks, setFeedback } = useTasks();
   const { alert: showAlert, confirm } = useDialog();
   const [notificationPermission, setNotificationPermission] = useState<string>('default');
@@ -376,13 +426,51 @@ export const SettingsView: React.FC = () => {
       <header className={styles.header}>
         <h1 className={styles.title}>Ayarlar</h1>
         <span className={styles.subTitle}>
-          Kişisel çalışma alanını özelleştir.
+          Çalışma alanını, sol menüleri, kısayolları ve güvenlik tercihlerini düzenli kategorilerden yönet.
         </span>
       </header>
 
-      {/* Görünüm ve Renk Temaları */}
-      <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Görünüm</h2>
+      <div className={styles.settingsLayout}>
+        <nav className={styles.navCol} aria-label="Ayar kategorileri">
+          {SETTINGS_CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
+            const isActive = activeCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
+                onClick={() => setActiveCategory(cat.id)}
+              >
+                <span className={styles.navIcon}>
+                  <Icon size={15} />
+                </span>
+                <span className={styles.navText}>
+                  <span>{cat.label}</span>
+                  <span className={styles.navSub}>{cat.sub}</span>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className={styles.contentCol}>
+          {/* Görünüm ve Renk Temaları */}
+          {activeCategory === 'appearance' && (
+            <section className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <span className={styles.sectionIcon}>
+                  <Palette size={17} />
+                </span>
+                <div className={styles.sectionHeaderText}>
+                  <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+                    Görünüm ve Renk Temaları
+                  </h2>
+                  <span className={styles.sectionHeaderSub}>
+                    Dali'nin genel atmosferini ve renk paletini seç.
+                  </span>
+                </div>
+              </div>
         <div className={styles.labelCol} style={{ marginBottom: 4 }}>
           <span className={styles.label}>Tema Koleksiyonu ({THEME_OPTIONS.length} Tema)</span>
           <span className={styles.description}>
@@ -414,11 +502,25 @@ export const SettingsView: React.FC = () => {
             );
           })}
         </div>
-      </section>
+              </section>
+          )}
 
       {/* Masaüstü Mini Widget Ayarları */}
+      {activeCategory === 'widget' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Masaüstü Mini Widget Ayarları</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <Minimize2 size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Masaüstü Mini Widget Ayarları
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              Yüzen mini pencerenin saydamlığını, boyutunu ve görev filtrelerini yönet.
+            </span>
+          </div>
+        </div>
 
         <div className={styles.row}>
           <div className={styles.labelCol}>
@@ -533,10 +635,24 @@ export const SettingsView: React.FC = () => {
           </button>
         </div>
       </section>
+      )}
 
       {/* Bölgesel & Takvim Tercihleri */}
+      {activeCategory === 'workflow' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Tarih ve Saat Tercihleri</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <CalendarClock size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Tarih ve Saat Tercihleri
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              Hafta başlangıcı ve saat gösterim biçimini belirle.
+            </span>
+          </div>
+        </div>
 
         <div className={styles.row}>
           <div className={styles.labelCol}>
@@ -584,10 +700,24 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
       </section>
+      )}
 
       {/* Görev Aktarımı */}
+      {activeCategory === 'workflow' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Görev Aktarımı</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <RotateCw size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Görev Aktarımı ve Kapanış
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              Tamamlanmayan görevlerin sonraki güne devir kuralları.
+            </span>
+          </div>
+        </div>
         <div className={styles.row}>
           <div className={styles.labelCol}>
             <span className={styles.label}>Otomatik Aktarım</span>
@@ -672,10 +802,24 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
       </section>
+      )}
 
       {/* Hatırlatıcılar ve Bildirimler (Faz 2) */}
+      {activeCategory === 'notifications' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Hatırlatıcılar ve Bildirimler</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <BellRing size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Hatırlatıcılar ve Windows Bildirimleri
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              Bildirim izinleri, test bildirimi ve sessiz saat aralıkları.
+            </span>
+          </div>
+        </div>
         <div className={styles.row}>
           <div className={styles.labelCol}>
             <span className={styles.label}>
@@ -774,10 +918,39 @@ export const SettingsView: React.FC = () => {
           </div>
         )}
       </section>
+      )}
 
       {/* Masaüstü ve Sistem Entegrasyonu (Faz 3) */}
+      {activeCategory === 'notifications' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Masaüstü ve Windows Entegrasyonu</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <Keyboard size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Sistem Kısayolları ve Başlangıç
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              Global klavye kısayolları ve Windows açılış entegrasyonu.
+            </span>
+          </div>
+        </div>
+
+        <div className={styles.shortcutSummaryList}>
+          <div className={styles.shortcutSummaryItem}>
+            <span>Hızlı Görev / Not</span>
+            <kbd className={styles.kbdBadge}>{settings.global_capture_shortcut || 'Ctrl+Space'}</kbd>
+          </div>
+          <div className={styles.shortcutSummaryItem}>
+            <span>Pano Geçmişi</span>
+            <kbd className={styles.kbdBadge}>Ctrl+Shift+V</kbd>
+          </div>
+          <div className={styles.shortcutSummaryItem}>
+            <span>Ekran Yakalama & Çizim</span>
+            <kbd className={styles.kbdBadge}>Ctrl+P</kbd>
+          </div>
+        </div>
         <div className={styles.row}>
           <div className={styles.labelCol}>
             <span className={styles.label}>Windows ile Birlikte Başlat</span>
@@ -834,16 +1007,21 @@ export const SettingsView: React.FC = () => {
           </select>
         </div>
       </section>
+      )}
 
       {/* Çalışma Alanı Modülleri (G1) */}
+      {activeCategory === 'modules' && (
       <section className={styles.section}>
-        <div className={styles.row}>
-          <div className={styles.labelCol}>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <LayoutGrid size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
             <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
-              Çalışma Alanı Modülleri
+              Sol Menüler ve Çalışma Alanı Modülleri
             </h2>
-            <span className={styles.description}>
-              Kenar çubuğunda hangi modüllerin görüneceğini belirle; kapatılan modüllerin verileri silinmez.
+            <span className={styles.sectionHeaderSub}>
+              Kenar çubuğunda hangi modüllerin görüneceğini aç/kapat; kapatılan modüllerin verileri silinmez.
             </span>
           </div>
           <button
@@ -852,32 +1030,59 @@ export const SettingsView: React.FC = () => {
             onClick={() => window.dispatchEvent(new CustomEvent('dali:open-onboarding'))}
           >
             <Sparkles size={14} />
-            <span>Kurulum Sihirbazını Aç</span>
+            <span>Kurulum Sihirbazı</span>
           </button>
         </div>
 
-        <div className={styles.moduleGrid}>
-          {MODULE_LABELS.map(({ key, label }) => {
+        <div className={styles.moduleCardGrid}>
+          {MODULE_ITEMS.map(({ key, label, desc, icon: Icon }) => {
             const active = (settings.enabled_modules?.[key] ?? true) !== false;
             return (
               <button
                 key={key}
                 type="button"
-                className={`${styles.moduleChip} ${active ? styles.moduleChipActive : ''}`}
+                className={`${styles.moduleCardBtn} ${active ? styles.moduleCardBtnActive : ''}`}
                 onClick={() => handleToggleModule(key)}
                 aria-pressed={active}
               >
-                <span>{label}</span>
-                {active && <Check size={14} />}
+                <div className={styles.moduleCardLeft}>
+                  <span className={styles.moduleCardIcon}>
+                    <Icon size={15} />
+                  </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <span className={styles.moduleCardTitle}>{label}</span>
+                    <span className={styles.moduleCardDesc}>{desc}</span>
+                  </div>
+                </div>
+                <div
+                  className={`${styles.toggleSwitch} ${active ? styles.toggleSwitchChecked : ''}`}
+                  style={{ pointerEvents: 'none', transform: 'scale(0.85)' }}
+                >
+                  <div className={styles.toggleThumb} />
+                </div>
               </button>
             );
           })}
         </div>
       </section>
+      )}
 
       {/* Güvenlik ve PIN Kilidi (G3) */}
+      {activeCategory === 'security' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Güvenlik ve Gizlilik</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <Lock size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Güvenlik ve Gizlilik
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              Açılışta PIN kilidi koruması ve gizlilik seçenekleri.
+            </span>
+          </div>
+        </div>
         <div className={styles.row}>
           <div className={styles.labelCol}>
             <span className={styles.label}>Uygulama PIN Kilidi</span>
@@ -913,10 +1118,24 @@ export const SettingsView: React.FC = () => {
           )}
         </div>
       </section>
+      )}
 
       {/* Yapay Zeka Asistanı (Opsiyonel · Varsayılan Kapalı) */}
+      {activeCategory === 'system' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Yapay Zeka Asistanı (Opsiyonel · BYOK / Yerel)</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <Sparkles size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Yapay Zeka Asistanı (Opsiyonel)
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              Yerel Ollama veya kendi API anahtarınla isteğe bağlı akıllı asistan.
+            </span>
+          </div>
+        </div>
         <div className={styles.row}>
           <div className={styles.labelCol}>
             <span className={styles.label}>AI Yardımcısını Etkinleştir</span>
@@ -1049,10 +1268,24 @@ export const SettingsView: React.FC = () => {
           </>
         )}
       </section>
+      )}
 
       {/* Veri Yönetimi & Yedekleme */}
+      {activeCategory === 'security' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Veri Yönetimi</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <HardDrive size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Veri Yönetimi ve Yedekleme
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              JSON / AES-256 şifreli yedekleme ve yerel SQLite anlık görüntüleri.
+            </span>
+          </div>
+        </div>
         <div className={styles.row}>
           <div className={styles.labelCol}>
             <span className={styles.label}>Yedekleme ve Geri Yükleme</span>
@@ -1148,10 +1381,24 @@ export const SettingsView: React.FC = () => {
           </div>
         )}
       </section>
+      )}
 
       {/* Hakkında & Otomatik Güncelleme */}
+      {activeCategory === 'system' && (
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Dali Hakkında ve Güncellemeler</h2>
+        <div className={styles.sectionHeader}>
+          <span className={styles.sectionIcon}>
+            <RefreshCw size={17} />
+          </span>
+          <div className={styles.sectionHeaderText}>
+            <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              Dali Hakkında ve Güncellemeler
+            </h2>
+            <span className={styles.sectionHeaderSub}>
+              Sürüm bilgileri ve GitHub Releases üzerinden otomatik güncelleme.
+            </span>
+          </div>
+        </div>
         <div className={styles.row}>
           <div className={styles.labelCol}>
             <span className={styles.label}>Sürüm {appVersion}</span>
@@ -1232,6 +1479,9 @@ export const SettingsView: React.FC = () => {
           </div>
         )}
       </section>
+      )}
+        </div>
+      </div>
 
       <Modal
         isOpen={isEncryptModalOpen}
