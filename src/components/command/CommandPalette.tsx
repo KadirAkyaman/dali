@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   CircleDollarSign,
   ClipboardCheck,
+  Download,
   FileText,
   Flame,
   FolderKanban,
@@ -195,6 +196,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               title: 'Özel Günler',
               icon: <CalendarHeart size={15} />,
               run: () => onNavigate('special_days'),
+            },
+          ]
+        : []),
+      ...(enabled?.media !== false
+        ? [
+            {
+              id: 'nav-media',
+              group: 'Sayfalar' as const,
+              title: 'Medya İndirici',
+              icon: <Download size={15} />,
+              run: () => onNavigate('media'),
             },
           ]
         : []),

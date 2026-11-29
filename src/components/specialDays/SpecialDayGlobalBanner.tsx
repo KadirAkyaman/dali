@@ -66,13 +66,19 @@ export const SpecialDayGlobalBanner: React.FC<SpecialDayGlobalBannerProps> = ({
               className={styles.todayBanner}
               style={{ ['--sd-color' as string]: accentColor }}
             >
+              <span className={styles.todayParticles} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
               <div className={styles.todayLeft}>
                 <span className={styles.todayIconBadge}>
-                  {getCategoryIcon(item.category, 20)}
+                  {getCategoryIcon(item.category, 18)}
                 </span>
                 <div className={styles.todayCopy}>
                   <span className={styles.todayEyebrow}>
-                    <Sparkles size={12} /> BUGÜN ÖZEL GÜN · {catMeta.label}
+                    Bugün · {catMeta.label}
                   </span>
                   <span className={styles.todayTitle}>
                     {item.title}
@@ -80,11 +86,11 @@ export const SpecialDayGlobalBanner: React.FC<SpecialDayGlobalBannerProps> = ({
                   </span>
                   <span className={styles.todaySub}>
                     {displayDateLabel}
-                    {item.notes ? ` — ${item.notes}` : ' — Kutlamak ve detayları görmek için tıkla'}
+                    {item.notes ? ` — ${item.notes}` : ' — Detayları görüntüle'}
                   </span>
                 </div>
               </div>
-              <span className={styles.todayBadge}>BUGÜN</span>
+              <span className={styles.todayBadge}>Bugün</span>
             </button>
           );
         }

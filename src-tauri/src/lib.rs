@@ -1,4 +1,5 @@
 mod db;
+mod media;
 
 use chrono::{Local, Timelike};
 use db::{DbFullState, DbState, MigrationPayload, SnapshotInfo, TaskMutation, TaskRecord};
@@ -1015,6 +1016,11 @@ pub fn run() {
             autostart_is_enabled,
             set_pin_locked,
             ai_chat_completion,
+            media::check_media_tools,
+            media::install_media_tools,
+            media::inspect_media_url,
+            media::download_media,
+            media::open_media_path,
             exit_app
         ])
         .run(tauri::generate_context!())

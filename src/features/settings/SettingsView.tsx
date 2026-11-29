@@ -47,6 +47,7 @@ const MODULE_LABELS: { key: OptionalModuleKey; label: string }[] = [
   { key: 'routines', label: 'Tekrarlananlar' },
   { key: 'analytics', label: 'İstatistikler' },
   { key: 'special_days', label: 'Özel Günler' },
+  { key: 'media', label: 'Medya İndirici' },
 ];
 
 export const SettingsView: React.FC = () => {

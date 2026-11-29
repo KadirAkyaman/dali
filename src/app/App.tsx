@@ -22,6 +22,7 @@ import { ClientsView } from '../features/clients/ClientsView';
 import { BacklogView } from '../features/backlog/BacklogView';
 import { WeeklyPlannerView } from '../features/weekly/WeeklyPlannerView';
 import { SpecialDaysView } from '../features/specialDays/SpecialDaysView';
+import { MediaDownloaderView } from '../features/media/MediaDownloaderView';
 import { CompanionWidget } from '../features/widget/CompanionWidget';
 import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
 import { CommandPalette } from '../components/command/CommandPalette';
@@ -337,7 +338,8 @@ const DaliApp: React.FC = () => {
         activeTab === 'projects' ||
         activeTab === 'notes' ||
         activeTab === 'analytics' ||
-        activeTab === 'special_days'
+        activeTab === 'special_days' ||
+        activeTab === 'media'
       }
     >
       {activeTab === 'today' && (
@@ -362,6 +364,7 @@ const DaliApp: React.FC = () => {
         />
       )}
       {activeTab === 'special_days' && <SpecialDaysView />}
+      {activeTab === 'media' && <MediaDownloaderView />}
       {activeTab === 'projects' && <ProjectsView />}
       {activeTab === 'clients' && <ClientsView onBack={() => setActiveTab('today')} />}
       {activeTab === 'focus' && <FocusView />}

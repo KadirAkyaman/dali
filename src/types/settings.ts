@@ -24,7 +24,8 @@ export type OptionalModuleKey =
   | 'notes'
   | 'routines'
   | 'analytics'
-  | 'special_days';
+  | 'special_days'
+  | 'media';
 
 export type EnabledModules = Record<OptionalModuleKey, boolean>;
 
@@ -39,6 +40,7 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   routines: true,
   analytics: true,
   special_days: true,
+  media: true,
 };
 
 export interface AiAssistantSettings {

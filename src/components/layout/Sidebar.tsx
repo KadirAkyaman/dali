@@ -11,6 +11,7 @@ import {
   CalendarDays,
   CalendarRange,
   CheckCircle2,
+  Download,
   Settings2,
   Minimize2,
   FolderKanban,
@@ -38,6 +39,7 @@ export type ActiveTab =
   | 'habits'
   | 'notes'
   | 'routines'
+  | 'media'
   | 'analytics'
   | 'completed'
   | 'settings';
@@ -128,6 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'projects', label: 'Projeler', icon: FolderKanban, moduleKey: 'projects' },
         { id: 'notes', label: 'Notlar', icon: FileText, moduleKey: 'notes' },
         { id: 'focus', label: 'Odaklan', icon: Timer, moduleKey: 'focus' },
+        { id: 'media', label: 'Medya İndirici', icon: Download, moduleKey: 'media' },
       ],
     },
     {
