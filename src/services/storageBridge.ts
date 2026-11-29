@@ -14,6 +14,7 @@ export type StorageCollectionKey =
   | 'dali_habits'
   | 'dali_weekly_routines'
   | 'dali_focus_session_records'
+  | 'dali_special_days'
   | 'dali_settings';
 
 const COLLECTION_NAME_MAP: Record<StorageCollectionKey, string> = {
@@ -28,6 +29,7 @@ const COLLECTION_NAME_MAP: Record<StorageCollectionKey, string> = {
   dali_habits: 'habits',
   dali_weekly_routines: 'routines',
   dali_focus_session_records: 'focus_sessions',
+  dali_special_days: 'special_days',
   dali_settings: 'settings',
 };
 
@@ -44,6 +46,7 @@ export interface DbFullState {
   habits: unknown[];
   routines: unknown[];
   focus_sessions: unknown[];
+  special_days?: unknown[];
   settings: Record<string, unknown> | null;
 }
 
@@ -115,6 +118,7 @@ export function buildLegacyMigrationPayload(): Record<string, unknown> {
     habits: safeReadJsonArray('dali_habits'),
     routines: safeReadJsonArray('dali_weekly_routines'),
     focus_sessions: safeReadJsonArray('dali_focus_session_records'),
+    special_days: safeReadJsonArray('dali_special_days'),
     settings: safeReadJsonObject('dali_settings'),
   };
 }
@@ -134,6 +138,9 @@ export function hydrateFromFullState(state: DbFullState): void {
     localStorage.setItem('dali_habits', JSON.stringify(state.habits || []));
     localStorage.setItem('dali_weekly_routines', JSON.stringify(state.routines || []));
     localStorage.setItem('dali_focus_session_records', JSON.stringify(state.focus_sessions || []));
+    if (Array.isArray(state.special_days)) {
+      localStorage.setItem('dali_special_days', JSON.stringify(state.special_days));
+    }
     if (state.settings && typeof state.settings === 'object') {
       localStorage.setItem('dali_settings', JSON.stringify(state.settings));
     }

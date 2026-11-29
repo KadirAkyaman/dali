@@ -6,7 +6,7 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   padding: 0 10px 0 14px;
-  background: var(--surface);
+  background: var(--app-bg);
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
   user-select: none;
@@ -63,7 +63,7 @@
 }
 
 .commandTrigger {
-  height: 28px;
+  height: 27px;
   min-width: 240px;
   max-width: 340px;
   display: inline-flex;
@@ -71,18 +71,18 @@
   gap: 8px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-tertiary);
   font-size: var(--text-xs);
   -webkit-app-region: no-drag;
-  transition: all var(--transition-fast);
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
 }
 
 .commandTrigger:hover {
   border-color: var(--border-focus);
   color: var(--text-primary);
-  background: var(--surface-hover);
+  background: var(--surface);
 }
 
 .commandTrigger span {

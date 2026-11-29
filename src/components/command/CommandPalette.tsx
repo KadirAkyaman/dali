@@ -4,6 +4,7 @@ import {
   Briefcase,
   CalendarCheck2,
   CalendarDays,
+  CalendarHeart,
   CalendarRange,
   CheckCircle2,
   CircleDollarSign,
@@ -183,6 +184,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               title: 'Tekrarlananlar',
               icon: <RotateCw size={15} />,
               run: () => onNavigate('routines'),
+            },
+          ]
+        : []),
+      ...(enabled?.special_days !== false
+        ? [
+            {
+              id: 'nav-special-days',
+              group: 'Sayfalar' as const,
+              title: 'Özel Günler',
+              icon: <CalendarHeart size={15} />,
+              run: () => onNavigate('special_days'),
             },
           ]
         : []),

@@ -1,0 +1,230 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+/* 1-2 Gün Kala: Minimalist & Renkli Şerit */
+.upcomingBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--sd-color, var(--accent)) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--sd-color, var(--accent)) 32%, var(--border));
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+  text-align: left;
+  width: 100%;
+}
+
+.upcomingBanner:hover {
+  transform: translateY(-1px);
+  border-color: var(--sd-color, var(--accent));
+}
+
+.upcomingLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.colorDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sd-color, var(--accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sd-color, var(--accent)) 22%, transparent);
+  flex-shrink: 0;
+}
+
+.upcomingIcon {
+  color: var(--sd-color, var(--accent));
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.upcomingTitle {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upcomingMeta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.upcomingRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.countdownPill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--sd-color, var(--accent)) 18%, var(--surface));
+  color: var(--sd-color, var(--accent));
+  border: 1px solid color-mix(in srgb, var(--sd-color, var(--accent)) 30%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tam Özel Gün Tarihi (0 Gün): Daha Büyük, Animasyonlu ve Parıltılı Kutlama */
+.todayBanner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--sd-color, var(--accent)) 55%, var(--border));
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--sd-color, var(--accent)) 22%, var(--surface)) 0%,
+    color-mix(in srgb, var(--accent) 16%, var(--surface)) 50%,
+    color-mix(in srgb, #ec4899 18%, var(--surface)) 100%
+  );
+  background-size: 200% 200%;
+  animation: todayGradientShift 6s ease infinite, todayPulseGlow 2.8s ease-in-out infinite;
+}
+
+.todayBanner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  animation: shimmerSweep 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes todayGradientShift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes todayPulseGlow {
+  0%, 100% {
+    box-shadow: 0 4px 20px color-mix(in srgb, var(--sd-color, var(--accent)) 18%, transparent);
+  }
+  50% {
+    box-shadow: 0 6px 28px color-mix(in srgb, var(--sd-color, var(--accent)) 36%, transparent);
+  }
+}
+
+@keyframes shimmerSweep {
+  0%, 40% {
+    transform: translateX(-120%);
+  }
+  75%, 100% {
+    transform: translateX(120%);
+  }
+}
+
+.todayLeft {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  z-index: 1;
+}
+
+.todayIconBadge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--sd-color, var(--accent)) 26%, var(--surface));
+  color: var(--sd-color, var(--accent));
+  border: 1px solid color-mix(in srgb, var(--sd-color, var(--accent)) 45%, transparent);
+  flex-shrink: 0;
+  animation: iconFloat 2.4s ease-in-out infinite;
+}
+
+@keyframes iconFloat {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.06);
+  }
+}
+
+.todayCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.todayEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sd-color, var(--accent));
+}
+
+.todayTitle {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.todaySub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.todayBadge {
+  z-index: 1;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 750;
+  background: var(--sd-color, var(--accent));
+  color: #fff;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--sd-color, var(--accent)) 40%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todayBanner,
+  .todayBanner::after,
+  .todayIconBadge {
+    animation: none !important;
+  }
+}
