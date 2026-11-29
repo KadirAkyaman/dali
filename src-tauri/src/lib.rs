@@ -18,7 +18,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
 struct PinLockState(Mutex<bool>);
-struct ActiveShortcutState(Mutex<String>);
+struct ActiveShortcutState(Mutex<(String, bool)>);
 
 fn is_pin_locked(app: &AppHandle) -> bool {
     app.try_state::<PinLockState>()
@@ -95,15 +95,32 @@ fn show_window(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn enter_widget_mode(window: Window) -> Result<(), String> {
     let _ = window.unmaximize();
+    let _ = window.set_min_size(Some(Size::Logical(LogicalSize::new(260.0, 105.0))));
     window
-        .set_size(Size::Logical(LogicalSize::new(340.0, 500.0)))
+        .set_size(Size::Logical(LogicalSize::new(340.0, 520.0)))
         .map_err(|e| e.to_string())?;
     window.set_resizable(true).map_err(|e| e.to_string())?;
+    let _ = window.set_always_on_top(true);
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        let w_phys = (340.0 * scale) as i32;
+        let pad_phys = (24.0 * scale) as i32;
+        let target_x = area.position.x + area.size.width as i32 - w_phys - pad_phys;
+        let target_y = area.position.y + pad_phys;
+        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(
+            target_x.max(area.position.x),
+            target_y,
+        )));
+    }
+    let _ = window.set_focus();
     Ok(())
 }
 
 #[tauri::command]
 fn exit_widget_mode(window: Window) -> Result<(), String> {
+    let _ = window.set_always_on_top(false);
+    let _ = window.set_min_size(Some(Size::Logical(LogicalSize::new(900.0, 600.0))));
     window.set_resizable(true).map_err(|e| e.to_string())?;
     window
         .set_size(Size::Logical(LogicalSize::new(1080.0, 760.0)))
@@ -121,27 +138,43 @@ async fn open_widget_window(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("widget") {
         let _ = win.show();
         let _ = win.unminimize();
+        let _ = win.set_always_on_top(true);
         let _ = win.set_focus();
         return Ok(());
     }
 
-    WebviewWindowBuilder::new(&app, "widget", WebviewUrl::App("index.html?mode=widget".into()))
+    let win = WebviewWindowBuilder::new(&app, "widget", WebviewUrl::App("index.html?mode=widget".into()))
         .title("Dali Mini Widget")
         .inner_size(340.0, 520.0)
+        .center()
         .decorations(false)
         .transparent(true)
+        .background_color(Color(0, 0, 0, 0))
         .shadow(false)
         .resizable(true)
         .always_on_top(true)
+        .visible(true)
+        .focused(true)
         .build()
         .map_err(|e| e.to_string())?;
+
+    let win_for_events = win.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = win_for_events.hide();
+        }
+    });
+    let _ = win.show();
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_focus();
     Ok(())
 }
 
 #[tauri::command]
 fn close_widget_window(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("widget") {
-        win.close().map_err(|e| e.to_string())?;
+        win.hide().map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -152,17 +185,8 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
         return Err("Uygulama PIN ile kilitli. Önce kilidi açın.".to_string());
     }
 
-    let monitor = app
-        .get_webview_window("main")
-        .and_then(|w| w.current_monitor().ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
-    let work_area = monitor.map(|m| *m.work_area());
-
     if let Some(win) = app.get_webview_window("quick-capture") {
-        if let Some(area) = work_area {
-            let _ = win.set_position(tauri::Position::Physical(area.position));
-            let _ = win.set_size(tauri::Size::Physical(area.size));
-        }
+        let _ = win.center();
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_always_on_top(true);
@@ -171,12 +195,14 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    let win = WebviewWindowBuilder::new(
+    let built = WebviewWindowBuilder::new(
         app,
         "quick-capture",
         WebviewUrl::App("index.html?mode=capture".into()),
     )
     .title("Dali Hızlı Ekle")
+    .inner_size(620.0, 420.0)
+    .center()
     .decorations(false)
     .transparent(true)
     .background_color(Color(0, 0, 0, 0))
@@ -184,26 +210,27 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
     .resizable(false)
     .always_on_top(true)
     .skip_taskbar(true)
-    .visible(false)
-    .build()
-    .map_err(|e| e.to_string())?;
+    .visible(true)
+    .focused(true)
+    .build();
+
+    let win = match built {
+        Ok(w) => w,
+        Err(_) => {
+            focus_main_window(app);
+            let _ = app.emit("trigger-quick-capture", ());
+            return Ok(());
+        }
+    };
 
     let win_for_events = win.clone();
-    win.on_window_event(move |event| match event {
-        WindowEvent::CloseRequested { api, .. } => {
+    win.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
             let _ = win_for_events.hide();
         }
-        WindowEvent::Focused(false) => {
-            let _ = win_for_events.hide();
-        }
-        _ => {}
     });
 
-    if let Some(area) = work_area {
-        let _ = win.set_position(tauri::Position::Physical(area.position));
-        let _ = win.set_size(tauri::Size::Physical(area.size));
-    }
     let _ = win.show();
     let _ = win.set_always_on_top(true);
     let _ = win.set_focus();
@@ -371,27 +398,54 @@ fn set_global_capture_shortcut(app: AppHandle, shortcut: String) -> Result<Strin
         shortcut.trim().to_string()
     };
 
-    let prev = app
+    let (prev, was_reg) = app
         .try_state::<ActiveShortcutState>()
         .and_then(|s| s.0.lock().ok().map(|v| v.clone()))
-        .unwrap_or_else(|| "Ctrl+Space".to_string());
+        .unwrap_or_else(|| ("Ctrl+Space".to_string(), false));
 
-    if target == prev {
+    if target == prev && was_reg {
         return Ok(target);
     }
 
     let _ = app.global_shortcut().unregister_all();
     if let Err(e) = app.global_shortcut().register(target.as_str()) {
-        let _ = app.global_shortcut().register(prev.as_str());
+        let restored = app.global_shortcut().register(prev.as_str()).is_ok();
+        if let Some(state) = app.try_state::<ActiveShortcutState>() {
+            if let Ok(mut guard) = state.0.lock() {
+                *guard = (prev, restored);
+            }
+        }
         return Err(format!("Kısayol kaydedilemedi ({}): {}", target, e));
     }
 
     if let Some(state) = app.try_state::<ActiveShortcutState>() {
         if let Ok(mut guard) = state.0.lock() {
-            *guard = target.clone();
+            *guard = (target.clone(), true);
         }
     }
     Ok(target)
+}
+
+#[tauri::command]
+fn get_global_shortcut_status(app: AppHandle) -> serde_json::Value {
+    let (shortcut, registered) = app
+        .try_state::<ActiveShortcutState>()
+        .and_then(|s| s.0.lock().ok().map(|v| v.clone()))
+        .unwrap_or_else(|| ("Ctrl+Space".to_string(), false));
+    serde_json::json!({
+        "shortcut": shortcut,
+        "registered": registered,
+    })
+}
+
+#[tauri::command]
+fn send_desktop_notification(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title(&title)
+        .body(&body)
+        .show()
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -563,13 +617,17 @@ fn spawn_background_reminder_loop(app: AppHandle) {
     std::thread::spawn(move || {
         let mut sent_keys: HashSet<String> = HashSet::new();
         loop {
-            std::thread::sleep(Duration::from_secs(30));
+            std::thread::sleep(Duration::from_secs(20));
 
-            let main_active = app
+            let main_focused = app
                 .get_webview_window("main")
-                .map(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+                .map(|w| {
+                    w.is_visible().unwrap_or(false)
+                        && !w.is_minimized().unwrap_or(false)
+                        && w.is_focused().unwrap_or(false)
+                })
                 .unwrap_or(false);
-            if main_active {
+            if main_focused {
                 continue;
             }
 
@@ -590,7 +648,7 @@ fn spawn_background_reminder_loop(app: AppHandle) {
             if !settings
                 .get("notifications_enabled")
                 .and_then(|v| v.as_bool())
-                .unwrap_or(false)
+                .unwrap_or(true)
             {
                 continue;
             }
@@ -602,7 +660,6 @@ fn spawn_background_reminder_loop(app: AppHandle) {
             }
 
             let today = now.format("%Y-%m-%d").to_string();
-            let hhmm_now = format!("{:02}:{:02}", now.hour(), now.minute());
 
             for task in full.tasks {
                 if task.status == "completed" || task.scheduled_date.as_deref() != Some(&today) {
@@ -616,10 +673,10 @@ fn spawn_background_reminder_loop(app: AppHandle) {
                 };
                 let lead = task.remind_before_minutes.unwrap_or(0).max(0) as u32;
                 let trigger_mins = rem_mins.saturating_sub(lead);
-                let trigger_hhmm = format!("{:02}:{:02}", trigger_mins / 60, trigger_mins % 60);
-                if trigger_hhmm != hhmm_now {
+                if now_minutes < trigger_mins || (now_minutes - trigger_mins) > 1 {
                     continue;
                 }
+                let trigger_hhmm = format!("{:02}:{:02}", trigger_mins / 60, trigger_mins % 60);
 
                 let dedup_key = format!("{}_{}_{}", task.id, today, trigger_hhmm);
                 if sent_keys.contains(&dedup_key) {
@@ -627,15 +684,21 @@ fn spawn_background_reminder_loop(app: AppHandle) {
                 }
                 sent_keys.insert(dedup_key);
 
+                let priority_tag = match task.priority.as_deref() {
+                    Some("high") => " · Yüksek Öncelik",
+                    Some("medium") => " · Orta Öncelik",
+                    _ => "",
+                };
+                let title = format!("Dali · Saat {}{}", rem, priority_tag);
                 let body = if lead > 0 {
-                    format!("{} ({} dk sonra)", task.title, lead)
+                    format!("{} ({} dk kaldı)", task.title, lead)
                 } else {
                     task.title.clone()
                 };
                 let _ = app
                     .notification()
                     .builder()
-                    .title("Dali Hatırlatıcı")
+                    .title(&title)
                     .body(&body)
                     .show();
             }
@@ -762,9 +825,7 @@ pub fn run() {
                             .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
                             .unwrap_or(false);
                         if main_focused {
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.emit("trigger-quick-capture", ());
-                            }
+                            let _ = app.emit("trigger-quick-capture", ());
                         } else {
                             let handle = app.clone();
                             tauri::async_runtime::spawn(async move {
@@ -817,11 +878,14 @@ pub fn run() {
             app.manage(PinLockState(Mutex::new(initial_locked)));
 
             let mut active_shortcut = initial_shortcut.clone();
-            if app.global_shortcut().register(initial_shortcut.as_str()).is_err() {
-                let _ = app.global_shortcut().register("Ctrl+Space");
-                active_shortcut = "Ctrl+Space".to_string();
+            let mut shortcut_registered = app.global_shortcut().register(initial_shortcut.as_str()).is_ok();
+            if !shortcut_registered && initial_shortcut != "Ctrl+Space" {
+                shortcut_registered = app.global_shortcut().register("Ctrl+Space").is_ok();
+                if shortcut_registered {
+                    active_shortcut = "Ctrl+Space".to_string();
+                }
             }
-            app.manage(ActiveShortcutState(Mutex::new(active_shortcut)));
+            app.manage(ActiveShortcutState(Mutex::new((active_shortcut, shortcut_registered))));
 
             let tray_icon = tauri::include_image!("icons/128x128.png");
             let _tray = TrayIconBuilder::with_id("main_tray")
@@ -875,19 +939,8 @@ pub fn run() {
                             });
                         }
                         "toggle_widget" => {
-                            if let Some(win) = app.get_webview_window("widget") {
-                                if win.is_visible().unwrap_or(false) {
-                                    let _ = win.close();
-                                } else {
-                                    let _ = win.show();
-                                    let _ = win.set_focus();
-                                }
-                            } else {
-                                let handle = app.clone();
-                                tauri::async_runtime::spawn(async move {
-                                    let _ = open_widget_window(handle).await;
-                                });
-                            }
+                            focus_main_window(app);
+                            let _ = app.emit("dali://toggle-widget-mode", ());
                         }
                         "show" => {
                             focus_main_window(app);
@@ -931,6 +984,8 @@ pub fn run() {
             exit_capture_overlay,
             update_tray_status,
             set_global_capture_shortcut,
+            get_global_shortcut_status,
+            send_desktop_notification,
             db_get_state,
             db_save_collection,
             db_mutate_task,

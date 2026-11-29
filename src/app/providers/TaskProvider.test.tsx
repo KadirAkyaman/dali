@@ -120,7 +120,7 @@ describe('TaskProvider unified data & backup', () => {
   });
 
   it('routes ReminderService.sendNotification through NotificationService', async () => {
-    const spy = vi.spyOn(NotificationService, 'sendNotification').mockResolvedValue();
+    const spy = vi.spyOn(NotificationService, 'sendNotification').mockResolvedValue(true);
     await ReminderService.sendNotification({
       id: 'r-test',
       title: 'Toplantı',
@@ -136,7 +136,7 @@ describe('TaskProvider unified data & backup', () => {
       reminder_at: '10:00',
       recurrence_rule_id: null,
     });
-    expect(spy).toHaveBeenCalledWith('Dali Hatırlatıcı', 'Toplantı');
+    expect(spy).toHaveBeenCalledWith('Dali · Saat 10:00', 'Toplantı');
     spy.mockRestore();
   });
 });

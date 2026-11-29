@@ -12,7 +12,7 @@ import {
   Check,
   KeyRound,
 } from 'lucide-react';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { useTheme } from '../../app/providers/ThemeProvider';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { ThemeMode, OptionalModuleKey, DEFAULT_ENABLED_MODULES, DEFAULT_AI_SETTINGS } from '../../types/settings';
@@ -54,6 +54,7 @@ export const SettingsView: React.FC = () => {
   const { exportData, importData, settings, updateSettings, refreshProjects, refreshTasks, setFeedback } = useTasks();
   const { alert: showAlert, confirm } = useDialog();
   const [notificationPermission, setNotificationPermission] = useState<string>('default');
+  const [shortcutStatus, setShortcutStatus] = useState<{ shortcut: string; registered: boolean } | null>(null);
   const [updateState, setUpdateState] = useState<UpdateStatus>({ status: 'idle' });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.10.2';
@@ -122,8 +123,64 @@ export const SettingsView: React.FC = () => {
           }
         })
         .catch(() => {});
+      invoke<{ shortcut: string; registered: boolean }>('get_global_shortcut_status')
+        .then((status) => setShortcutStatus(status))
+        .catch(() => {});
     }
   }, [refreshSnapshots]);
+
+  const handleRequestPermissionExplicit = async () => {
+    const granted = await NotificationService.requestPermission();
+    setNotificationPermission(granted ? 'granted' : 'denied');
+    if (granted) {
+      await updateSettings({ notifications_enabled: true });
+      await NotificationService.sendNotification(
+        'Dali · Bildirim İzni Onaylandı',
+        'Görev hatırlatıcıları ve özel gün uyarıları Windows bildirim merkezine gönderilecek.'
+      );
+      setFeedback('Windows bildirim izni onaylandı.');
+    } else {
+      await showAlert({
+        title: 'Bildirim İzni Gerekli',
+        message:
+          'Windows bildirim izni henüz verilmedi. Windows Ayarları > Sistem > Bildirimler bölümünden Dali bildirimlerini açabilirsiniz.',
+      });
+    }
+  };
+
+  const handleSendTestNotification = async () => {
+    const granted = await NotificationService.ensurePermission();
+    setNotificationPermission(granted ? 'granted' : 'denied');
+    const sent = await NotificationService.sendNotification(
+      'Dali · Test Bildirimi',
+      'Masaüstü bildirimleri ve görev hatırlatıcıları sorunsuz çalışıyor.'
+    );
+    if (sent) {
+      setFeedback('Test bildirimi Windows bildirim merkezine gönderildi.');
+    } else {
+      await showAlert({
+        title: 'Bildirim Gönderilemedi',
+        message: 'Windows Ayarları > Sistem > Bildirimler kısmından Dali bildirimlerine izin verildiğini kontrol edin.',
+      });
+    }
+  };
+
+  const handleShortcutChange = async (newShortcut: string) => {
+    await updateSettings({ global_capture_shortcut: newShortcut });
+    if (isTauri()) {
+      try {
+        const applied = await invoke<string>('set_global_capture_shortcut', { shortcut: newShortcut });
+        setShortcutStatus({ shortcut: applied, registered: true });
+        setFeedback(`Global kısayol "${applied}" olarak güncellendi.`);
+      } catch (err) {
+        setShortcutStatus({ shortcut: newShortcut, registered: false });
+        await showAlert({
+          title: 'Kısayol Başka Bir Uygulama Tarafından Kullanılıyor',
+          message: `${String(err)}\n\nBaşka bir tuş kombinasyonu (ör. Ctrl+Shift+Space veya Ctrl+.) seçebilirsin.`,
+        });
+      }
+    }
+  };
 
   const handleAutoRolloverToggle = async () => {
     await updateSettings({ auto_rollover_enabled: !settings.auto_rollover_enabled });
@@ -620,24 +677,54 @@ export const SettingsView: React.FC = () => {
         <h2 className={styles.sectionTitle}>Hatırlatıcılar ve Bildirimler</h2>
         <div className={styles.row}>
           <div className={styles.labelCol}>
-            <span className={styles.label}>Masaüstü Bildirimleri</span>
+            <span className={styles.label}>
+              Masaüstü Bildirimleri{' '}
+              <span
+                style={{
+                  marginLeft: 6,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: notificationPermission === 'granted' ? 'var(--success)' : 'var(--warning)',
+                }}
+              >
+                ({notificationPermission === 'granted' ? 'İzin Onaylı' : 'İzin Bekleniyor'})
+              </span>
+            </span>
             <span className={styles.description}>
               {notificationPermission === 'denied'
-                ? 'Windows bildirim izni kapalı. Açmak için tıklayabilirsiniz.'
-                : 'Saatli görevler için zamanında masaüstü bildirimi al.'}
+                ? 'Windows bildirim izni kapalı. Aşağıdan izin isteyebilir veya Windows Ayarları > Bildirimler bölümünden açabilirsin.'
+                : 'Saatli görevler, odak bitişi ve yaklaşan özel günler için Windows masaüstü bildirimi al.'}
             </span>
           </div>
 
-          <button
-            type="button"
-            className={`${styles.toggleSwitch} ${
-              settings.notifications_enabled ? styles.toggleSwitchChecked : ''
-            }`}
-            onClick={handleNotificationsToggle}
-            aria-label="Bildirimleri aç veya kapat"
-          >
-            <div className={styles.toggleThumb} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {notificationPermission !== 'granted' && (
+              <button
+                type="button"
+                className={styles.actionButton}
+                onClick={handleRequestPermissionExplicit}
+              >
+                İzni Onayla
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.actionButton}
+              onClick={handleSendTestNotification}
+            >
+              Test Gönder
+            </button>
+            <button
+              type="button"
+              className={`${styles.toggleSwitch} ${
+                settings.notifications_enabled ? styles.toggleSwitchChecked : ''
+              }`}
+              onClick={handleNotificationsToggle}
+              aria-label="Bildirimleri aç veya kapat"
+            >
+              <div className={styles.toggleThumb} />
+            </button>
+          </div>
         </div>
 
         <div className={styles.row}>
@@ -712,9 +799,23 @@ export const SettingsView: React.FC = () => {
 
         <div className={styles.row}>
           <div className={styles.labelCol}>
-            <span className={styles.label}>Global Hızlı Yakalama Kısayolu</span>
+            <span className={styles.label}>
+              Global Hızlı Yakalama Kısayolu
+              {shortcutStatus && (
+                <span
+                  style={{
+                    marginLeft: 8,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: shortcutStatus.registered ? 'var(--success)' : 'var(--warning)',
+                  }}
+                >
+                  ({shortcutStatus.registered ? 'OS Aktif' : 'Uygulama İçi · OS Çakışması'})
+                </span>
+              )}
+            </span>
             <span className={styles.description}>
-              Başka bir uygulamadayken Spotlight görev/not penceresini açan tuş kombinasyonu.
+              Spotlight hızlı görev/not penceresini açan tuş kombinasyonu. Windows başka bir uygulamaya ayırdıysa alternatif seçebilirsin.
             </span>
           </div>
 
@@ -722,11 +823,12 @@ export const SettingsView: React.FC = () => {
             aria-label="Global hızlı yakalama kısayolu"
             className={styles.textInput}
             value={settings.global_capture_shortcut || 'Ctrl+Space'}
-            onChange={(e) => updateSettings({ global_capture_shortcut: e.target.value })}
+            onChange={(e) => void handleShortcutChange(e.target.value)}
           >
             <option value="Ctrl+Space">Ctrl + Space</option>
             <option value="Ctrl+Shift+Space">Ctrl + Shift + Space</option>
             <option value="Alt+Space">Alt + Space</option>
+            <option value="Ctrl+Period">Ctrl + .</option>
             <option value="Ctrl+Shift+D">Ctrl + Shift + D</option>
           </select>
         </div>

@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import {
   isPermissionGranted,
   requestPermission,
@@ -29,11 +30,13 @@ export class NotificationService {
   static async requestPermission(): Promise<boolean> {
     try {
       if (this.isTauri()) {
+        if (await isPermissionGranted()) return true;
         const permission = await requestPermission();
         return permission === 'granted';
       }
 
       if (typeof window !== 'undefined' && 'Notification' in window) {
+        if (Notification.permission === 'granted') return true;
         const perm = await Notification.requestPermission();
         return perm === 'granted';
       }
@@ -43,23 +46,35 @@ export class NotificationService {
     return false;
   }
 
-  static async sendNotification(title: string, body: string): Promise<void> {
+  static async ensurePermission(): Promise<boolean> {
+    if (await this.hasPermission()) return true;
+    return this.requestPermission();
+  }
+
+  static async sendNotification(title: string, body: string): Promise<boolean> {
     try {
       if (this.isTauri()) {
-        const granted = await isPermissionGranted();
-        if (granted) {
-          tauriSendNotification({ title, body });
-          return;
+        try {
+          await invoke('send_desktop_notification', { title, body });
+          return true;
+        } catch {
+          const granted = await this.ensurePermission();
+          if (granted) {
+            tauriSendNotification({ title, body });
+            return true;
+          }
         }
       }
 
       if (typeof window !== 'undefined' && 'Notification' in window) {
         if (Notification.permission === 'granted') {
           new Notification(title, { body, icon: '/vite.svg' });
+          return true;
         }
       }
     } catch (err) {
       console.warn('Bildirim gönderilemedi:', err);
     }
+    return false;
   }
 }

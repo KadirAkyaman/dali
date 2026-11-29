@@ -96,7 +96,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   auto_rollover_enabled: true,
   rollover_time: '00:00',
   move_completed_to_bottom: true,
-  notifications_enabled: false,
+  notifications_enabled: true,
   quiet_hours_enabled: false,
   quiet_hours_start: '22:00',
   quiet_hours_end: '08:00',

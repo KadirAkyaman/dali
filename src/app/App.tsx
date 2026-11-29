@@ -146,14 +146,6 @@ const DaliApp: React.FC = () => {
   };
 
   const handleEnterWidgetMode = useCallback(async () => {
-    if (isTauri()) {
-      try {
-        await invoke('open_widget_window');
-        return;
-      } catch {
-        // Fallback to resizing main window
-      }
-    }
     setIsSingleWindowWidget(true);
     await invokeTauri('enter_widget_mode');
   }, []);
@@ -202,17 +194,26 @@ const DaliApp: React.FC = () => {
     setIsQuickCaptureOpen(false);
   }, []);
 
-  // Tauri Global Shortcut Event Dinleyicileri (Ctrl+Space)
+  // Tauri Global Shortcut Event Dinleyicileri (Ctrl+Space & Tray Widget Toggle)
   useEffect(() => {
     if (!isTauri()) return;
 
     let unlistenCapture: (() => void) | undefined;
+    let unlistenWidget: (() => void) | undefined;
 
     const setupTauriEvents = async () => {
       try {
         unlistenCapture = await listen('trigger-quick-capture', () => {
           if (isPinLocked) return;
           toggleInAppQuickCapture();
+        });
+        unlistenWidget = await listen('dali://toggle-widget-mode', () => {
+          if (isPinLocked) return;
+          if (isSingleWindowWidget) {
+            void handleExitWidgetMode();
+          } else {
+            void handleEnterWidgetMode();
+          }
         });
       } catch (err) {
         console.warn('Tauri event dinleyicisi başlatılamadı:', err);
@@ -223,8 +224,9 @@ const DaliApp: React.FC = () => {
 
     return () => {
       if (unlistenCapture) unlistenCapture();
+      if (unlistenWidget) unlistenWidget();
     };
-  }, [toggleInAppQuickCapture, isPinLocked]);
+  }, [toggleInAppQuickCapture, isPinLocked, isSingleWindowWidget, handleEnterWidgetMode, handleExitWidgetMode]);
 
   // Genel Klavye Kısayolları (Ctrl+K, Ctrl+Space, Ctrl+., Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+,, Ctrl+M)
   useEffect(() => {
@@ -234,8 +236,9 @@ const DaliApp: React.FC = () => {
         if (e.key.toLowerCase() === 'k') {
           e.preventDefault();
           setIsCommandPaletteOpen((prev) => !prev);
-        } else if (e.code === 'Space' || (e.code === 'Period' && !e.shiftKey && !e.altKey)) {
+        } else if (e.code === 'Space' || e.key === ' ' || (e.code === 'Period' && !e.shiftKey && !e.altKey)) {
           e.preventDefault();
+          e.stopPropagation();
           toggleInAppQuickCapture();
         } else if (e.key === '1') {
           e.preventDefault();
@@ -264,8 +267,8 @@ const DaliApp: React.FC = () => {
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [
     isPinLocked,
     toggleInAppQuickCapture,

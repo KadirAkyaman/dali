@@ -16,6 +16,10 @@ import {
   LocalRecurrenceRepository,
 } from '../../repositories/localRepository';
 import { localProjectRepository } from '../../repositories/localProjectRepository';
+import { localSpecialDayRepository } from '../../repositories/localSpecialDayRepository';
+import { getAlertSpecialDays } from '../../domain/specialDays/specialDayService';
+import { SPECIAL_DAY_CATEGORIES } from '../../types/specialDay';
+import { NotificationService } from '../../services/notificationService';
 import { persistCollection, subscribeToExternalDataChanges, syncAutostartSetting } from '../../services/storageBridge';
 import { getTodayDateString, isPastDate } from '../../domain/date/dateService';
 import { addDays, parseISO, format } from 'date-fns';
@@ -250,9 +254,15 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (msg: string, onUndo?: () => Promise<void>, actionLabel?: string) => void
   >();
 
-  // Hatırlatıcı ve gün dönümü kontrol aralığı (Her 30 saniyede bir kontrol)
+  // Masaüstü bildirim iznini otomatik kontrol et ve özel gün bildirimlerini gönder
   useEffect(() => {
-    const interval = setInterval(async () => {
+    if (!isTauri() || !settings.notifications_enabled) return;
+    void NotificationService.ensurePermission();
+  }, [settings.notifications_enabled]);
+
+  // Hatırlatıcı, özel gün bildirimi ve gün dönümü kontrol aralığı
+  useEffect(() => {
+    const checkRemindersAndSpecialDays = async () => {
       const liveToday = getTodayDateString();
       if (liveToday !== todayStr) {
         setTodayStr(liveToday);
@@ -260,6 +270,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const currentSettings = await settingsRepo.getSettings();
       if (!currentSettings.notifications_enabled) return;
+      if (ReminderService.isQuietHours(currentSettings)) return;
 
       const currentTasks = await taskService.getTasksForDate(liveToday);
       const dueTasks = ReminderService.getDueTasks(currentTasks, currentSettings, liveToday);
@@ -274,7 +285,42 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           '15 dk Ertele'
         );
       }
-    }, 30000);
+
+      // Özel günler Windows bildirimi (günde 1 kez, bugünkü ve 1-2 gün kalanlar)
+      try {
+        const storageKey = `dali_sd_notified_${liveToday}`;
+        const rawSent = localStorage.getItem(storageKey);
+        const sentIds = new Set<string>(rawSent ? JSON.parse(rawSent) : []);
+        const alerts = getAlertSpecialDays(localSpecialDayRepository.getSpecialDays(), liveToday);
+        let updatedSent = false;
+        for (const sd of alerts) {
+          if (sentIds.has(sd.item.id)) continue;
+          sentIds.add(sd.item.id);
+          updatedSent = true;
+          const catLabel =
+            SPECIAL_DAY_CATEGORIES[sd.item.category]?.label || 'Özel Gün';
+          const title =
+            sd.daysUntil === 0
+              ? `Bugün Özel Gün: ${sd.item.title}`
+              : `Yaklaşan Özel Gün (${sd.daysUntil} gün): ${sd.item.title}`;
+          const body =
+            sd.daysUntil === 0
+              ? `${catLabel}${sd.yearsCount ? ` · ${sd.yearsCount}. Yıl` : ''} — Kutlama günü geldi!`
+              : `${sd.displayDateLabel} tarihinde (${catLabel}).`;
+          await NotificationService.sendNotification(title, body);
+        }
+        if (updatedSent) {
+          localStorage.setItem(storageKey, JSON.stringify(Array.from(sentIds)));
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    void checkRemindersAndSpecialDays();
+    const interval = setInterval(() => {
+      void checkRemindersAndSpecialDays();
+    }, 20000);
 
     return () => clearInterval(interval);
   }, [todayStr]);

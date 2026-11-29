@@ -71,9 +71,7 @@ export class ReminderService {
     if (!settings.notifications_enabled) return [];
     if (this.isQuietHours(settings, now)) return [];
 
-    const currentHourMin = `${String(now.getHours()).padStart(2, '0')}:${String(
-      now.getMinutes()
-    ).padStart(2, '0')}`;
+    const currentTotalMinutes = now.getHours() * 60 + now.getMinutes();
 
     return tasks.filter((task) => {
       if (task.status === 'completed') return false;
@@ -82,10 +80,15 @@ export class ReminderService {
       const triggerTime = this.getEffectiveTriggerTime(task);
       if (!triggerTime) return false;
 
+      const parsedTrigger = parseHourMinute(triggerTime);
+      if (!parsedTrigger) return false;
+
       const notificationKey = `${task.id}_${todayStr}_${triggerTime}`;
       if (this.sentNotificationIds.has(notificationKey)) return false;
 
-      if (triggerTime === currentHourMin) {
+      const triggerTotalMinutes = parsedTrigger.h * 60 + parsedTrigger.m;
+      const diff = currentTotalMinutes - triggerTotalMinutes;
+      if (diff >= 0 && diff <= 1) {
         this.sentNotificationIds.add(notificationKey);
         return true;
       }
@@ -94,10 +97,23 @@ export class ReminderService {
   }
 
   static async sendNotification(task: Task): Promise<void> {
-    const body =
+    const priorityTag =
+      task.priority === 'high'
+        ? ' · Yüksek Öncelik'
+        : task.priority === 'medium'
+          ? ' · Orta Öncelik'
+          : '';
+    const timeLabel = task.reminder_at ? ` · Saat ${task.reminder_at}` : '';
+    const title = `Dali${timeLabel}${priorityTag}`;
+
+    const leadText =
       task.remind_before_minutes && task.remind_before_minutes > 0
-        ? `${task.title} (${task.remind_before_minutes} dk sonra)`
+        ? `${task.title} (${task.remind_before_minutes} dk kaldı)`
         : task.title;
-    await NotificationService.sendNotification('Dali Hatırlatıcı', body);
+    const notePreview = task.notes?.trim()
+      ? `\n${task.notes.trim().slice(0, 90)}${task.notes.trim().length > 90 ? '…' : ''}`
+      : '';
+
+    await NotificationService.sendNotification(title, `${leadText}${notePreview}`);
   }
 }

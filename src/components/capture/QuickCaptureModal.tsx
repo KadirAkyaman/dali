@@ -26,7 +26,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   isOpen,
   todayStr,
   onClose,
-  standalone: _standalone = false,
+  standalone = false,
   onAddTask,
 }) => {
   const [captureMode, setCaptureMode] = useState<'task' | 'note'>('task');
@@ -126,7 +126,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 
   return (
     <div
-      className={styles.backdrop}
+      className={`${styles.backdrop} ${standalone ? styles.standaloneBackdrop : ''}`}
       onClick={onClose}
     >
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
