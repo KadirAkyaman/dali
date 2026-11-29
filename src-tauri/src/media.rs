@@ -117,11 +117,43 @@ pub fn check_media_tools(app: AppHandle) -> MediaToolsStatus {
     }
 }
 
+async fn download_to_file(
+    client: &reqwest::Client,
+    url: &str,
+    dest: &Path,
+) -> Result<(), String> {
+    use std::io::Write;
+    let mut resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("Bağlantı hatası ({}): {}", url, e))?
+        .error_for_status()
+        .map_err(|e| format!("Sunucu hatası ({}): {}", url, e))?;
+
+    let mut file = std::fs::File::create(dest)
+        .map_err(|e| format!("Dosya oluşturulamadı: {}", e))?;
+
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("Veri akışı kesildi: {}", e))?
+    {
+        file.write_all(&chunk)
+            .map_err(|e| format!("Diske yazılamadı: {}", e))?;
+    }
+    file.flush().map_err(|e| format!("Dosya kapatılamadı: {}", e))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn install_media_tools(app: AppHandle) -> Result<MediaToolsStatus, String> {
     let dir = bin_dir(&app)?;
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(300))
+        .http1_only()
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(600))
+        .user_agent("Dali-Desktop/1.3")
         .build()
         .map_err(|e| format!("HTTP istemcisi başlatılamadı: {}", e))?;
 
@@ -135,18 +167,11 @@ pub async fn install_media_tools(app: AppHandle) -> Result<MediaToolsStatus, Str
         } else {
             "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
         };
-        let bytes = client
-            .get(ytdlp_url)
-            .send()
-            .await
-            .map_err(|e| format!("yt-dlp indirilemedi: {}", e))?
-            .error_for_status()
-            .map_err(|e| format!("yt-dlp indirme hatası: {}", e))?
-            .bytes()
-            .await
-            .map_err(|e| format!("yt-dlp okunamadı: {}", e))?;
         let target = dir.join(if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" });
-        std::fs::write(&target, &bytes).map_err(|e| format!("yt-dlp kaydedilemedi: {}", e))?;
+        let tmp_target = dir.join("yt-dlp.part");
+        download_to_file(&client, ytdlp_url, &tmp_target).await?;
+        std::fs::rename(&tmp_target, &target)
+            .map_err(|e| format!("yt-dlp kaydedilemedi: {}", e))?;
     }
 
     if cfg!(windows) && resolve_ffmpeg(&app).is_none() {
@@ -154,24 +179,25 @@ pub async fn install_media_tools(app: AppHandle) -> Result<MediaToolsStatus, Str
             "dali://media-tool-progress",
             serde_json::json!({ "stage": "ffmpeg", "message": "FFmpeg (kalite birleştirme & MP3) indiriliyor..." }),
         );
-        let zip_url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
-        let bytes = client
-            .get(zip_url)
-            .send()
-            .await
-            .map_err(|e| format!("FFmpeg indirilemedi: {}", e))?
-            .error_for_status()
-            .map_err(|e| format!("FFmpeg indirme hatası: {}", e))?
-            .bytes()
-            .await
-            .map_err(|e| format!("FFmpeg okunamadı: {}", e))?;
-
         let temp_zip = dir.join("ffmpeg-temp.zip");
         let temp_extract = dir.join("ffmpeg-extract");
         if temp_extract.exists() {
             let _ = std::fs::remove_dir_all(&temp_extract);
         }
-        std::fs::write(&temp_zip, &bytes).map_err(|e| format!("FFmpeg arşivi yazılamadı: {}", e))?;
+
+        let btbn_url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
+        let gyan_url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+
+        if let Err(primary_err) = download_to_file(&client, btbn_url, &temp_zip).await {
+            let _ = app.emit(
+                "dali://media-tool-progress",
+                serde_json::json!({ "stage": "ffmpeg", "message": "Alternatif sunucudan FFmpeg indiriliyor..." }),
+            );
+            download_to_file(&client, gyan_url, &temp_zip).await.map_err(|fallback_err| {
+                let _ = std::fs::remove_file(&temp_zip);
+                format!("FFmpeg indirilemedi: {} / {}", primary_err, fallback_err)
+            })?;
+        }
 
         let _ = app.emit(
             "dali://media-tool-progress",

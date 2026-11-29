@@ -9,7 +9,7 @@
   align-items: flex-start;
   justify-content: center;
   padding: 16vh 16px 16px;
-  animation: fadeIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: fadeIn 80ms ease-out;
 }
 
 .standaloneBackdrop {
@@ -78,7 +78,7 @@
   flex-direction: column;
   overflow: hidden;
   user-select: none;
-  animation: applePopIn 220ms var(--ease-spring);
+  animation: applePopIn 100ms var(--ease-apple);
 }
 
 .inputSection {

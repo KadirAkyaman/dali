@@ -984,6 +984,41 @@ pub fn run() {
                 });
             }
 
+            // Pre-warm quick-capture webview silently in the background so Ctrl+Space is instant
+            let warm_app = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(1400));
+                let wa = warm_app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if wa.get_webview_window("quick-capture").is_none() {
+                        if let Ok(win) = WebviewWindowBuilder::new(
+                            &wa,
+                            "quick-capture",
+                            WebviewUrl::App("index.html?mode=capture".into()),
+                        )
+                        .title("Dali Hızlı Ekle")
+                        .decorations(false)
+                        .transparent(true)
+                        .background_color(Color(6, 8, 14, 175))
+                        .shadow(false)
+                        .resizable(false)
+                        .always_on_top(true)
+                        .skip_taskbar(true)
+                        .visible(false)
+                        .build()
+                        {
+                            let win_for_events = win.clone();
+                            win.on_window_event(move |event| {
+                                if let WindowEvent::CloseRequested { api, .. } = event {
+                                    api.prevent_close();
+                                    let _ = win_for_events.hide();
+                                }
+                            });
+                        }
+                    }
+                });
+            });
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

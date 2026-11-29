@@ -1,27 +1,26 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Cake, CalendarHeart, Flag, Sparkles, Star } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+import { tr } from 'date-fns/locale';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { localSpecialDayRepository } from '../../repositories/localSpecialDayRepository';
 import { getAlertSpecialDays } from '../../domain/specialDays/specialDayService';
-import { SPECIAL_DAY_CATEGORIES, SpecialDay, SpecialDayCategory } from '../../types/specialDay';
+import { SPECIAL_DAY_CATEGORIES, SpecialDay } from '../../types/specialDay';
 import styles from './SpecialDayGlobalBanner.module.css';
 
 interface SpecialDayGlobalBannerProps {
   onOpenSpecialDays: () => void;
 }
 
-function getCategoryIcon(category: SpecialDayCategory, size: number) {
-  switch (category) {
-    case 'birthday':
-      return <Cake size={size} />;
-    case 'anniversary':
-      return <CalendarHeart size={size} />;
-    case 'holiday':
-      return <Flag size={size} />;
-    case 'memorial':
-      return <Star size={size} />;
-    default:
-      return <Sparkles size={size} />;
+function getDateTileParts(isoDate: string): { day: string; month: string } {
+  try {
+    const dt = parseISO(isoDate);
+    return {
+      day: format(dt, 'd', { locale: tr }),
+      month: format(dt, 'MMM', { locale: tr }).replace('.', '').toUpperCase(),
+    };
+  } catch {
+    return { day: '—', month: 'GÜN' };
   }
 }
 
@@ -53,9 +52,10 @@ export const SpecialDayGlobalBanner: React.FC<SpecialDayGlobalBannerProps> = ({
   return (
     <div className={styles.stack} role="region" aria-label="Özel gün bildirimleri">
       {alerts.map((entry) => {
-        const { item, daysUntil, isToday, displayDateLabel, yearsCount } = entry;
+        const { item, daysUntil, isToday, nextOccurrence, displayDateLabel, yearsCount } = entry;
         const catMeta = SPECIAL_DAY_CATEGORIES[item.category] || SPECIAL_DAY_CATEGORIES.other;
         const accentColor = item.color || catMeta.color;
+        const tile = getDateTileParts(nextOccurrence);
 
         if (isToday) {
           return (
@@ -66,31 +66,28 @@ export const SpecialDayGlobalBanner: React.FC<SpecialDayGlobalBannerProps> = ({
               className={styles.todayBanner}
               style={{ ['--sd-color' as string]: accentColor }}
             >
-              <span className={styles.todayParticles} aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
               <div className={styles.todayLeft}>
-                <span className={styles.todayIconBadge}>
-                  {getCategoryIcon(item.category, 18)}
-                </span>
+                <div className={styles.dateTile} aria-hidden="true">
+                  <span className={styles.dateTileMonth}>{tile.month}</span>
+                  <span className={styles.dateTileDay}>{tile.day}</span>
+                </div>
                 <div className={styles.todayCopy}>
-                  <span className={styles.todayEyebrow}>
-                    Bugün · {catMeta.label}
-                  </span>
-                  <span className={styles.todayTitle}>
-                    {item.title}
-                    {yearsCount ? ` · ${yearsCount}. Yıl` : ''}
-                  </span>
+                  <div className={styles.todayTitleRow}>
+                    <span className={styles.todayTitle}>
+                      {item.title}
+                      {yearsCount ? ` · ${yearsCount}. Yıl` : ''}
+                    </span>
+                    <span className={styles.catChip}>{catMeta.label}</span>
+                  </div>
                   <span className={styles.todaySub}>
-                    {displayDateLabel}
-                    {item.notes ? ` — ${item.notes}` : ' — Detayları görüntüle'}
+                    {item.notes ? item.notes : `${displayDateLabel} · Bugün kutlanıyor`}
                   </span>
                 </div>
               </div>
-              <span className={styles.todayBadge}>Bugün</span>
+              <span className={styles.todayActionPill}>
+                <span>Bugün</span>
+                <ArrowUpRight size={13} />
+              </span>
             </button>
           );
         }
@@ -104,19 +101,18 @@ export const SpecialDayGlobalBanner: React.FC<SpecialDayGlobalBannerProps> = ({
             style={{ ['--sd-color' as string]: accentColor }}
           >
             <div className={styles.upcomingLeft}>
-              <span className={styles.colorDot} />
-              <span className={styles.upcomingIcon}>
-                {getCategoryIcon(item.category, 15)}
+              <span className={styles.miniDateChip}>
+                {tile.day} {tile.month}
               </span>
               <span className={styles.upcomingTitle}>{item.title}</span>
               <span className={styles.upcomingMeta}>
-                · {displayDateLabel} ({catMeta.label})
+                {catMeta.label}
                 {yearsCount ? ` · ${yearsCount}. yıl` : ''}
               </span>
             </div>
             <div className={styles.upcomingRight}>
               <span className={styles.countdownPill}>
-                {daysUntil === 1 ? 'Yarın' : `${daysUntil} gün kaldı`}
+                {daysUntil === 1 ? 'Yarın' : `${daysUntil} gün`}
               </span>
             </div>
           </button>

@@ -45,7 +45,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       setIcon('');
       setPriority('');
       setIsDatePopoverOpen(false);
-      setTimeout(() => inputRef.current?.focus(), 40);
+      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [isOpen, todayStr]);
 

@@ -169,6 +169,9 @@ export const MediaDownloaderView: React.FC = () => {
       setFeedback('yt-dlp ve FFmpeg başarıyla kuruldu.');
     } catch (err) {
       setInspectError(String(err));
+      invoke<MediaToolsStatus>('check_media_tools')
+        .then((res) => setTools(res))
+        .catch(() => {});
     } finally {
       setInstallingTools(false);
     }
