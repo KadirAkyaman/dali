@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2/capability",
   "identifier": "default",
-  "description": "Default permissions for Dali main, widget and quick-capture windows",
-  "windows": ["main", "widget", "quick-capture"],
+  "description": "Default permissions for Dali windows",
+  "windows": ["main", "widget", "quick-capture", "clipboard", "screen-capture"],
   "permissions": [
     "core:default",
     "updater:default",

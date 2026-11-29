@@ -185,21 +185,6 @@ fn read_image_file_as_data_url(path: &Path) -> Result<String, String> {
 
 pub fn start_clipboard_watcher(app: AppHandle) {
     std::thread::spawn(move || {
-        // Initialize fingerprint with current clipboard so startup doesn't duplicate old item unexpectedly
-        if let Ok(mut cb) = arboard::Clipboard::new() {
-            if let Ok(txt) = cb.get_text() {
-                if !txt.trim().is_empty() {
-                    if let Ok(mut fp) = last_fp_mutex().lock() {
-                        *fp = hash_bytes(1, txt.as_bytes());
-                    }
-                }
-            } else if let Ok(img) = cb.get_image() {
-                if let Ok(mut fp) = last_fp_mutex().lock() {
-                    *fp = hash_bytes(2, &img.bytes);
-                }
-            }
-        }
-
         loop {
             std::thread::sleep(Duration::from_millis(750));
 

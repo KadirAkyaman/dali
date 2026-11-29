@@ -58,6 +58,7 @@ export const ScreenCaptureEditor: React.FC = () => {
   const [projectId, setProjectId] = useState<string>('');
   const [section, setSection] = useState<string>('Genel');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -91,6 +92,8 @@ export const ScreenCaptureEditor: React.FC = () => {
       setTool('crop');
       setTitle('');
       setNotes('');
+      setSaving(false);
+      setSaveError(null);
       loadInitialData();
     }).then((fn) => {
       unlisten = fn;
@@ -100,11 +103,24 @@ export const ScreenCaptureEditor: React.FC = () => {
     };
   }, [loadInitialData]);
 
+  const resetEditorState = useCallback(() => {
+    setSelection(null);
+    setAnnotations([]);
+    setDraftAnn(null);
+    setPendingText(null);
+    setTool('crop');
+    setTitle('');
+    setNotes('');
+    setSaving(false);
+    setSaveError(null);
+  }, []);
+
   const handleClose = useCallback(async () => {
+    resetEditorState();
     if (isTauri()) {
       await invoke('close_screen_capture_window').catch(() => {});
     }
-  }, []);
+  }, [resetEditorState]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -426,6 +442,7 @@ export const ScreenCaptureEditor: React.FC = () => {
     const baked = buildBakedPng();
     if (!baked) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await invoke('save_screen_capture', {
         request: {
@@ -439,8 +456,9 @@ export const ScreenCaptureEditor: React.FC = () => {
         },
       });
       await handleClose();
-    } catch {
+    } catch (err) {
       setSaving(false);
+      setSaveError(String(err));
     }
   };
 
@@ -692,6 +710,12 @@ export const ScreenCaptureEditor: React.FC = () => {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
+
+            {saveError && (
+              <div style={{ fontSize: 11.5, color: '#fca5a5', background: 'rgba(239,68,68,0.15)', padding: '6px 8px', borderRadius: 6 }}>
+                {saveError}
+              </div>
+            )}
 
             <div className={styles.saveActions}>
               <button type="button" className={styles.btnSecondary} onClick={handleCopyOnly}>

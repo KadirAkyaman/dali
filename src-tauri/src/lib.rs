@@ -206,8 +206,8 @@ fn show_or_create_clipboard_window(app: &AppHandle) -> Result<(), String> {
     .center()
     .decorations(false)
     .transparent(true)
-    .background_color(Color(12, 14, 20, 220))
-    .shadow(true)
+    .background_color(Color(0, 0, 0, 0))
+    .shadow(false)
     .resizable(true)
     .always_on_top(true)
     .skip_taskbar(true)
@@ -249,6 +249,7 @@ fn show_or_create_screen_capture_window(app: &AppHandle) -> Result<(), String> {
 
     if let Some(existing) = app.get_webview_window("screen-capture") {
         let _ = existing.hide();
+        std::thread::sleep(Duration::from_millis(120));
     }
 
     let pending = clipboard_capture::capture_screen_into_pending()?;

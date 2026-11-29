@@ -6,10 +6,13 @@
 }
 
 .compactContainer {
-  padding: 16px;
+  padding: 18px;
   height: 100vh;
   overflow-y: auto;
-  background: var(--bg-canvas, #10131a);
+  background: var(--canvas-aura), var(--bg, var(--surface));
+  color: var(--text-primary);
+  border: 1px solid var(--glass-border-strong);
+  border-radius: var(--radius-lg);
 }
 
 .compactHeader {
