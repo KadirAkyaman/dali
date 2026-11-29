@@ -92,9 +92,11 @@ pub struct MediaDownloadRequest {
     pub id: String,
     pub url: String,
     pub mode: String, // "video_audio" | "audio_only" | "video_only"
-    pub quality: String, // "best" | "2160" | "1080" | "720" | "480" | "360" | "320k" | "192k" | "128k"
+    pub quality: String, // "best" | "2160" | "1440" | "1080" | "720" | "480" | "360" | "320k" | "192k" | "128k"
     pub strip_metadata: bool,
     pub output_dir: Option<String>,
+    pub start_time: Option<String>,
+    pub end_time: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -239,6 +241,57 @@ pub async fn install_media_tools(app: AppHandle) -> Result<MediaToolsStatus, Str
     Ok(check_media_tools(app))
 }
 
+fn parse_timestamp_seconds(raw: &str) -> Result<f64, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Zaman değeri boş olamaz.".to_string());
+    }
+    let parts: Vec<&str> = trimmed.split(':').collect();
+    if parts.len() > 3 {
+        return Err(format!("Geçersiz zaman formatı: '{}'. Örnek: 30 veya 1:15", trimmed));
+    }
+
+    let mut total_secs = 0.0_f64;
+    for (idx, part) in parts.iter().enumerate() {
+        let p = part.trim();
+        if p.is_empty() {
+            return Err(format!("Geçersiz zaman formatı: '{}'", trimmed));
+        }
+        let val: f64 = p
+            .replace(',', ".")
+            .parse()
+            .map_err(|_| format!("Geçersiz sayısal zaman değeri: '{}'", trimmed))?;
+        if !val.is_finite() || val < 0.0 {
+            return Err(format!("Zaman değeri negatif olamaz: '{}'", trimmed));
+        }
+        if idx > 0 && val >= 60.0 {
+            return Err(format!("Dakika/saniye 60'tan küçük olmalıdır: '{}'", trimmed));
+        }
+        total_secs = total_secs * 60.0 + val;
+    }
+
+    Ok(total_secs)
+}
+
+fn format_section_seconds(secs: f64) -> String {
+    if (secs - secs.round()).abs() < 0.001 {
+        format!("{}", secs.round() as u64)
+    } else {
+        format!("{:.2}", secs)
+    }
+}
+
+fn format_section_label(secs: f64) -> String {
+    let total = secs.round() as u64;
+    let m = total / 60;
+    let s = total % 60;
+    if m > 0 {
+        format!("{}m{:02}s", m, s)
+    } else {
+        format!("{}s", s)
+    }
+}
+
 fn validate_media_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -302,10 +355,17 @@ pub async fn inspect_media_url(app: AppHandle, url: String) -> Result<MediaInspe
         let mut heights: Vec<u32> = Vec::new();
         if let Some(formats) = json["formats"].as_array() {
             for f in formats {
+                let vcodec = f["vcodec"].as_str().unwrap_or("");
+                if vcodec == "none" {
+                    continue;
+                }
                 if let Some(h) = f["height"].as_u64() {
-                    let h32 = h as u32;
-                    if h32 >= 240 && !heights.contains(&h32) {
-                        heights.push(h32);
+                    let effective = match f["width"].as_u64() {
+                        Some(w) if w > 0 => std::cmp::min(w, h) as u32,
+                        _ => h as u32,
+                    };
+                    if effective >= 240 && !heights.contains(&effective) {
+                        heights.push(effective);
                     }
                 }
             }
@@ -346,10 +406,54 @@ pub async fn download_media(
         .unwrap_or_else(|| PathBuf::from(default_downloads_path(&app)));
     std::fs::create_dir_all(&out_dir).map_err(|e| format!("Klasör oluşturulamadı: {}", e))?;
 
+    let start_opt = request
+        .start_time
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(parse_timestamp_seconds)
+        .transpose()?;
+    let end_opt = request
+        .end_time
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(parse_timestamp_seconds)
+        .transpose()?;
+
+    if let (Some(s), Some(e)) = (start_opt, end_opt) {
+        if e <= s {
+            return Err("Bitiş zamanı başlangıç zamanından büyük olmalıdır.".to_string());
+        }
+    }
+
+    let section_spec: Option<(String, String)> = if start_opt.is_some() || end_opt.is_some() {
+        if !has_ffmpeg {
+            return Err("Belirli saniye aralığını indirmek için FFmpeg gereklidir. Lütfen 'Altyapıyı Otomatik Kur' ile kurun.".to_string());
+        }
+        let s_val = start_opt.unwrap_or(0.0);
+        let section_arg = match end_opt {
+            Some(e_val) => format!("*{}-{}", format_section_seconds(s_val), format_section_seconds(e_val)),
+            None => format!("*{}-inf", format_section_seconds(s_val)),
+        };
+        let label = match end_opt {
+            Some(e_val) => format!("[{}-{}]", format_section_label(s_val), format_section_label(e_val)),
+            None => format!("[{}-son]", format_section_label(s_val)),
+        };
+        Some((section_arg, label))
+    } else {
+        None
+    };
+
     let app_clone = app.clone();
     let req_id = request.id.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
+        let output_template = match &section_spec {
+            Some((_, label)) => format!("%(title).115B {}.%(ext)s", label),
+            None => "%(title).140B.%(ext)s".to_string(),
+        };
+
         let mut args: Vec<String> = vec![
             "--no-playlist".to_string(),
             "--newline".to_string(),
@@ -361,8 +465,14 @@ pub async fn download_media(
             "-P".to_string(),
             out_dir.to_string_lossy().to_string(),
             "-o".to_string(),
-            "%(title).140B.%(ext)s".to_string(),
+            output_template,
         ];
+
+        if let Some((ref section_arg, _)) = section_spec {
+            args.push("--download-sections".to_string());
+            args.push(section_arg.clone());
+            args.push("--force-keyframes-at-cuts".to_string());
+        }
 
         if let Some(ref b) = bin_path {
             args.push("--ffmpeg-location".to_string());
@@ -387,7 +497,7 @@ pub async fn download_media(
             }
             "video_only" => {
                 let fmt = match request.quality.as_str() {
-                    "2160" | "1080" | "720" | "480" | "360" => {
+                    "2160" | "1440" | "1080" | "720" | "480" | "360" => {
                         format!("bestvideo[height<={}][ext=mp4]/bestvideo[height<={}]/bestvideo", request.quality, request.quality)
                     }
                     _ => "bestvideo[ext=mp4]/bestvideo".to_string(),
@@ -398,7 +508,7 @@ pub async fn download_media(
             _ => {
                 // video_audio
                 let fmt = match request.quality.as_str() {
-                    "2160" | "1080" | "720" | "480" | "360" => {
+                    "2160" | "1440" | "1080" | "720" | "480" | "360" => {
                         if has_ffmpeg {
                             format!(
                                 "bestvideo[height<={}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<={}]+bestaudio/best[height<={}]",
@@ -543,4 +653,25 @@ pub fn open_media_path(path: String, reveal: bool) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_valid_timestamps() {
+        assert_eq!(parse_timestamp_seconds("30").unwrap(), 30.0);
+        assert_eq!(parse_timestamp_seconds("1:15").unwrap(), 75.0);
+        assert_eq!(parse_timestamp_seconds("01:02:03").unwrap(), 3723.0);
+        assert!((parse_timestamp_seconds("30.5").unwrap() - 30.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rejects_invalid_timestamps() {
+        assert!(parse_timestamp_seconds("").is_err());
+        assert!(parse_timestamp_seconds("-5").is_err());
+        assert!(parse_timestamp_seconds("1:65").is_err());
+        assert!(parse_timestamp_seconds("abc").is_err());
+    }
 }

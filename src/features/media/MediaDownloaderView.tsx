@@ -10,6 +10,7 @@ import {
   Link2,
   Loader2,
   Music,
+  Scissors,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -55,6 +56,7 @@ interface DownloadHistoryItem {
   platform: string;
   mode: DownloadMode;
   quality: string;
+  clipRange?: string;
   strippedMetadata: boolean;
   filePath: string;
   completedAt: string;
@@ -63,6 +65,38 @@ interface DownloadHistoryItem {
 type DownloadMode = 'video_audio' | 'audio_only' | 'video_only';
 
 const HISTORY_STORAGE_KEY = 'dali_media_download_history';
+
+const STANDARD_VIDEO_QUALITIES: Array<{ id: string; height: number; label: string }> = [
+  { id: '2160', height: 2160, label: '4K (2160p)' },
+  { id: '1440', height: 1440, label: '2K (1440p)' },
+  { id: '1080', height: 1080, label: '1080p Full HD' },
+  { id: '720', height: 720, label: '720p HD' },
+  { id: '480', height: 480, label: '480p' },
+  { id: '360', height: 360, label: '360p' },
+];
+
+function formatHeightBadge(height: number): string {
+  if (height >= 2160) return '4K (2160p)';
+  if (height >= 1440) return '2K (1440p)';
+  return `${height}p`;
+}
+
+function parseTimeToSeconds(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split(':');
+  if (parts.length > 3) return null;
+  let total = 0;
+  for (let i = 0; i < parts.length; i += 1) {
+    const p = parts[i].trim().replace(',', '.');
+    if (!p || !/^\d+(\.\d+)?$/.test(p)) return null;
+    const val = Number(p);
+    if (!Number.isFinite(val) || val < 0) return null;
+    if (i > 0 && val >= 60) return null;
+    total = total * 60 + val;
+  }
+  return total;
+}
 
 function detectPlatformBadge(url: string): string | null {
   const lower = url.toLowerCase();
@@ -103,6 +137,9 @@ export const MediaDownloaderView: React.FC = () => {
   const [videoQuality, setVideoQuality] = useState<string>('best');
   const [audioQuality, setAudioQuality] = useState<string>('320k');
   const [stripMetadata, setStripMetadata] = useState<boolean>(true);
+  const [clipEnabled, setClipEnabled] = useState<boolean>(false);
+  const [clipStart, setClipStart] = useState<string>('');
+  const [clipEnd, setClipEnd] = useState<string>('');
   const [outputDir, setOutputDir] = useState<string>('');
 
   const [downloading, setDownloading] = useState(false);
@@ -193,6 +230,14 @@ export const MediaDownloaderView: React.FC = () => {
     try {
       const info = await invoke<MediaInspectResult>('inspect_media_url', { url: url.trim() });
       setMediaInfo(info);
+      if (info.available_heights?.length) {
+        const maxH = Math.max(...info.available_heights);
+        setVideoQuality((prev) => {
+          if (prev === 'best') return 'best';
+          const num = Number(prev);
+          return Number.isFinite(num) && num > maxH ? 'best' : prev;
+        });
+      }
     } catch (err) {
       setInspectError(String(err));
     } finally {
@@ -200,13 +245,52 @@ export const MediaDownloaderView: React.FC = () => {
     }
   };
 
+  const clipValidationError = useMemo(() => {
+    if (!clipEnabled) return null;
+    const sRaw = clipStart.trim();
+    const eRaw = clipEnd.trim();
+    if (!sRaw && !eRaw) {
+      return 'Başlangıç veya bitiş zamanı girin (örn. 30 ve 35).';
+    }
+    const sSec = sRaw ? parseTimeToSeconds(sRaw) : 0;
+    if (sRaw && sSec === null) {
+      return 'Geçersiz başlangıç zamanı. Örnek: 30 veya 1:15';
+    }
+    const eSec = eRaw ? parseTimeToSeconds(eRaw) : null;
+    if (eRaw && eSec === null) {
+      return 'Geçersiz bitiş zamanı. Örnek: 35 veya 1:45';
+    }
+    if (sSec !== null && eSec !== null && eSec <= sSec) {
+      return 'Bitiş zamanı başlangıç zamanından büyük olmalıdır.';
+    }
+    if (
+      mediaInfo?.duration_seconds &&
+      eSec !== null &&
+      eSec > mediaInfo.duration_seconds + 1
+    ) {
+      return `Bitiş zamanı video süresini (${formatDuration(mediaInfo.duration_seconds)}) aşıyor.`;
+    }
+    return null;
+  }, [clipEnabled, clipStart, clipEnd, mediaInfo?.duration_seconds]);
+
   const handleStartDownload = async () => {
     if (!isTauri()) return;
+    if (clipValidationError) {
+      setInspectError(clipValidationError);
+      return;
+    }
     const targetUrl = mediaInfo?.webpage_url || url.trim();
     if (!targetUrl) return;
 
     const id = `dl-${Date.now()}`;
     const chosenQuality = mode === 'audio_only' ? audioQuality : videoQuality;
+    const activeStart = clipEnabled && clipStart.trim() ? clipStart.trim() : null;
+    const activeEnd = clipEnabled && clipEnd.trim() ? clipEnd.trim() : null;
+    const clipRangeLabel =
+      clipEnabled && (activeStart || activeEnd)
+        ? `${activeStart || '0:00'} - ${activeEnd || 'Son'}`
+        : undefined;
+
     setDownloading(true);
     setInspectError(null);
     setProgress({
@@ -228,6 +312,8 @@ export const MediaDownloaderView: React.FC = () => {
           quality: chosenQuality,
           strip_metadata: stripMetadata,
           output_dir: outputDir.trim() || null,
+          start_time: activeStart,
+          end_time: activeEnd,
         },
       });
       setProgress(result);
@@ -238,7 +324,11 @@ export const MediaDownloaderView: React.FC = () => {
             title: mediaInfo?.title || targetUrl,
             platform: mediaInfo?.platform || platformBadge || 'Web',
             mode,
-            quality: chosenQuality,
+            quality:
+              chosenQuality === 'best' && maxAvailableHeight
+                ? `${maxAvailableHeight}p (Maks)`
+                : chosenQuality,
+            clipRange: clipRangeLabel,
             strippedMetadata: stripMetadata,
             filePath: result.file_path!,
             completedAt: new Date().toISOString(),
@@ -263,14 +353,29 @@ export const MediaDownloaderView: React.FC = () => {
     }
   };
 
-  const videoQualityOptions = [
-    { id: 'best', label: 'En İyi Kalite' },
-    { id: '2160', label: '4K (2160p)' },
-    { id: '1080', label: '1080p Full HD' },
-    { id: '720', label: '720p HD' },
-    { id: '480', label: '480p' },
-    { id: '360', label: '360p' },
-  ];
+  const maxAvailableHeight = useMemo(() => {
+    if (!mediaInfo?.available_heights?.length) return null;
+    return Math.max(...mediaInfo.available_heights);
+  }, [mediaInfo?.available_heights]);
+
+  const videoQualityOptions = useMemo(() => {
+    if (!mediaInfo?.available_heights?.length || !maxAvailableHeight) {
+      return [
+        { id: 'best', label: 'En Yüksek Mevcut Kalite' },
+        ...STANDARD_VIDEO_QUALITIES.map((q) => ({ id: q.id, label: q.label })),
+      ];
+    }
+
+    const availableSet = new Set(mediaInfo.available_heights);
+    const matchingSteps = STANDARD_VIDEO_QUALITIES.filter(
+      (q) => q.height < maxAvailableHeight && availableSet.has(q.height)
+    ).map((q) => ({ id: q.id, label: q.label }));
+
+    return [
+      { id: 'best', label: `En Yüksek (${formatHeightBadge(maxAvailableHeight)})` },
+      ...matchingSteps,
+    ];
+  }, [mediaInfo?.available_heights, maxAvailableHeight]);
 
   const audioQualityOptions = [
     { id: '320k', label: '320 kbps (En İyi MP3)' },
@@ -400,19 +505,20 @@ export const MediaDownloaderView: React.FC = () => {
             </div>
 
             <div className={styles.optionBlock}>
-              <span className={styles.optionLabel}>
-                {mode === 'audio_only' ? 'Ses Kalitesi (MP3)' : 'Video Kalitesi'}
-              </span>
+              <div className={styles.optionLabelRow}>
+                <span className={styles.optionLabel}>
+                  {mode === 'audio_only' ? 'Ses Kalitesi (MP3)' : 'Video Kalitesi'}
+                </span>
+                {mode !== 'audio_only' && maxAvailableHeight && (
+                  <span className={styles.maxQualityBadge}>
+                    Maks. {formatHeightBadge(maxAvailableHeight)}
+                  </span>
+                )}
+              </div>
               <div className={styles.qualityGrid}>
                 {(mode === 'audio_only' ? audioQualityOptions : videoQualityOptions).map((q) => {
                   const isActive =
                     mode === 'audio_only' ? audioQuality === q.id : videoQuality === q.id;
-                  const heightNum = Number(q.id);
-                  const available =
-                    mode === 'audio_only' ||
-                    q.id === 'best' ||
-                    !mediaInfo?.available_heights?.length ||
-                    mediaInfo.available_heights.some((h) => h >= heightNum);
 
                   return (
                     <button
@@ -422,13 +528,71 @@ export const MediaDownloaderView: React.FC = () => {
                       onClick={() =>
                         mode === 'audio_only' ? setAudioQuality(q.id) : setVideoQuality(q.id)
                       }
-                      style={{ opacity: available ? 1 : 0.45 }}
                     >
                       {q.label}
                     </button>
                   );
                 })}
               </div>
+            </div>
+
+            <div className={styles.clipBox}>
+              <div className={styles.toggleRowPlain}>
+                <div className={styles.toggleCopy}>
+                  <span className={styles.toggleTitle}>
+                    <Scissors size={14} style={{ color: 'var(--accent)' }} />
+                    Belirli Saniye Aralığını İndir (Kesit)
+                  </span>
+                  <span className={styles.toggleDesc}>
+                    {clipEnabled
+                      ? `Sadece seçili aralığı indirir${mediaInfo?.duration_seconds ? ` · Toplam: ${formatDuration(mediaInfo.duration_seconds)}` : ''}`
+                      : 'Kapalıyken medyanın tamamı indirilir.'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={clipEnabled}
+                  className={`${styles.switchBtn} ${clipEnabled ? styles.switchBtnOn : ''}`}
+                  onClick={() => setClipEnabled((prev) => !prev)}
+                >
+                  <div className={styles.switchThumb} />
+                </button>
+              </div>
+
+              {clipEnabled && (
+                <div className={styles.clipBody}>
+                  <div className={styles.clipInputs}>
+                    <label className={styles.clipField}>
+                      <span className={styles.clipFieldLabel}>Başlangıç</span>
+                      <input
+                        type="text"
+                        className={styles.clipInput}
+                        placeholder="0:30 veya 30"
+                        value={clipStart}
+                        onChange={(e) => setClipStart(e.target.value)}
+                      />
+                    </label>
+                    <label className={styles.clipField}>
+                      <span className={styles.clipFieldLabel}>Bitiş</span>
+                      <input
+                        type="text"
+                        className={styles.clipInput}
+                        placeholder="0:35 veya 35"
+                        value={clipEnd}
+                        onChange={(e) => setClipEnd(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  {clipValidationError ? (
+                    <span className={styles.clipError}>{clipValidationError}</span>
+                  ) : (
+                    <span className={styles.clipHint}>
+                      Saniye (örn. <code>30</code>) veya dakika:saniye (örn. <code>1:15</code>) formatında girebilirsiniz.
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className={styles.toggleRow}>
@@ -494,7 +658,7 @@ export const MediaDownloaderView: React.FC = () => {
               variant="primary"
               size="md"
               onClick={handleStartDownload}
-              disabled={downloading || !url.trim() || !tools?.yt_dlp_ready}
+              disabled={downloading || !url.trim() || !tools?.yt_dlp_ready || Boolean(clipValidationError)}
               icon={
                 downloading ? (
                   <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} />
@@ -533,6 +697,7 @@ export const MediaDownloaderView: React.FC = () => {
                       ? 'Sessiz Video'
                       : 'Video + Ses'}{' '}
                   · {item.quality}
+                  {item.clipRange ? ` · Kesit: ${item.clipRange}` : ''}
                   {item.strippedMetadata ? ' · Meta veri temizlendi' : ''}
                 </span>
               </div>
