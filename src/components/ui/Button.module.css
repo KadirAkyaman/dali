@@ -40,12 +40,10 @@
 .primary {
   background: var(--accent);
   color: var(--accent-contrast);
-  box-shadow: var(--shadow-subtle);
 }
 
 .primary:hover:not(:disabled) {
   background: var(--accent-hover);
-  transform: translateY(-1px);
 }
 
 .secondary {

@@ -1,36 +1,36 @@
 /* Atelier Quiet Craft — 12 Calibrated Theme Palettes */
 
-/* 1. Light Theme (Default) */
+/* 1. Light Theme (Default — Calm Alabaster & Nordic Cobalt) */
 :root,
 [data-theme='light'] {
-  --app-bg: #F6F6F3;
+  --app-bg: #F8F8F7;
   --surface: #FFFFFF;
   --surface-elevated: #FFFFFF;
-  --surface-subtle: #F0EFEA;
-  --surface-hover: #E8E7E1;
-  --surface-highlight: rgba(255, 255, 255, 0.9);
-  --glass-bg: rgba(255, 255, 255, 0.86);
-  --text-primary: #1F201E;
-  --text-secondary: #5E615B;
-  --text-tertiary: #8B8E87;
-  --border: #E4E4DE;
-  --border-focus: #C8C8BE;
-  --accent: #6D62D6;
-  --accent-hover: #5C51C7;
+  --surface-subtle: #F2F2EF;
+  --surface-hover: #EAEAE6;
+  --surface-highlight: rgba(255, 255, 255, 0.65);
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --text-primary: #181918;
+  --text-secondary: #5C5F5A;
+  --text-tertiary: #8C8F88;
+  --border: #E8E8E3;
+  --border-focus: #D0D0C8;
+  --accent: #2F5BE7;
+  --accent-hover: #244BC9;
   --accent-contrast: #FFFFFF;
-  --accent-soft: #EFEBFD;
-  --accent-soft-hover: #E3DDFB;
-  --focus-ring: rgba(109, 98, 214, 0.22);
-  --success: #3E8460;
-  --success-soft: #E9F5EE;
-  --warning: #B77732;
-  --warning-soft: #FBF2E6;
-  --danger: #C25355;
-  --danger-soft: #FCEEEE;
-  --shadow-subtle: 0 1px 2px rgba(24, 25, 22, 0.04), 0 1px 1px rgba(24, 25, 22, 0.02);
-  --shadow-card: 0 2px 8px rgba(24, 25, 22, 0.04), 0 1px 2px rgba(24, 25, 22, 0.03);
-  --shadow-popover: 0 10px 28px rgba(24, 25, 22, 0.1), 0 2px 8px rgba(24, 25, 22, 0.05);
-  --shadow-modal: 0 24px 64px rgba(18, 19, 17, 0.18), 0 4px 16px rgba(18, 19, 17, 0.08);
+  --accent-soft: rgba(47, 91, 231, 0.08);
+  --accent-soft-hover: rgba(47, 91, 231, 0.14);
+  --focus-ring: rgba(47, 91, 231, 0.2);
+  --success: #2F7D57;
+  --success-soft: rgba(47, 125, 87, 0.09);
+  --warning: #B57028;
+  --warning-soft: rgba(181, 112, 40, 0.1);
+  --danger: #C5484B;
+  --danger-soft: rgba(197, 72, 75, 0.09);
+  --shadow-subtle: 0 1px 2px rgba(18, 19, 17, 0.03);
+  --shadow-card: 0 1px 2px rgba(18, 19, 17, 0.025);
+  --shadow-popover: 0 10px 28px rgba(18, 19, 17, 0.08), 0 1px 4px rgba(18, 19, 17, 0.04);
+  --shadow-modal: 0 24px 64px rgba(18, 19, 17, 0.14), 0 4px 16px rgba(18, 19, 17, 0.06);
 }
 
 /* Compatibility aliases */
@@ -45,34 +45,34 @@
   --shadow-floating: var(--shadow-popover);
 }
 
-/* 2. Dark Theme */
+/* 2. Dark Theme (Calm Charcoal & Soft Cobalt) */
 [data-theme='dark'] {
-  --app-bg: #131413;
-  --surface: #1B1C1A;
-  --surface-elevated: #222320;
-  --surface-subtle: #252623;
-  --surface-hover: #2E302C;
-  --surface-highlight: rgba(255, 255, 255, 0.04);
-  --glass-bg: rgba(27, 28, 26, 0.86);
-  --text-primary: #F2F2EE;
-  --text-secondary: #A9ABA3;
-  --text-tertiary: #7A7D75;
-  --border: #2C2E2A;
-  --border-focus: #454842;
-  --accent: #9C91F0;
-  --accent-hover: #B0A6F5;
-  --accent-contrast: #12111C;
-  --accent-soft: rgba(156, 145, 240, 0.14);
-  --accent-soft-hover: rgba(156, 145, 240, 0.22);
-  --focus-ring: rgba(156, 145, 240, 0.28);
-  --success: #70B48D;
-  --success-soft: rgba(112, 180, 141, 0.14);
-  --warning: #DFA663;
-  --warning-soft: rgba(223, 166, 99, 0.14);
-  --danger: #E07D7E;
-  --danger-soft: rgba(224, 125, 126, 0.14);
-  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.28);
-  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.26);
+  --app-bg: #121312;
+  --surface: #181918;
+  --surface-elevated: #1E201E;
+  --surface-subtle: #222422;
+  --surface-hover: #2A2C29;
+  --surface-highlight: rgba(255, 255, 255, 0.03);
+  --glass-bg: rgba(24, 25, 24, 0.88);
+  --text-primary: #F1F1EE;
+  --text-secondary: #A3A69F;
+  --text-tertiary: #72756F;
+  --border: #262825;
+  --border-focus: #3D403B;
+  --accent: #6E94FF;
+  --accent-hover: #87A7FF;
+  --accent-contrast: #0D111C;
+  --accent-soft: rgba(110, 148, 255, 0.12);
+  --accent-soft-hover: rgba(110, 148, 255, 0.18);
+  --focus-ring: rgba(110, 148, 255, 0.25);
+  --success: #64B387;
+  --success-soft: rgba(100, 179, 135, 0.12);
+  --warning: #DDA35D;
+  --warning-soft: rgba(221, 163, 93, 0.12);
+  --danger: #E07879;
+  --danger-soft: rgba(224, 120, 121, 0.12);
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.16);
   --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--border);
   --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.65);
 }
