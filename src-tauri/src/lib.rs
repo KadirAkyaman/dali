@@ -9,8 +9,9 @@ use std::time::Duration;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    window::Color,
     AppHandle, Emitter, LogicalSize, Manager, Size, State, WebviewUrl, WebviewWindowBuilder,
-    Window,
+    Window, WindowEvent,
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -25,7 +26,14 @@ fn is_pin_locked(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
+fn hide_capture_window(app: &AppHandle) {
+    if let Some(qc) = app.get_webview_window("quick-capture") {
+        let _ = qc.hide();
+    }
+}
+
 fn focus_main_window(app: &AppHandle) {
+    hide_capture_window(app);
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
         let _ = win.unminimize();
@@ -75,6 +83,7 @@ fn close_window(window: Window) -> Result<(), String> {
 
 #[tauri::command]
 fn show_window(app: AppHandle) -> Result<(), String> {
+    hide_capture_window(&app);
     if let Some(window) = app.get_webview_window("main") {
         window.show().map_err(|e| e.to_string())?;
         window.unminimize().map_err(|e| e.to_string())?;
@@ -104,7 +113,7 @@ fn exit_widget_mode(window: Window) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_widget_window(app: AppHandle) -> Result<(), String> {
+async fn open_widget_window(app: AppHandle) -> Result<(), String> {
     if is_pin_locked(&app) {
         focus_main_window(&app);
         return Err("Uygulama PIN ile kilitli. Önce kilidi açın.".to_string());
@@ -170,6 +179,7 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
     .title("Dali Hızlı Ekle")
     .decorations(false)
     .transparent(true)
+    .background_color(Color(0, 0, 0, 0))
     .shadow(false)
     .resizable(false)
     .always_on_top(true)
@@ -177,6 +187,18 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
     .visible(false)
     .build()
     .map_err(|e| e.to_string())?;
+
+    let win_for_events = win.clone();
+    win.on_window_event(move |event| match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let _ = win_for_events.hide();
+        }
+        WindowEvent::Focused(false) => {
+            let _ = win_for_events.hide();
+        }
+        _ => {}
+    });
 
     if let Some(area) = work_area {
         let _ = win.set_position(tauri::Position::Physical(area.position));
@@ -189,7 +211,7 @@ fn show_or_create_capture_window(app: &AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_quick_capture_window(app: AppHandle) -> Result<(), String> {
+async fn open_quick_capture_window(app: AppHandle) -> Result<(), String> {
     show_or_create_capture_window(&app)
 }
 
@@ -729,6 +751,12 @@ pub fn run() {
                             focus_main_window(app);
                             return;
                         }
+                        if let Some(qc) = app.get_webview_window("quick-capture") {
+                            if qc.is_visible().unwrap_or(false) {
+                                let _ = qc.hide();
+                                return;
+                            }
+                        }
                         let main_focused = app
                             .get_webview_window("main")
                             .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
@@ -738,7 +766,10 @@ pub fn run() {
                                 let _ = window.emit("trigger-quick-capture", ());
                             }
                         } else {
-                            let _ = show_or_create_capture_window(app);
+                            let handle = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = show_or_create_capture_window(&handle);
+                            });
                         }
                     }
                 })
@@ -838,7 +869,10 @@ pub fn run() {
 
                     match id {
                         "quick_add" => {
-                            let _ = show_or_create_capture_window(app);
+                            let handle = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = show_or_create_capture_window(&handle);
+                            });
                         }
                         "toggle_widget" => {
                             if let Some(win) = app.get_webview_window("widget") {
@@ -849,15 +883,14 @@ pub fn run() {
                                     let _ = win.set_focus();
                                 }
                             } else {
-                                let _ = open_widget_window(app.clone());
+                                let handle = app.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    let _ = open_widget_window(handle).await;
+                                });
                             }
                         }
                         "show" => {
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.unminimize();
-                                let _ = window.set_focus();
-                            }
+                            focus_main_window(app);
                         }
                         "quit" => {
                             app.exit(0);
@@ -872,12 +905,7 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        let app = tray.app_handle();
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.unminimize();
-                            let _ = window.set_focus();
-                        }
+                        focus_main_window(tray.app_handle());
                     }
                 })
                 .build(app)?;

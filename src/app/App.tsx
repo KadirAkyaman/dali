@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { ThemeProvider } from './providers/ThemeProvider';
@@ -185,19 +185,20 @@ const DaliApp: React.FC = () => {
     };
   }, [windowMode]);
 
-  const handleOpenQuickCapture = useCallback(async () => {
-    if (isTauri()) {
-      try {
-        await invoke('open_quick_capture_window');
-        return;
-      } catch {
-        // fallback to in-app overlay
-      }
-    }
-    setIsQuickCaptureOpen(true);
+  const lastQuickToggleRef = useRef(0);
+
+  const toggleInAppQuickCapture = useCallback((forceOpen?: boolean) => {
+    const now = Date.now();
+    if (now - lastQuickToggleRef.current < 220) return;
+    lastQuickToggleRef.current = now;
+    setIsQuickCaptureOpen((prev) => (typeof forceOpen === 'boolean' ? forceOpen : !prev));
   }, []);
 
-  const handleCloseQuickCapture = useCallback(async () => {
+  const handleOpenQuickCapture = useCallback(() => {
+    toggleInAppQuickCapture(true);
+  }, [toggleInAppQuickCapture]);
+
+  const handleCloseQuickCapture = useCallback(() => {
     setIsQuickCaptureOpen(false);
   }, []);
 
@@ -211,7 +212,7 @@ const DaliApp: React.FC = () => {
       try {
         unlistenCapture = await listen('trigger-quick-capture', () => {
           if (isPinLocked) return;
-          handleOpenQuickCapture();
+          toggleInAppQuickCapture();
         });
       } catch (err) {
         console.warn('Tauri event dinleyicisi başlatılamadı:', err);
@@ -223,9 +224,9 @@ const DaliApp: React.FC = () => {
     return () => {
       if (unlistenCapture) unlistenCapture();
     };
-  }, [handleOpenQuickCapture, isPinLocked]);
+  }, [toggleInAppQuickCapture, isPinLocked]);
 
-  // Genel Klavye Kısayolları (Ctrl+K, Ctrl+Space, Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+,, Ctrl+M)
+  // Genel Klavye Kısayolları (Ctrl+K, Ctrl+Space, Ctrl+., Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+,, Ctrl+M)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isPinLocked) return;
@@ -233,13 +234,9 @@ const DaliApp: React.FC = () => {
         if (e.key.toLowerCase() === 'k') {
           e.preventDefault();
           setIsCommandPaletteOpen((prev) => !prev);
-        } else if (e.code === 'Space') {
+        } else if (e.code === 'Space' || (e.code === 'Period' && !e.shiftKey && !e.altKey)) {
           e.preventDefault();
-          if (isQuickCaptureOpen) {
-            handleCloseQuickCapture();
-          } else {
-            handleOpenQuickCapture();
-          }
+          toggleInAppQuickCapture();
         } else if (e.key === '1') {
           e.preventDefault();
           handleExitWidgetMode();
@@ -271,9 +268,7 @@ const DaliApp: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     isPinLocked,
-    isQuickCaptureOpen,
-    handleOpenQuickCapture,
-    handleCloseQuickCapture,
+    toggleInAppQuickCapture,
     isWidgetMode,
     handleEnterWidgetMode,
     handleExitWidgetMode,
@@ -290,16 +285,18 @@ const DaliApp: React.FC = () => {
 
   if (windowMode === 'capture') {
     return (
-      <QuickCaptureModal
-        key={captureSessionSeq}
-        isOpen={true}
-        standalone={true}
-        todayStr={todayStr}
-        onClose={() => {
-          invokeTauri('close_quick_capture_window');
-        }}
-        onAddTask={addTask}
-      />
+      <ErrorBoundary>
+        <QuickCaptureModal
+          key={captureSessionSeq}
+          isOpen={true}
+          standalone={true}
+          todayStr={todayStr}
+          onClose={() => {
+            invokeTauri('close_quick_capture_window');
+          }}
+          onAddTask={addTask}
+        />
+      </ErrorBoundary>
     );
   }
 
