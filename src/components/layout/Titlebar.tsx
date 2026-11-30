@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Minus, Square, X, Copy, Search, Zap } from 'lucide-react';
+import { DaliLogo } from '../ui/DaliLogo';
 import styles from './Titlebar.module.css';
 
 interface TitlebarProps {
@@ -55,15 +56,7 @@ export const Titlebar: React.FC<TitlebarProps> = ({
   return (
     <header className={`${styles.titlebar} ${immersive ? styles.immersive : ''}`} data-tauri-drag-region>
       <div className={styles.leftGroup}>
-        <div className={styles.brandMark} aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-            <rect x="3" y="3" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
-            <rect x="13" y="3" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
-            <rect x="3" y="13" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
-            <rect x="13" y="13" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
-          </svg>
-        </div>
-        <span className={styles.title}>Dali</span>
+        <DaliLogo showIcon showWordmark iconSize={20} wordmarkHeight={16} srLabel />
       </div>
 
       <div className={styles.centerGroup} data-tauri-drag-region>

@@ -18,6 +18,7 @@ import { useFocus } from '../../app/providers/FocusProvider';
 import { formatDisplayDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
+import { DaliLogo } from '../../components/ui/DaliLogo';
 import styles from './CompanionWidget.module.css';
 
 interface CompanionWidgetProps {
@@ -256,15 +257,7 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
       >
         <div className={styles.miniBarHeader} data-tauri-drag-region>
           <div className={styles.brandGroup}>
-            <span className={styles.brandMark} aria-hidden="true">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="3" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
-                <rect x="13" y="3" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
-                <rect x="3" y="13" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
-                <rect x="13" y="13" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
-              </svg>
-            </span>
-            <span className={styles.brandText}>Dali</span>
+            <DaliLogo showIcon showWordmark iconSize={16} wordmarkHeight={13} />
             <span className={styles.miniProgressBadge}>
               %{Math.round(progressPercent)}
             </span>
@@ -390,15 +383,7 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
       <div className={styles.widgetTopSection}>
         <div className={styles.widgetHeader} data-tauri-drag-region>
           <div className={styles.brandGroup}>
-            <span className={styles.brandMark} aria-hidden="true">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="3" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
-                <rect x="13" y="3" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
-                <rect x="3" y="13" width="8" height="8" rx="4" fill="currentColor" opacity="0.45" />
-                <rect x="13" y="13" width="8" height="8" rx="2.5" fill="currentColor" opacity="0.95" />
-              </svg>
-            </span>
-            <span className={styles.brandText}>Dali</span>
+            <DaliLogo showIcon showWordmark iconSize={18} wordmarkHeight={14} />
             {formattedFocusClock && (
               <span className={styles.focusPill}>
                 {formattedFocusClock}
