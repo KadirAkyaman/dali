@@ -116,6 +116,7 @@ const AI_INDEX_SCOPES = [
   { id: 'clipboard', label: 'Pano geçmişindeki metinler' },
   { id: 'captures', label: 'Ekran görüntüleri ve OCR ile okunan metinler' },
   { id: 'activity', label: 'Uygulama kullanım özeti ve pencere başlıkları' },
+  { id: 'memories', label: 'Kalıcı hafıza ve yanıt tercihleri' },
 ];
 
 const AI_CHAT_MODEL_PRESETS = [
@@ -175,7 +176,7 @@ const AiIndexScopeSettings: React.FC<{
                 const next = event.target.checked
                   ? [...selected, source.id]
                   : selected.filter((item) => item !== source.id);
-                onUpdate({ index_scopes: next });
+                onUpdate({ index_scopes: next, memory_scope_configured: true });
               }}
             />
             <span>{source.label}</span>

@@ -63,6 +63,7 @@ export interface AiAssistantSettings {
   context_window?: number;
   embedding_model?: string;
   index_scopes?: string[];
+  memory_scope_configured?: boolean;
   auto_index_enabled?: boolean;
   index_retention_days?: 0 | 30 | 90 | 365;
   work_coach_enabled?: boolean;
@@ -83,9 +84,10 @@ export const DEFAULT_AI_SETTINGS: AiAssistantSettings = {
   thinking_enabled: true,
   context_window: 8192,
   embedding_model: 'bge-m3',
-  auto_index_enabled: false,
+  auto_index_enabled: true,
   index_retention_days: 0,
-  index_scopes: ['tasks', 'projects', 'calendar', 'notes', 'habits', 'routines', 'focus', 'finance', 'clipboard', 'captures', 'activity'],
+  index_scopes: ['tasks', 'projects', 'calendar', 'notes', 'habits', 'routines', 'focus', 'finance', 'clipboard', 'captures', 'activity', 'memories'],
+  memory_scope_configured: true,
   work_coach_enabled: true,
   daily_focus_goal_minutes: 120,
   distraction_app_keywords: [],

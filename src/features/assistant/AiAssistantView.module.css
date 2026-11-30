@@ -184,6 +184,8 @@
 .indexButton { height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 10px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .indexButton:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .indexButton:disabled { opacity: .68; cursor: wait; }
+.indexButton[role="status"] { cursor: default; }
+.indexButton[role="status"]:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .clearIndexButton { width: 30px; height: 30px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-muted); background: var(--surface); cursor: pointer; }
 .clearIndexButton:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
 .memoryButton { min-height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); background: var(--surface); font: inherit; font-size: var(--text-xs); cursor: pointer; }
@@ -300,6 +302,11 @@
 .aiSourceSettings > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
 .aiSourceSettings label { display: flex; align-items: center; gap: 8px; min-height: 31px; padding: 4px 7px; border-radius: 7px; color: var(--text-secondary); font-size: var(--text-xs); }
 .aiSourceSettings label:hover { background: var(--surface-subtle); }
+.aiIndexControls { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; color: var(--text-muted); font-size: 10px; }
+.aiIndexControls > div { display: flex; flex: 0 0 auto; gap: 6px; }
+.aiIndexControls button { flex: 0 0 auto; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; color: var(--text-secondary); background: var(--surface); font: inherit; cursor: pointer; }
+.aiIndexControls button:disabled { opacity: .55; cursor: wait; }
+.aiIndexControls .aiIndexClear { color: var(--danger); }
 
 .errorBanner { margin: 0 auto 8px; width: min(840px, calc(100% - 44px)); padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)); border-radius: var(--radius-sm); color: var(--danger); background: var(--danger-soft); font-size: var(--text-xs); }
 .indexNotice { width: min(840px, calc(100% - 44px)); display: flex; align-items: center; gap: 7px; margin: 0 auto 7px; padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border)); border-radius: var(--radius-sm); color: var(--text-secondary); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); font-size: 10px; }

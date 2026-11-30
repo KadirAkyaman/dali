@@ -214,6 +214,14 @@ export class LocalSettingsRepository implements ISettingsRepository {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!data) return DEFAULT_APP_SETTINGS;
       const parsed = JSON.parse(data);
+      const savedAiSettings = parsed?.ai_settings || {};
+      const savedAiScopes = Array.isArray(savedAiSettings.index_scopes)
+        ? savedAiSettings.index_scopes as string[]
+        : DEFAULT_AI_SETTINGS.index_scopes || [];
+      const memoryScopeConfigured = savedAiSettings.memory_scope_configured === true;
+      const normalizedAiScopes = memoryScopeConfigured || savedAiScopes.includes('memories')
+        ? savedAiScopes
+        : [...savedAiScopes, 'memories'];
       return {
         ...DEFAULT_APP_SETTINGS,
         ...parsed,
@@ -223,7 +231,9 @@ export class LocalSettingsRepository implements ISettingsRepository {
         },
         ai_settings: {
           ...DEFAULT_AI_SETTINGS,
-          ...(parsed?.ai_settings || {}),
+          ...savedAiSettings,
+          index_scopes: normalizedAiScopes,
+          memory_scope_configured: true,
           model:
             parsed?.ai_settings?.provider !== 'openai_compatible' &&
             (!parsed?.ai_settings?.model || parsed.ai_settings.model === 'llama3.1:8b')

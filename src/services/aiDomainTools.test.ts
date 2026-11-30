@@ -49,6 +49,18 @@ describe('buildFinanceAnswer', () => {
     expect(answer).toContain('₺3.500,00');
   });
 
+  it('answers the chat phrasing for a monthly finance report with client income and outstanding breakdowns', () => {
+    localStorage.setItem('dali_clients', JSON.stringify([{
+      id: 'lumina', name: 'Lumina Studio', status: 'active', currency: 'TRY', is_variable_fee: false,
+      records: { '2026-11': { target_amount: 10000, remaining_amount: 4000, installments: [{ id: 'p1', amount: 6000, paid_date: '2026-11-06' }], status: 'partial' } },
+    }]));
+    const answer = buildFinanceAnswer('Kasım ayı finans raporumu sunar mısın nerelerden gelmiş nerelerden eksik var', new Date('2026-11-30T12:00:00'));
+    expect(answer).toContain('Kasım 2026 finans özeti');
+    expect(answer).toContain('Kurum detayı');
+    expect(answer).toContain('Lumina Studio');
+    expect(answer).toContain('4.000');
+  });
+
   it('uses only user-selected apps for gentle focus coaching', () => {
     const settings = { ...DEFAULT_AI_SETTINGS, distraction_app_keywords: ['Steam'], distraction_warning_minutes: 45 };
     const activity = { date: '2026-11-30', total_active_seconds: 5_400, apps: [{ app_name: 'steam.exe', display_name: 'Steam', seconds: 3_600 }, { app_name: 'code.exe', display_name: 'Visual Studio Code', seconds: 1_800 }] };

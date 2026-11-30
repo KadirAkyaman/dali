@@ -265,7 +265,7 @@ export function buildFinanceAnswer(query: string, referenceDate = new Date(), fi
     baseIncome += convertToBaseCurrency(gross, currency, safeFinanceSettings);
     baseExpense += convertToBaseCurrency(value.expense, currency, safeFinanceSettings);
     baseOutstanding += convertToBaseCurrency(value.outstanding, currency, safeFinanceSettings);
-    const wantsClientBreakdown = /(?:hangi kurum|hangi müşteri|kimden|kurum bazında|müşteri bazında|kurum detay|müşteri detay)/i.test(normalized);
+    const wantsClientBreakdown = /(?:hangi kurum|hangi müşteri|kimden|nereden gel|nerelerden gel|hangi gelir kaynağı|gelir kaynağı|kurum bazında|müşteri bazında|kurum detay|müşteri detay)/i.test(normalized);
     return [
       `**${currency}**`,
       `- Kurum tahsilatı: ${money(value.client, currency)}`,
