@@ -6,6 +6,8 @@ import {
   Copy,
   Edit2,
   FolderOpen,
+  Loader2,
+  ScanText,
   Search,
   Trash2,
   X,
@@ -39,6 +41,8 @@ export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId })
   const [search, setSearch] = useState('');
 
   const [lightboxItem, setLightboxItem] = useState<ScreenCaptureItem | null>(null);
+  const [lightboxOcrText, setLightboxOcrText] = useState<string | null>(null);
+  const [lightboxOcrBusy, setLightboxOcrBusy] = useState(false);
   const [editingItem, setEditingItem] = useState<ScreenCaptureItem | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -157,6 +161,27 @@ export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId })
       setFeedback('Ekran görüntüsü silindi.');
     } catch (err) {
       setFeedback(String(err));
+    }
+  };
+
+  const handleRunLightboxOcr = async (item: ScreenCaptureItem) => {
+    if (!isTauri() || lightboxOcrBusy) return;
+    setLightboxOcrBusy(true);
+    try {
+      const res = await invoke<{ text: string; language: string; line_count: number }>(
+        'run_windows_ocr',
+        {
+          request: {
+            image_path: item.image_path,
+            image_base64: null,
+          },
+        }
+      );
+      setLightboxOcrText(res.text || '(Görselde metin bulunamadı)');
+    } catch (err) {
+      setFeedback(String(err));
+    } finally {
+      setLightboxOcrBusy(false);
     }
   };
 
@@ -364,7 +389,10 @@ export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId })
 
       <Modal
         isOpen={Boolean(lightboxItem)}
-        onClose={() => setLightboxItem(null)}
+        onClose={() => {
+          setLightboxItem(null);
+          setLightboxOcrText(null);
+        }}
         title={lightboxItem ? `${lightboxItem.title} · ${lightboxItem.section}` : ''}
         size="lg"
       >
@@ -378,14 +406,52 @@ export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId })
               />
             )}
             {lightboxItem.notes && <p className={styles.lightboxNotes}>{lightboxItem.notes}</p>}
+            {lightboxOcrText !== null && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <textarea
+                  className={styles.formInput}
+                  rows={5}
+                  value={lightboxOcrText}
+                  onChange={(e) => setLightboxOcrText(e.target.value)}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<Copy size={12} />}
+                    onClick={() => {
+                      navigator.clipboard.writeText(lightboxOcrText);
+                      setFeedback('OCR metni panoya kopyalandı.');
+                    }}
+                  >
+                    Okunan Metni Kopyala
+                  </Button>
+                </div>
+              </div>
+            )}
             <div className={styles.lightboxFooter}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={lightboxOcrBusy}
+                icon={
+                  lightboxOcrBusy ? (
+                    <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} />
+                  ) : (
+                    <ScanText size={13} />
+                  )
+                }
+                onClick={() => handleRunLightboxOcr(lightboxItem)}
+              >
+                {lightboxOcrBusy ? 'Okunuyor...' : 'Yazıyı Oku (OCR)'}
+              </Button>
               <Button
                 size="sm"
                 variant="secondary"
                 icon={<Copy size={13} />}
                 onClick={() => handleCopyCapture(lightboxItem)}
               >
-                Panoya Kopyala
+                Görseli Kopyala
               </Button>
               <Button
                 size="sm"

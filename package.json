@@ -1,7 +1,7 @@
 {
     "name": "dali",
     "private": true,
-    "version": "1.4.2",
+    "version": "1.5.0",
     "type": "module",
     "scripts": {
         "dev": "vite",
@@ -27,6 +27,7 @@
         "dompurify": "^3.5.0",
         "lucide-react": "^1.16.0",
         "marked": "^18.3.0",
+        "pdf-lib": "^1.17.1",
         "react": "^18.3.1",
         "react-dom": "^18.3.1"
     },

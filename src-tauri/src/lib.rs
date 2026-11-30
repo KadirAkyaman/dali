@@ -1,6 +1,7 @@
 mod clipboard_capture;
 mod db;
 mod media;
+mod pdf_ocr;
 
 use chrono::{Local, Timelike};
 use db::{DbFullState, DbState, MigrationPayload, SnapshotInfo, TaskMutation, TaskRecord};
@@ -1247,6 +1248,12 @@ pub fn run() {
             media::inspect_media_url,
             media::download_media,
             media::open_media_path,
+            pdf_ocr::get_pdf_default_dir,
+            pdf_ocr::pick_files_dialog,
+            pdf_ocr::pick_folder_dialog,
+            pdf_ocr::images_to_pdf,
+            pdf_ocr::merge_pdfs,
+            pdf_ocr::run_windows_ocr,
             exit_app
         ])
         .run(tauri::generate_context!())

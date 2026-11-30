@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Clipboard,
   Download,
+  FilePlus2,
   Settings2,
   Minimize2,
   FolderKanban,
@@ -44,6 +45,7 @@ export type ActiveTab =
   | 'media'
   | 'clipboard'
   | 'captures'
+  | 'pdf_tools'
   | 'analytics'
   | 'completed'
   | 'settings';
@@ -136,6 +138,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'focus', label: 'Odaklan', icon: Timer, moduleKey: 'focus' },
         { id: 'clipboard', label: 'Pano', icon: Clipboard, moduleKey: 'clipboard' },
         { id: 'captures', label: 'Ekran Yakalamaları', icon: Camera, moduleKey: 'captures' },
+        { id: 'pdf_tools', label: 'PDF Stüdyo', icon: FilePlus2, moduleKey: 'pdf_tools' },
         { id: 'media', label: 'Medya İndirici', icon: Download, moduleKey: 'media' },
       ],
     },

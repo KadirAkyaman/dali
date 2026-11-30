@@ -26,6 +26,7 @@ import { MediaDownloaderView } from '../features/media/MediaDownloaderView';
 import { ClipboardView } from '../features/clipboard/ClipboardView';
 import { CapturesView } from '../features/captures/CapturesView';
 import { ScreenCaptureEditor } from '../features/captures/ScreenCaptureEditor';
+import { PdfToolsView } from '../features/pdf/PdfToolsView';
 import { CompanionWidget } from '../features/widget/CompanionWidget';
 import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
 import { CommandPalette } from '../components/command/CommandPalette';
@@ -416,6 +417,7 @@ const DaliApp: React.FC = () => {
         activeTab === 'media' ||
         activeTab === 'clipboard' ||
         activeTab === 'captures' ||
+        activeTab === 'pdf_tools' ||
         activeTab === 'settings'
       }
     >
@@ -444,6 +446,7 @@ const DaliApp: React.FC = () => {
       {activeTab === 'media' && <MediaDownloaderView />}
       {activeTab === 'clipboard' && <ClipboardView />}
       {activeTab === 'captures' && <CapturesView />}
+      {activeTab === 'pdf_tools' && <PdfToolsView />}
       {activeTab === 'projects' && <ProjectsView />}
       {activeTab === 'clients' && <ClientsView onBack={() => setActiveTab('today')} />}
       {activeTab === 'focus' && <FocusView />}

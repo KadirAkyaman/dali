@@ -33,6 +33,7 @@ const MODULE_LABELS: Record<OptionalModuleKey, string> = {
   media: 'Medya İndirici',
   clipboard: 'Pano Geçmişi',
   captures: 'Ekran Yakalamaları',
+  pdf_tools: 'PDF Stüdyo',
   analytics: 'İstatistikler',
 };
 
@@ -50,6 +51,7 @@ const PRESET_MODULES: Record<PresetId, EnabledModules> = {
     media: true,
     clipboard: true,
     captures: true,
+    pdf_tools: true,
     analytics: true,
   },
   freelancer: {
@@ -65,6 +67,7 @@ const PRESET_MODULES: Record<PresetId, EnabledModules> = {
     media: true,
     clipboard: true,
     captures: true,
+    pdf_tools: true,
     analytics: true,
   },
   full: { ...DEFAULT_ENABLED_MODULES },

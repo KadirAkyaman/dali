@@ -27,7 +27,8 @@ export type OptionalModuleKey =
   | 'special_days'
   | 'media'
   | 'clipboard'
-  | 'captures';
+  | 'captures'
+  | 'pdf_tools';
 
 export type EnabledModules = Record<OptionalModuleKey, boolean>;
 
@@ -45,6 +46,7 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   media: true,
   clipboard: true,
   captures: true,
+  pdf_tools: true,
 };
 
 export interface AiAssistantSettings {

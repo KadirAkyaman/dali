@@ -7,9 +7,12 @@ import {
   Copy,
   Crop,
   EyeOff,
+  FileText,
+  Loader2,
   Maximize2,
   Pencil,
   RotateCcw,
+  ScanText,
   Square,
   Type,
   Undo2,
@@ -17,6 +20,7 @@ import {
 } from 'lucide-react';
 import { PendingScreenCapture, ScreenCaptureItem } from '../../types/clipboardCapture';
 import { LocalProjectRepository } from '../../repositories/localProjectRepository';
+import { persistCollection } from '../../services/storageBridge';
 import { Project } from '../../types/project';
 import styles from './ScreenCaptureEditor.module.css';
 
@@ -59,6 +63,11 @@ export const ScreenCaptureEditor: React.FC = () => {
   const [section, setSection] = useState<string>('Genel');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrText, setOcrText] = useState<string | null>(null);
+  const [ocrLang, setOcrLang] = useState<string>('');
+  const [ocrCopied, setOcrCopied] = useState(false);
+  const [ocrSavedNote, setOcrSavedNote] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -94,6 +103,11 @@ export const ScreenCaptureEditor: React.FC = () => {
       setNotes('');
       setSaving(false);
       setSaveError(null);
+      setOcrLoading(false);
+      setOcrText(null);
+      setOcrLang('');
+      setOcrCopied(false);
+      setOcrSavedNote(false);
       loadInitialData();
     }).then((fn) => {
       unlisten = fn;
@@ -113,6 +127,11 @@ export const ScreenCaptureEditor: React.FC = () => {
     setNotes('');
     setSaving(false);
     setSaveError(null);
+    setOcrLoading(false);
+    setOcrText(null);
+    setOcrLang('');
+    setOcrCopied(false);
+    setOcrSavedNote(false);
   }, []);
 
   const handleClose = useCallback(async () => {
@@ -471,8 +490,74 @@ export const ScreenCaptureEditor: React.FC = () => {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       await handleClose();
     } catch {
-      // fallback: save & copy via rust if needed
       await handleClose();
+    }
+  };
+
+  const handleRunOcr = async () => {
+    if (!isTauri() || ocrLoading) return;
+    const baked = buildBakedPng();
+    if (!baked) return;
+    setOcrLoading(true);
+    setSaveError(null);
+    setOcrCopied(false);
+    setOcrSavedNote(false);
+    try {
+      const res = await invoke<{ text: string; language: string; line_count: number }>(
+        'run_windows_ocr',
+        {
+          request: {
+            image_path: null,
+            image_base64: baked.base64,
+          },
+        }
+      );
+      setOcrText(res.text || '(Görselde okunabilir metin bulunamadı)');
+      setOcrLang(res.language || 'tr-TR');
+    } catch (err) {
+      setSaveError(String(err));
+    } finally {
+      setOcrLoading(false);
+    }
+  };
+
+  const handleCopyOcrText = async () => {
+    if (!ocrText) return;
+    try {
+      await navigator.clipboard.writeText(ocrText);
+      setOcrCopied(true);
+      window.setTimeout(() => setOcrCopied(false), 1400);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAppendOcrToNotes = () => {
+    if (!ocrText) return;
+    setNotes((prev) => (prev.trim() ? `${prev.trim()}\n\n${ocrText}` : ocrText));
+  };
+
+  const handleSaveOcrAsDaliNote = () => {
+    if (!ocrText) return;
+    try {
+      const raw = localStorage.getItem('dali_notes_collection');
+      const list = raw ? JSON.parse(raw) : [];
+      const now = new Date().toISOString();
+      const newNote = {
+        id: `note-ocr-${Date.now()}`,
+        title: title.trim() || `OCR Metni (${new Date().toLocaleDateString('tr-TR')})`,
+        content: ocrText,
+        pinned: false,
+        tags: ['ocr', section.trim() || 'genel'],
+        created_at: now,
+        updated_at: now,
+      };
+      const updated = [newNote, ...(Array.isArray(list) ? list : [])];
+      localStorage.setItem('dali_notes_collection', JSON.stringify(updated));
+      persistCollection('dali_notes_collection', updated);
+      setOcrSavedNote(true);
+    } catch {
+      // ignore
     }
   };
 
@@ -637,7 +722,52 @@ export const ScreenCaptureEditor: React.FC = () => {
             >
               <RotateCcw size={15} />
             </button>
+
+            <div className={styles.sep} />
+
+            <button
+              type="button"
+              className={styles.ocrToolBtn}
+              onClick={handleRunOcr}
+              disabled={ocrLoading}
+              title="Seçili Alandaki Yazıyı Oku (Türkçe OCR)"
+            >
+              {ocrLoading ? (
+                <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />
+              ) : (
+                <ScanText size={14} />
+              )}
+              <span>{ocrLoading ? 'Okunuyor...' : 'OCR'}</span>
+            </button>
           </div>
+
+          {ocrText !== null && (
+            <div className={styles.ocrPanel}>
+              <div className={styles.saveHeader}>
+                <span>Okunan Metin ({ocrLang || 'tr-TR'})</span>
+                <button type="button" className={styles.closeMini} onClick={() => setOcrText(null)}>
+                  <X size={14} />
+                </button>
+              </div>
+              <textarea
+                className={styles.ocrTextarea}
+                rows={7}
+                value={ocrText}
+                onChange={(e) => setOcrText(e.target.value)}
+              />
+              <div className={styles.ocrActions}>
+                <button type="button" className={styles.btnSecondary} onClick={handleAppendOcrToNotes}>
+                  Nota Aktar
+                </button>
+                <button type="button" className={styles.btnSecondary} onClick={handleSaveOcrAsDaliNote}>
+                  <FileText size={12} /> {ocrSavedNote ? 'Kaydedildi' : 'Notlara Kaydet'}
+                </button>
+                <button type="button" className={styles.btnPrimary} onClick={handleCopyOcrText}>
+                  <Copy size={12} /> {ocrCopied ? 'Kopyalandı' : 'Kopyala'}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className={styles.savePanel}>
             <div className={styles.saveHeader}>

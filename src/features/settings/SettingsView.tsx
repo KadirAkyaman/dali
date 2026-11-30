@@ -10,6 +10,7 @@ import {
   CircleDollarSign,
   Clipboard,
   Download,
+  FilePlus2,
   FileText,
   Flame,
   FolderKanban,
@@ -95,6 +96,7 @@ const MODULE_ITEMS: {
   { key: 'special_days', label: 'Özel Günler', desc: 'Bayramlar, anmalar ve takvim', icon: CalendarHeart },
   { key: 'clipboard', label: 'Pano Geçmişi', desc: 'Ctrl+Shift+V metin & görsel', icon: Clipboard },
   { key: 'captures', label: 'Ekran Yakalamaları', desc: 'Ctrl+P çizim & kurum arşivi', icon: Camera },
+  { key: 'pdf_tools', label: 'PDF Stüdyo', desc: 'Görselden PDF & PDF birleştirme', icon: FilePlus2 },
   { key: 'media', label: 'Medya İndirici', desc: 'Video/ses indirme ve kesit', icon: Download },
   { key: 'analytics', label: 'İstatistikler', desc: 'Verimlilik ve odak analizleri', icon: BarChart3 },
 ];
