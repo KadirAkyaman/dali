@@ -32,6 +32,8 @@ pub struct AiIndexDocument {
     pub id: String,
     pub source_type: String,
     pub source_id: String,
+    #[serde(default)]
+    pub chunk_index: u32,
     pub title: String,
     pub content: String,
     pub updated_at: String,
@@ -100,6 +102,7 @@ async fn ollama_embeddings(
     endpoint: &str,
     model: &str,
     input: &[String],
+    keep_alive: &str,
 ) -> Result<Vec<Vec<f32>>, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(120))
@@ -108,7 +111,7 @@ async fn ollama_embeddings(
         .map_err(|_| "Yerel embedding HTTP istemcisi başlatılamadı.".to_string())?;
     let response = client
         .post(format!("{endpoint}/api/embed"))
-        .json(&serde_json::json!({ "model": model, "input": input, "keep_alive": "0" }))
+        .json(&serde_json::json!({ "model": model, "input": input, "keep_alive": keep_alive }))
         .send()
         .await
         .map_err(|_| "Yerel embedding modeline bağlanılamadı. Ollama'nın çalıştığını kontrol et.".to_string())?
@@ -158,15 +161,15 @@ pub async fn ai_reindex_documents(
         return Err("Embedding model adı boş olamaz.".to_string());
     }
     if documents.len() > 10_000 {
-        return Err("Tek seferde en fazla 10.000 kayıt indekslenebilir.".to_string());
+        return Err("Tek seferde en fazla 10.000 metin parçası indekslenebilir.".to_string());
     }
     let mut document_keys = HashSet::with_capacity(documents.len());
     for document in &documents {
         if document.source_type == "memories" {
             return Err("Dali veri dizinine hafıza kayıtları ayrı kanaldan eklenmelidir.".to_string());
         }
-        if !document_keys.insert((document.source_type.clone(), document.source_id.clone())) {
-            return Err("Dali veri dizininde yinelenen kaynak kaydı var.".to_string());
+        if !document_keys.insert((document.source_type.clone(), document_storage_id(document))) {
+            return Err("Dali veri dizininde yinelenen kaynak parçası var.".to_string());
         }
         if document.content.len() > 100_000 {
             return Err("Bir kayıt 100 KB sınırını aşıyor.".to_string());
@@ -189,22 +192,25 @@ pub async fn ai_reindex_documents(
     };
 
     let changed: Vec<AiIndexDocument> = documents.iter().filter(|document| {
-        existing.get(&(document.source_type.clone(), document.source_id.clone()))
+        existing.get(&(document.source_type.clone(), document_storage_id(document)))
             .map_or(true, |(_, title, content, _, _, indexed_model)| {
                 title != &document.title || content != &document.content || indexed_model != &embedding_model
             })
     }).cloned().collect();
 
     let mut new_embeddings: HashMap<(String, String), String> = HashMap::new();
-    for batch in changed.chunks(16) {
+    let batches = changed.chunks(16);
+    let batch_count = batches.len();
+    for (batch_index, batch) in batches.enumerate() {
         let inputs: Vec<String> = batch
             .iter()
             .map(|doc| format!("{}\n{}", doc.title, doc.content))
             .collect();
-        let embeddings = ollama_embeddings(&endpoint, &embedding_model, &inputs).await?;
+        let keep_alive = if batch_index + 1 == batch_count { "0" } else { "2m" };
+        let embeddings = ollama_embeddings(&endpoint, &embedding_model, &inputs, keep_alive).await?;
         for (document, embedding) in batch.iter().zip(embeddings) {
             new_embeddings.insert(
-                (document.source_type.clone(), document.source_id.clone()),
+                (document.source_type.clone(), document_storage_id(document)),
                 serde_json::to_string(&embedding).map_err(|e| e.to_string())?,
             );
         }
@@ -225,23 +231,27 @@ pub async fn ai_reindex_documents(
         let mut stmt = tx
             .prepare(
                 "INSERT INTO ai_documents
-                 (id, source_type, source_id, title, content, updated_at, embedding_json, embedding_model)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 (id, source_type, source_id, source_ref, chunk_index, title, content, updated_at, embedding_json, embedding_model)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT(source_type, source_id) DO UPDATE SET
-                   id=excluded.id, title=excluded.title, content=excluded.content,
+                   id=excluded.id, source_ref=excluded.source_ref, chunk_index=excluded.chunk_index,
+                   title=excluded.title, content=excluded.content,
                    updated_at=excluded.updated_at, embedding_json=excluded.embedding_json,
                    embedding_model=excluded.embedding_model",
             )
             .map_err(|e| e.to_string())?;
         for document in &documents {
-            let key = (document.source_type.clone(), document.source_id.clone());
+            let storage_id = document_storage_id(document);
+            let key = (document.source_type.clone(), storage_id.clone());
             let embedding = new_embeddings.get(&key)
                 .or_else(|| existing.get(&key).map(|row| &row.4))
                 .ok_or_else(|| "Yeni kayıt için embedding üretilemedi.".to_string())?;
             stmt.execute(params![
                 document.id,
                 document.source_type,
+                storage_id,
                 document.source_id,
+                document.chunk_index,
                 document.title,
                 document.content,
                 document.updated_at,
@@ -252,7 +262,11 @@ pub async fn ai_reindex_documents(
         }
     }
     tx.commit().map_err(|e| e.to_string())?;
-    Ok(documents.len())
+    Ok(documents.iter().map(|document| (document.source_type.as_str(), document.source_id.as_str())).collect::<HashSet<_>>().len())
+}
+
+fn document_storage_id(document: &AiIndexDocument) -> String {
+    format!("{}#chunk:{}", document.source_id, document.chunk_index)
 }
 
 #[tauri::command]
@@ -278,11 +292,20 @@ pub fn ai_list_memories(state: State<'_, DbState>) -> Result<Vec<AiMemory>, Stri
 
 #[tauri::command]
 pub fn ai_save_memory(state: State<'_, DbState>, memory: AiMemory) -> Result<(), String> {
-    let content = memory.content.trim();
+    let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+    save_memory_record(&mut conn, &memory)
+}
+
+fn validate_memory_content(content: &str) -> Result<&str, String> {
+    let content = content.trim();
     if content.chars().count() < 2 || content.chars().count() > 4_000 {
         return Err("Hafıza kaydı 2–4.000 karakter arasında olmalı.".to_string());
     }
-    let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+    Ok(content)
+}
+
+fn save_memory_record(conn: &mut rusqlite::Connection, memory: &AiMemory) -> Result<(), String> {
+    let content = validate_memory_content(&memory.content)?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     tx.execute(
         "INSERT INTO ai_memories (id, content, source, created_at, updated_at)
@@ -296,13 +319,16 @@ pub fn ai_save_memory(state: State<'_, DbState>, memory: AiMemory) -> Result<(),
         params![memory.id],
     )
     .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(())
+    tx.commit().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn ai_delete_memory(state: State<'_, DbState>, id: String) -> Result<(), String> {
     let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+    delete_memory_record(&mut conn, &id)
+}
+
+fn delete_memory_record(conn: &mut rusqlite::Connection, id: &str) -> Result<(), String> {
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM ai_memories WHERE id=?1", params![id])
         .map_err(|e| e.to_string())?;
@@ -323,7 +349,7 @@ pub async fn ai_index_memory(
 ) -> Result<(), String> {
     let endpoint = validate_local_ollama_endpoint(&endpoint)?;
     let input = format!("Kullanıcı hafızası\n{}", memory.content);
-    let embeddings = ollama_embeddings(&endpoint, &embedding_model, &[input]).await?;
+    let embeddings = ollama_embeddings(&endpoint, &embedding_model, &[input], "0").await?;
     let embedding = serde_json::to_string(
         embeddings
             .first()
@@ -357,9 +383,12 @@ pub async fn ai_reindex_memories(
         rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
     };
     let mut indexed = Vec::with_capacity(memories.len());
-    for batch in memories.chunks(16) {
+    let batches = memories.chunks(16);
+    let batch_count = batches.len();
+    for (batch_index, batch) in batches.enumerate() {
         let inputs: Vec<String> = batch.iter().map(|item| format!("Kullanıcı hafızası\n{}", item.content)).collect();
-        let vectors = ollama_embeddings(&endpoint, &embedding_model, &inputs).await?;
+        let keep_alive = if batch_index + 1 == batch_count { "0" } else { "2m" };
+        let vectors = ollama_embeddings(&endpoint, &embedding_model, &inputs, keep_alive).await?;
         for (memory, vector) in batch.iter().zip(vectors) {
             indexed.push((memory, serde_json::to_string(&vector).map_err(|e| e.to_string())?));
         }
@@ -522,16 +551,21 @@ pub struct AiIndexStats {
     text_bytes: u64,
     embedding_bytes: u64,
     stale_embedding_count: u64,
+    reindex_required_count: u64,
 }
 
 #[tauri::command]
 pub fn ai_index_stats(state: State<'_, DbState>, embedding_model: String) -> Result<AiIndexStats, String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
     conn.query_row(
-        "SELECT COUNT(*),
+        "SELECT (SELECT COUNT(*) FROM (
+                    SELECT 1 FROM ai_documents
+                    GROUP BY source_type, CASE WHEN source_ref = '' THEN source_id ELSE source_ref END
+                )),
                 COALESCE(SUM(COALESCE(length(CAST(title AS BLOB)), 0) + COALESCE(length(CAST(content AS BLOB)), 0)), 0),
                 COALESCE(SUM(COALESCE(length(CAST(embedding_json AS BLOB)), 0)), 0),
-                COALESCE(SUM(CASE WHEN embedding_model != ?1 THEN 1 ELSE 0 END), 0)
+                COALESCE(SUM(CASE WHEN embedding_model != ?1 THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN source_type != 'memories' AND source_ref = '' THEN 1 ELSE 0 END), 0)
          FROM ai_documents",
         [embedding_model],
         |row| Ok(AiIndexStats {
@@ -539,6 +573,7 @@ pub fn ai_index_stats(state: State<'_, DbState>, embedding_model: String) -> Res
             text_bytes: row.get(1)?,
             embedding_bytes: row.get(2)?,
             stale_embedding_count: row.get(3)?,
+            reindex_required_count: row.get(4)?,
         }),
     ).map_err(|e| e.to_string())
 }
@@ -557,6 +592,11 @@ pub fn ai_clear_search_index(state: State<'_, DbState>) -> Result<usize, String>
 fn turkish_lowercase(text: &str) -> String {
     text.replace('İ', "i").replace('I', "ı").to_lowercase()
 }
+
+const SEMANTIC_SCORE_WEIGHT: f64 = 0.75;
+const LEXICAL_SCORE_WEIGHT: f64 = 0.25;
+const HYBRID_SCORE_CUTOFF: f64 = 0.47;
+const LEXICAL_FALLBACK_CUTOFF: f64 = 0.25;
 
 fn lexical_score(query: &str, content: &str) -> f64 {
     const STOP_WORDS: &[&str] = &[
@@ -599,6 +639,17 @@ fn cosine_similarity(left: &[f32], right: &[f32]) -> f64 {
     (dot / (left_norm.sqrt() * right_norm.sqrt())).clamp(0.0, 1.0)
 }
 
+fn retrieval_score(semantic: Option<f64>, lexical: f64) -> Option<f64> {
+    let (score, cutoff) = match semantic {
+        Some(semantic) => (
+            semantic * SEMANTIC_SCORE_WEIGHT + lexical * LEXICAL_SCORE_WEIGHT,
+            HYBRID_SCORE_CUTOFF,
+        ),
+        None => (lexical, LEXICAL_FALLBACK_CUTOFF),
+    };
+    (score > cutoff).then_some(score)
+}
+
 #[tauri::command]
 pub async fn ai_search_context(
     state: State<'_, DbState>,
@@ -630,7 +681,7 @@ pub async fn ai_search_context(
             semantic_search: false,
         });
     }
-    let query_embedding = ollama_embeddings(&endpoint, &embedding_model, &[query.to_string()])
+    let query_embedding = ollama_embeddings(&endpoint, &embedding_model, &[query.to_string()], "0")
         .await
         .ok()
         .and_then(|mut vectors| vectors.pop());
@@ -641,7 +692,10 @@ pub async fn ai_search_context(
         .join(",");
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
     let sql = format!(
-        "SELECT id, source_type, source_id, title, content, embedding_json, embedding_model FROM ai_documents WHERE source_type IN ({scope_placeholders})"
+        "SELECT id, source_type,
+                CASE WHEN source_ref = '' THEN source_id ELSE source_ref END,
+                title, content, embedding_json, embedding_model
+         FROM ai_documents WHERE source_type IN ({scope_placeholders})"
     );
     let mut stmt = conn
         .prepare(&sql)
@@ -682,8 +736,7 @@ pub async fn ai_search_context(
         let used_semantic_search = semantic.is_some();
         if used_semantic_search { semantic_search = true; }
         let lexical = lexical_score(query, &format!("{title}\n{content}"));
-        let score = semantic.map_or(lexical, |value| value * 0.82 + lexical * 0.18);
-        if score > 0.08 {
+        if let Some(score) = retrieval_score(semantic, lexical) {
             results.push((
                 score,
                 AiSearchResult {
@@ -699,9 +752,11 @@ pub async fn ai_search_context(
         }
     }
     results.sort_by(|left, right| right.0.total_cmp(&left.0));
+    let mut seen_sources = HashSet::new();
     Ok(AiSearchResponse {
         results: results
             .into_iter()
+            .filter(|(_, item)| seen_sources.insert((item.source_type.clone(), item.source_id.clone())))
             .take(limit.clamp(1, 12))
             .map(|(_, item)| item)
             .collect(),
@@ -802,6 +857,10 @@ pub fn ai_create_conversation(
     conversation: AiConversation,
 ) -> Result<(), String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    create_conversation_record(&conn, &conversation)
+}
+
+fn create_conversation_record(conn: &rusqlite::Connection, conversation: &AiConversation) -> Result<(), String> {
     conn.execute(
         "INSERT INTO ai_conversations (id, title, created_at, updated_at, summary, summary_message_count)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -877,6 +936,10 @@ pub fn ai_list_messages(
     conversation_id: String,
 ) -> Result<Vec<AiStoredMessage>, String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    list_messages_record(&conn, &conversation_id)
+}
+
+fn list_messages_record(conn: &rusqlite::Connection, conversation_id: &str) -> Result<Vec<AiStoredMessage>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT id, conversation_id, role, content, created_at, sources_json
@@ -904,13 +967,17 @@ pub fn ai_list_messages(
 
 #[tauri::command]
 pub fn ai_save_message(state: State<'_, DbState>, message: AiStoredMessage) -> Result<(), String> {
+    let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+    save_message_record(&mut conn, &message)
+}
+
+fn save_message_record(conn: &mut rusqlite::Connection, message: &AiStoredMessage) -> Result<(), String> {
     if !matches!(message.role.as_str(), "user" | "assistant" | "system") {
         return Err("Geçersiz mesaj rolü.".to_string());
     }
     if message.content.chars().count() > 200_000 {
         return Err("Mesaj 200.000 karakter sınırını aşıyor.".to_string());
     }
-    let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     tx.execute(
                 "INSERT INTO ai_messages (id, conversation_id, role, content, created_at, sources_json)
@@ -940,4 +1007,61 @@ pub fn ai_save_message(state: State<'_, DbState>, message: AiStoredMessage) -> R
     )
     .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(dali_db::SCHEMA_SQL).unwrap();
+        conn
+    }
+
+    #[test]
+    fn retrieval_normalizes_turkish_and_applies_calibrated_hybrid_and_fallback_cutoffs() {
+        assert_eq!(lexical_score("İş akışı", "Günlük iş akışı planı"), 1.0);
+        assert_eq!(lexical_score("Iş akışı", "günlük iş akışı planı"), 1.0);
+        assert_eq!(retrieval_score(Some(0.6), 0.2), Some(0.5));
+        assert_eq!(retrieval_score(Some(0.5), 0.0), None);
+        assert_eq!(retrieval_score(None, 0.5), Some(0.5));
+        assert_eq!(retrieval_score(None, 0.25), None);
+    }
+
+    #[test]
+    fn memory_validation_upsert_and_delete_keep_semantic_index_consistent() {
+        let mut conn = db();
+        let memory = AiMemory { id: "m1".into(), content: "  Kullanıcı sabah odaklanmayı tercih ediyor.  ".into(), source: "chat".into(), created_at: "2026-11-01".into(), updated_at: "2026-11-01".into() };
+        assert!(validate_memory_content(" ").is_err());
+        assert!(save_memory_record(&mut conn, &memory).is_ok());
+        conn.execute("INSERT INTO ai_documents (id, source_type, source_id, title, content, updated_at) VALUES ('m1', 'memories', 'm1', 'memory', 'old', '2026')", []).unwrap();
+        let updated = AiMemory { content: "Yeni tercih kaydı".into(), updated_at: "2026-11-02".into(), ..memory.clone() };
+        save_memory_record(&mut conn, &updated).unwrap();
+        let content: String = conn.query_row("SELECT content FROM ai_memories WHERE id='m1'", [], |row| row.get(0)).unwrap();
+        assert_eq!(content, "Yeni tercih kaydı");
+        let stale: i64 = conn.query_row("SELECT count(*) FROM ai_documents WHERE source_type='memories' AND source_id='m1'", [], |row| row.get(0)).unwrap();
+        assert_eq!(stale, 0);
+        save_memory_record(&mut conn, &memory).unwrap();
+        delete_memory_record(&mut conn, "m1").unwrap();
+        let count: i64 = conn.query_row("SELECT count(*) FROM ai_memories WHERE id='m1'", [], |row| row.get(0)).unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn conversation_and_message_persistence_round_trip_sources_and_title() {
+        let mut conn = db();
+        create_conversation_record(&conn, &AiConversation { id: "c1".into(), title: "Yeni sohbet".into(), created_at: "2026-11-01T09:00:00Z".into(), updated_at: "2026-11-01T09:00:00Z".into(), summary: String::new(), summary_message_count: 0 }).unwrap();
+        let source = AiSearchResult { id: "t1".into(), source_type: "tasks".into(), source_id: "t1".into(), title: "SEO planı".into(), content: "Anahtar kelimeleri gözden geçir".into(), score: 0.91, semantic_search: true };
+        let message = AiStoredMessage { id: "msg1".into(), conversation_id: "c1".into(), role: "user".into(), content: "SEO planını özetle".into(), created_at: "2026-11-01T09:01:00Z".into(), sources: vec![source] };
+        save_message_record(&mut conn, &message).unwrap();
+        let messages = list_messages_record(&conn, "c1").unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].sources[0].title, "SEO planı");
+        let (title, updated): (String, String) = conn.query_row("SELECT title, updated_at FROM ai_conversations WHERE id='c1'", [], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+        assert_eq!(title, "SEO planını özetle");
+        assert_eq!(updated, message.created_at);
+        let invalid = AiStoredMessage { role: "tool".into(), ..message };
+        assert!(save_message_record(&mut conn, &invalid).is_err());
+    }
 }

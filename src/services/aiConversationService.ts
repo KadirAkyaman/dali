@@ -33,6 +33,7 @@ export interface AiIndexDocument {
   id: string;
   source_type: string;
   source_id: string;
+  chunk_index: number;
   title: string;
   content: string;
   updated_at: string;

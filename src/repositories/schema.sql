@@ -237,6 +237,8 @@ CREATE TABLE IF NOT EXISTS ai_documents (
   id TEXT PRIMARY KEY,
   source_type TEXT NOT NULL,
   source_id TEXT NOT NULL,
+  source_ref TEXT NOT NULL DEFAULT '',
+  chunk_index INTEGER NOT NULL DEFAULT 0,
   title TEXT NOT NULL,
   content TEXT NOT NULL,
   updated_at TEXT NOT NULL,

@@ -1,61 +1,61 @@
 {
-  "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Dali",
-  "version": "1.7.0",
-  "identifier": "com.dali.desktop",
-  "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
-  },
-  "app": {
-    "withGlobalTauri": true,
-    "windows": [
-      {
-        "label": "main",
-        "title": "Dali",
-        "width": 1280,
-        "height": 840,
-        "minWidth": 900,
-        "minHeight": 600,
-        "resizable": true,
-        "skipTaskbar": false,
-        "decorations": false,
-        "center": true,
-        "transparent": true
-      }
-    ],
-    "security": {
-      "csp": {
-        "default-src": "'self' customprotocol: asset:",
-        "connect-src": "ipc: http://ipc.localhost",
-        "font-src": "'self' data:",
-        "img-src": "'self' asset: http://asset.localhost blob: data:",
-        "style-src": "'self' 'unsafe-inline'"
-      }
-    }
-  },
-  "bundle": {
-    "active": true,
-    "targets": [
-      "nsis"
-    ],
-    "createUpdaterArtifacts": true,
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ]
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ0QkNDRTA4QjU3MTcyM0YKUldRL2NuRzFDTTY4UkdkUUNVWEV1bEpoQzF5d3Y3UzdoWVppVjMvc3lOT0RveDJaWU1maVdpWi8K",
-      "endpoints": [
-        "https://github.com/KadirAkyaman/dali/releases/latest/download/latest.json"
-      ]
-    }
-  }
+    "$schema":  "https://schema.tauri.app/config/2",
+    "productName":  "Dali",
+    "version":  "1.8.0",
+    "identifier":  "com.dali.desktop",
+    "build":  {
+                  "beforeDevCommand":  "npm run dev",
+                  "devUrl":  "http://localhost:5173",
+                  "beforeBuildCommand":  "npm run build",
+                  "frontendDist":  "../dist"
+              },
+    "app":  {
+                "withGlobalTauri":  true,
+                "windows":  [
+                                {
+                                    "label":  "main",
+                                    "title":  "Dali",
+                                    "width":  1280,
+                                    "height":  840,
+                                    "minWidth":  900,
+                                    "minHeight":  600,
+                                    "resizable":  true,
+                                    "skipTaskbar":  false,
+                                    "decorations":  false,
+                                    "center":  true,
+                                    "transparent":  true
+                                }
+                            ],
+                "security":  {
+                                 "csp":  {
+                                             "default-src":  "\u0027self\u0027 customprotocol: asset:",
+                                             "connect-src":  "ipc: http://ipc.localhost",
+                                             "font-src":  "\u0027self\u0027 data:",
+                                             "img-src":  "\u0027self\u0027 asset: http://asset.localhost blob: data:",
+                                             "style-src":  "\u0027self\u0027 \u0027unsafe-inline\u0027"
+                                         }
+                             }
+            },
+    "bundle":  {
+                   "active":  true,
+                   "targets":  [
+                                   "nsis"
+                               ],
+                   "createUpdaterArtifacts":  true,
+                   "icon":  [
+                                "icons/32x32.png",
+                                "icons/128x128.png",
+                                "icons/128x128@2x.png",
+                                "icons/icon.icns",
+                                "icons/icon.ico"
+                            ]
+               },
+    "plugins":  {
+                    "updater":  {
+                                    "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ0QkNDRTA4QjU3MTcyM0YKUldRL2NuRzFDTTY4UkdkUUNVWEV1bEpoQzF5d3Y3UzdoWVppVjMvc3lOT0RveDJaWU1maVdpWi8K",
+                                    "endpoints":  [
+                                                      "https://github.com/KadirAkyaman/dali/releases/latest/download/latest.json"
+                                                  ]
+                                }
+                }
 }

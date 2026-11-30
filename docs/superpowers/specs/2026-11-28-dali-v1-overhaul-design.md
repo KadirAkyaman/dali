@@ -40,6 +40,8 @@ Dali mevcut durumda 11 sekmeye ulaşmış olsa da farklı dönemlerde eklenen ek
 | **Güvenlik (`G2`, `G3`)** | `release.ps1` içindeki hardcoded anahtarın `$env:TAURI_SIGNING_PRIVATE_KEY` olarak taşınması (mevcut `pubkey` korunarak canlı auto-updater bozulmaz), `tauri.conf.json` sıkı CSP, 7 günlük SQLite snapshot + WebCrypto PBKDF2/AES-GCM şifreli `.dalibackup` + opsiyonel PIN kilidi | Mevcut kurulumların güncelleme zinciri kopmaz, repo sırrı sızdırmaz, veri kaybı önlenir. |
 | **Yerel / BYOK AI (`F4`)** | Varsayılan kapalı; Rust HTTP veya WebView fetch ile Ollama (`http://localhost:11434`) ve OpenAI-uyumlu BYOK endpoint desteği | Offline-first felsefeyi bozmaz; kullanıcı isterse hiç açmaz. |
 
+**F4 kapsam güncellemesi (2026-11-30):** Bu tasarımdaki AI satırı yalnızca sağlayıcı seçimini tarif eder. Ürün kapsamı daha sonra tam bir yerel yardımcıya genişletildi: 4B/9B model yönlendirmesi, sohbet geçmişi, RAG, yönetilebilir kalıcı hafıza, kaynak atıfları, kullanıcı onaylı görev işlemleri, pano/ekran görüntüsü araması ve bildirimler. Güncel gereksinim ve kalan işler [`../../ai-assistant-roadmap.md`](../../ai-assistant-roadmap.md) dosyasındadır; ilk gözden geçirilebilir sürüm `v1.7.0` olarak yayımlandı. Bu not, aşağıdaki genel Faz 6 doğrulama ve teslimat işlerinin tamamlandığı anlamına gelmez.
+
 ---
 
 ## 3. Modül ve Veri Modeli Tasarımı

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub const CURRENT_SCHEMA_VERSION: i32 = 1;
+pub const CURRENT_SCHEMA_VERSION: i32 = 2;
 pub const SCHEMA_SQL: &str = include_str!("../../../src/repositories/schema.sql");
 
 pub struct DbState {
@@ -485,8 +485,10 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "ai_conversations", "summary", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "ai_conversations", "summary_message_count", "INTEGER NOT NULL DEFAULT 0")?;
     ensure_column(conn, "ai_documents", "embedding_model", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "ai_documents", "source_ref", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "ai_documents", "chunk_index", "INTEGER NOT NULL DEFAULT 0")?;
 
-    if version < 1 {
+    if version < CURRENT_SCHEMA_VERSION {
         conn.pragma_update(None, "user_version", CURRENT_SCHEMA_VERSION)
             .map_err(|e| e.to_string())?;
     }
@@ -1806,6 +1808,24 @@ mod tests {
         assert_eq!(count, 4);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migrates_legacy_ai_documents_without_losing_existing_rows() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE ai_documents (id TEXT PRIMARY KEY, source_type TEXT NOT NULL, source_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', embedding_json TEXT, UNIQUE(source_type, source_id)); INSERT INTO ai_documents (id, source_type, source_id, title, content) VALUES ('legacy', 'notes', 'note-1', 'Eski not', 'İçerik korunmalı'); PRAGMA user_version=1;").unwrap();
+
+        run_migrations(&conn).unwrap();
+
+        let (source_ref, chunk_index, content): (String, i64, String) = conn.query_row(
+            "SELECT source_ref, chunk_index, content FROM ai_documents WHERE id='legacy'", [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).unwrap();
+        assert_eq!(source_ref, "");
+        assert_eq!(chunk_index, 0);
+        assert_eq!(content, "İçerik korunmalı");
+        let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, CURRENT_SCHEMA_VERSION);
     }
 
     #[test]

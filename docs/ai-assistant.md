@@ -19,6 +19,8 @@ Dali Yardımcı; sohbet, sohbet geçmişi, yerel hafıza, Dali kayıtlarında ar
 4. **Bağlantıyı kontrol et** ile Ollama ve modellerin hazır olduğunu doğrula.
 5. Başlangıç için 8K bağlamı kullan. Sohbet mesaj kutusunun altındaki **Düşünme · 9B / Hızlı · 4B** anahtarıyla modu değiştirebilirsin; aynı ayar Ayarlar’da da bulunur. Düşünme açıkken 9B ana modeli, kapalıyken hızlı 4B modeli kullanılır. Görev/not çıkarma, görev parçalama ve özetleme 4B’ye yönlenir. 9B yanıtı yavaşsa hızlı moda geç.
 
+Yerel Ollama’da düşünme modu açıkken modelin iç muhakemesi sohbet ekranına veya konuşma geçmişine aktarılmaz; Dali yalnızca nihai yanıt içeriğini işler. Ollama, düşünme metnini ayrı `thinking` alanında, yanıtı `content` alanında taşır ([Ollama Thinking API](https://github.com/ollama/ollama/blob/main/docs/capabilities/thinking.mdx)).
+
 Ollama seçiliyken Dali sohbet içeriğini yalnızca aynı cihazdaki loopback servisine yollar. OpenAI uyumlu sağlayıcı seçmek sohbet mesajlarını, seçili Dali kayıtlarından eşleşen RAG parçalarını ve eşleşen kalıcı hafıza bilgilerini seçtiğin HTTPS servisine gönderir; bu seçimi yalnızca sağlayıcıya veri göndermeyi bilerek istiyorsan yap. BYOK sohbeti kullanırken de RAG indeksleme ve embedding yerel Ollama/BGE-M3 üzerinden kalır; Ayarlar’daki **Yerel RAG bağlantısını kontrol et** düğmesi Ollama ve embedding modelini doğrular. **Dali kaynakları** bölümünden uzak modele gönderilmesini istemediğin finans, pano veya ekran görüntüsü kaynaklarını kapat. API anahtarını uç nokta URL’sine yazma.
 
 ## 2. Dali verilerini aramaya bağla (RAG)
@@ -29,6 +31,12 @@ Ollama seçiliyken Dali sohbet içeriğini yalnızca aynı cihazdaki loopback se
 4. Dizin sayısı, hazır yerel arama kayıtlarının toplamıdır. Yanıtlardaki kaynak düğmeleri kayıt türünü ve aramanın anlamsal mı sözcüksel mi olduğunu gösterir; tıklayarak bulunan yerel metin/OCR içeriğinin kısa önizlemesini açabilirsin.
    Yardımcı ayrıca başlık/içerik metninin ve serileştirilmiş embedding vektörlerinin UTF-8 bayt toplamını yaklaşık boyut olarak gösterir. Bu ölçüm kişisel kayıtları dışarı vermez; SQLite dosyasının sayfa ve indeks ek yükünü kapsamaz.
 5. İndeksin kayıt değiştikçe yenilenmesini istiyorsan **Otomatik kapalı** düğmesine basıp aç. Bu seçenek varsayılan olarak kapalıdır. Kapalıyken değişikliklerden sonra **Veri dizini**ni elle yenile.
+
+Uzun not, pano metni, OCR ve finans geçmişleri embedding sınırına sığacak örtüşmeli parçalara ayrılarak indekslenir. Arama bu parçaları ayrı değerlendirir; yanıt kaynakları aynı Dali kaydını bir kez gösterir ve kaydı açarken özgün kayıt kimliği korunur. Bağlama ve sohbet geçmişindeki kaynak önizlemesine parçanın başından kesmek yerine soruyla eşleşen metin bölümü alınır. Yeniden indeksleme tamamlanana kadar önceki indeks veritabanında korunur.
+
+Bir kaynağın kapsamını kapatınca o kaynak hemen arama sorgularından çıkarılır. Otomatik indeksleme kapalıysa kapsam dışı içeriğin yerel veritabanındaki eski kopyası, **Veri dizini**ni elle yenilediğinde temizlenir.
+
+Eski Dali sürümünden yükseltme yaptıysan, sohbet ekranındaki **Veri dizini · yenile** uyarısına bas. Eski dizin yeniden indeksleme bitene kadar çalışmaya devam eder; işlem tamamlanınca yeni parçalı arama biçimi kullanılır.
 
 Dali kaynak indeksindeki her kayıt, vektörün hangi embedding modeliyle üretildiğini saklar. Model değişirse sonraki **Veri dizini** yenilemesi Dali kaynakları ve kalıcı hafıza vektörlerini yeniden üretir; yenileme öncesinde farklı model vektörleri karşılaştırılmaz ve arama sözcüksel eşleşmeye düşer. Hafıza yenilemesi başarısız olursa **Hafıza → Hafızaları semantik aramada yenile** seçeneğini kullan.
 
@@ -77,5 +85,7 @@ Finans özeti ayı belirtilince kayıtlı tahsilat, tek seferlik gelir ve giderl
 ### Canlı doğrulama notu
 
 2026-11-30 tarihinde Ollama 0.40.19 ve Qwen3.5 9B/4B ile BGE-M3, RTX 5070 12 GB makinede kısa yerel çıkarım istekleriyle doğrulandı. Başlangıçta 9B’nin soğuk yanıtı 52 saniye, 4B’nin yapılandırılmış görev taslağı 14 saniye sürdü; sıcak 9B isteği yaklaşık 5 saniyede döndü. 9B ve 4B kısa süre birlikte açıkken GPU toplam kullanımı 11,5/12,2 GB’ye çıktı; 4B isteği bittiğinde 7,0 GB’ye indi.
+
+Hibrit RAG puanı, 2026-11-30 tarihinde yalnızca sentetik Türkçe benchmark üzerinde ölçüldü: BGE-M3 semantik ağırlığı `0.75`, Türkçe lexical ağırlığı `0.25`, hibrit kabul eşiği `0.47` olarak ayarlandı. BGE-M3 kullanılamadığında lexical fallback için ayrı eşik `0.25` kullanılır. Benchmark 36 sentetik kayıt ve 41 etiketli sorgu içerir; sabit ayrımda 27 kalibrasyon, 14 holdout sorgusu vardır. Holdout micro-F1@4 değeri eski `0.82/0.18, 0.08` ayarında `0.377`, kalibre edilen ayarda `0.846` ölçüldü. Küçük ve sentetik veri kişisel kullanım kalitesini garanti etmez. Tekrarlamak için `npm run eval:ai-retrieval` çalıştır; Ollama'da BGE-M3 yüklü olmalıdır. Bu değerlendirme kişisel Dali indeksini veya veritabanını okumaz.
 
 Aynı makinedeki yerel BGE-M3 ile 100 sentetik belge ölçüldü: 1.024 boyutlu vektörlerin JSON payload'ı 1.275.871 bayt, başlık ve içerik metni 30.204 bayt, toplam mantıksal indeks payload'ı 1.306.075 bayt (yaklaşık 1,25 MiB; belge başına ortalama 13,1 kB). 1.000 belge için doğrusal tahmin yaklaşık 12,45 MiB'dir. Ölçüm kişisel Dali verisini ve SQLite sayfa/indeks ek yükünü kapsamaz; yerel gerçek indeksin boyutu kullanıcı onayı olmadan okunmamıştır.

@@ -1066,6 +1066,8 @@ kararlılığı ve tasarım kalitesi iyileştirilmelidir.
 
 ## 20. MVP dışında tutulacaklar
 
+Bu bölüm ilk MVP için yazılmış tarihsel kapsam sınırıdır; güncel ürün kapsamı veya bugün uygulanmaması gereken özelliklerin listesi değildir. Sonraki sürümlerde aşağıdakilerin bir bölümü ürüne eklendi. Mevcut planlar için [genişletilmiş özellik planına](docs/superpowers/plans/2026-11-28-phases-2-to-6-master-plan.md), yerel AI Yardımcı kapsamı ve kalan işler için [AI roadmap'ine](docs/ai-assistant-roadmap.md) bakın.
+
 İlk sürümde özellikle eklenmemesi gerekenler:
 
 -   Takım ve ekip yönetimi.
@@ -1080,8 +1082,7 @@ kararlılığı ve tasarım kalitesi iyileştirilmelidir.
 -   Puan, rozet ve rekabetçi streak sistemi.
 -   Çok seviyeli görev ve alt görev hiyerarşisi.
 
-Bunlar Dali'nin temel vaadini zayıflatabilir. İleride gerçek kullanıcı
-ihtiyacı oluşursa tekrar değerlendirilebilir.
+Bu karar yalnızca başlangıç MVP'si içindi. Sonraki ürün kararları, genişletilmiş planlar ve güncel uygulama davranışıyla birlikte değerlendirilmelidir.
 
 ------------------------------------------------------------------------
 

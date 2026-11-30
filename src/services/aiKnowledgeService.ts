@@ -32,15 +32,46 @@ function normalizedTimestamp(value?: string | number): string {
     : '1970-01-01T00:00:00.000Z';
 }
 
-function doc(scope: string, id: string, title: string, content: string, updatedAt?: string | number): AiIndexDocument {
-  return {
-    id: `${scope}:${id}`,
+function splitForIndex(content: string, maxLength = 2_400, overlap = 240): string[] {
+  const normalized = content.trim();
+  if (!normalized) return [''];
+  if (normalized.length <= maxLength) return [normalized];
+
+  const chunks: string[] = [];
+  let start = 0;
+  while (start < normalized.length) {
+    let end = Math.min(start + maxLength, normalized.length);
+    if (end < normalized.length) {
+      const windowStart = start + Math.floor(maxLength * 0.55);
+      const candidates = [
+        normalized.lastIndexOf('\n\n', end),
+        normalized.lastIndexOf('\n', end),
+        normalized.lastIndexOf('. ', end),
+        normalized.lastIndexOf(' ', end),
+      ].filter((position) => position >= windowStart);
+      if (candidates.length) end = Math.max(...candidates) + 1;
+    }
+    const chunk = normalized.slice(start, end).trim();
+    if (chunk) chunks.push(chunk);
+    if (end >= normalized.length) break;
+    const nextStart = Math.max(start + 1, end - overlap);
+    start = nextStart;
+    while (start < normalized.length && /\s/.test(normalized[start])) start += 1;
+  }
+  return chunks.length ? chunks : [''];
+}
+
+function doc(scope: string, id: string, title: string, content: string, updatedAt?: string | number): AiIndexDocument[] {
+  const safeTitle = (title || 'Başlıksız kayıt').slice(0, 300);
+  return splitForIndex(content).map((chunk, chunkIndex) => ({
+    id: `${scope}:${id}:chunk:${chunkIndex}`,
     source_type: scope,
     source_id: id,
-    title: title || 'Başlıksız kayıt',
-    content: content.slice(0, 24_000),
+    chunk_index: chunkIndex,
+    title: safeTitle,
+    content: chunk,
     updated_at: normalizedTimestamp(updatedAt),
-  };
+  }));
 }
 
 function readOcrCache(storageKey = 'dali_ai_capture_ocr_cache'): Record<string, { stamp: string; text: string }> {
@@ -74,7 +105,7 @@ export async function reindexDaliData(
   if (scopes.includes('tasks')) {
     for (const item of readArray('dali_tasks')) {
       const title = field(item, 'title');
-      documents.push(doc('tasks', field(item, 'id'), title, [
+      documents.push(...doc('tasks', field(item, 'id'), title, [
         `Görev: ${title}`,
         `Tarih: ${field(item, 'scheduled_date') || 'Tarihsiz'}`,
         `Durum: ${field(item, 'status')}`,
@@ -89,7 +120,7 @@ export async function reindexDaliData(
   if (scopes.includes('projects')) {
     for (const item of projects) {
       const title = field(item, 'name');
-      documents.push(doc('projects', field(item, 'id'), title, [
+      documents.push(...doc('projects', field(item, 'id'), title, [
         `Proje: ${title}`,
         `Alan: ${field(item, 'area')}`,
         `Müşteri: ${clientById.get(field(item, 'client_id')) || ''}`,
@@ -102,7 +133,7 @@ export async function reindexDaliData(
   if (scopes.includes('calendar')) {
     for (const item of readArray('dali_special_days')) {
       const title = field(item, 'title');
-      documents.push(doc('calendar', field(item, 'id'), title, [
+      documents.push(...doc('calendar', field(item, 'id'), title, [
         `Özel gün: ${title}`,
         `Tarih: ${field(item, 'date')}`,
         `Kategori: ${field(item, 'category')}`,
@@ -112,7 +143,7 @@ export async function reindexDaliData(
     }
     for (const item of readArray('dali_recurrence_rules')) {
       const title = field(item, 'title');
-      documents.push(doc('calendar', field(item, 'id'), `Tekrarlanan: ${title}`, [
+      documents.push(...doc('calendar', field(item, 'id'), `Tekrarlanan: ${title}`, [
         `Tekrarlanan görev: ${title}`,
         `Sıklık: ${field(item, 'frequency')}`,
         `Başlangıç: ${field(item, 'start_date')}`,
@@ -125,7 +156,7 @@ export async function reindexDaliData(
   if (scopes.includes('notes')) {
     for (const item of readArray('dali_notes_collection')) {
       const title = field(item, 'title');
-      documents.push(doc('notes', field(item, 'id'), title, [
+      documents.push(...doc('notes', field(item, 'id'), title, [
         `Not: ${title}`,
         `Tarih: ${field(item, 'dateStr')}`,
         `Etiketler: ${JSON.stringify(item.tags || [])}`,
@@ -149,7 +180,7 @@ export async function reindexDaliData(
           : '';
         return `${period}: hedef ${field(record, 'target_amount')}, kalan ${field(record, 'remaining_amount')}, durum ${field(record, 'status')}, ödemeler ${installments}, not ${field(record, 'custom_notes')}`;
       }).join('\n');
-      documents.push(doc('finance', field(item, 'id'), `Kurum: ${name}`, [
+      documents.push(...doc('finance', field(item, 'id'), `Kurum: ${name}`, [
         `Kurum: ${name}`,
         `Yetkili: ${field(item, 'contact_person')}`,
         `Aylık ücret: ${field(item, 'monthly_retainer')} ${field(item, 'currency')}`,
@@ -162,7 +193,7 @@ export async function reindexDaliData(
     }
     for (const item of readArray('dali_expenses')) {
       const title = field(item, 'title');
-      documents.push(doc('finance', field(item, 'id'), `Gider: ${title}`, [
+      documents.push(...doc('finance', field(item, 'id'), `Gider: ${title}`, [
         `Gider: ${title}`,
         `Tedarikçi: ${field(item, 'vendor')}`,
         `Tutar: ${field(item, 'amount')} ${field(item, 'currency')}`,
@@ -174,7 +205,7 @@ export async function reindexDaliData(
     }
     for (const item of readArray('dali_one_time_incomes')) {
       const title = field(item, 'title');
-      documents.push(doc('finance', field(item, 'id'), `Tek seferlik gelir: ${title}`, [
+      documents.push(...doc('finance', field(item, 'id'), `Tek seferlik gelir: ${title}`, [
         `Gelir: ${title}`,
         `Kaynak: ${field(item, 'source')}`,
         `Tutar: ${field(item, 'amount')} ${field(item, 'currency')}`,
@@ -185,7 +216,7 @@ export async function reindexDaliData(
     }
     for (const item of readArray('dali_receivables')) {
       const title = field(item, 'description');
-      documents.push(doc('finance', field(item, 'id'), `Alacak: ${title}`, [
+      documents.push(...doc('finance', field(item, 'id'), `Alacak: ${title}`, [
         `Alacak: ${title}`,
         `Tutar: ${field(item, 'amount')} ${field(item, 'currency')}`,
         `Vade: ${field(item, 'due_date')}`,
@@ -206,7 +237,7 @@ export async function reindexDaliData(
           const summary = await invoke<Record<string, unknown>>('get_activity_summary', { date });
           const apps = Array.isArray(summary.apps) ? summary.apps : [];
           const windows = Array.isArray(summary.windows) ? summary.windows : [];
-          documents.push(doc('activity', date, `Uygulama kullanımı · ${date}`, [
+          documents.push(...doc('activity', date, `Uygulama kullanımı · ${date}`, [
             `Tarih: ${date}`,
             `Aktif süre (sn): ${field(summary, 'total_active_seconds')}`,
             `Uygulamalar: ${JSON.stringify(apps)}`,
@@ -225,7 +256,7 @@ export async function reindexDaliData(
         .filter((item) => withinIndexRetention(field(item, 'created_at'), settings));
       const textEntries = entries.filter((item) => item.kind === 'text' && field(item, 'text').trim());
       for (const item of textEntries) {
-        documents.push(doc('clipboard', field(item, 'id'), `Pano metni · ${field(item, 'created_at')}`, [
+        documents.push(...doc('clipboard', field(item, 'id'), `Pano metni · ${field(item, 'created_at')}`, [
           `Kopyalanan metin:\n${field(item, 'text')}`,
         ].join('\n'), field(item, 'created_at')));
       }
@@ -250,7 +281,7 @@ export async function reindexDaliData(
               text = '';
             }
           }
-          documents.push(doc('clipboard', id, `Pano görseli · ${stamp}`, [
+          documents.push(...doc('clipboard', id, `Pano görseli · ${stamp}`, [
             `Kopyalanan görsel: ${field(item, 'width')}×${field(item, 'height')}`,
             `Görseldeki yazı (OCR):\n${text}`,
           ].join('\n'), stamp));
@@ -291,7 +322,7 @@ export async function reindexDaliData(
               ocrText = '';
             }
           }
-          documents.push(doc('captures', id, field(item, 'title'), [
+          documents.push(...doc('captures', id, field(item, 'title'), [
             `Ekran görüntüsü: ${field(item, 'title')}`,
             `Bölüm: ${field(item, 'section')}`,
             `Not: ${field(item, 'notes')}`,
@@ -312,7 +343,7 @@ export async function reindexDaliData(
   if (scopes.includes('habits')) {
     for (const item of readArray('dali_habits')) {
       const title = field(item, 'title');
-      documents.push(doc('habits', field(item, 'id'), `Alışkanlık: ${title}`, [
+      documents.push(...doc('habits', field(item, 'id'), `Alışkanlık: ${title}`, [
         `Alışkanlık: ${title}`,
         `Kategori: ${field(item, 'category')}`,
         `Tamamlanan günler: ${JSON.stringify(item.completedDates || [])}`,
@@ -323,7 +354,7 @@ export async function reindexDaliData(
   if (scopes.includes('routines')) {
     for (const item of readArray('dali_weekly_routines')) {
       const tasks = Array.isArray(item.tasks) ? item.tasks : [];
-      documents.push(doc('routines', field(item, 'dayNumber'), `Rutin: ${field(item, 'dayName')}`, [
+      documents.push(...doc('routines', field(item, 'dayNumber'), `Rutin: ${field(item, 'dayName')}`, [
         `Günlük rutin: ${field(item, 'dayName')}`,
         `Görevler: ${JSON.stringify(tasks)}`,
       ].join('\n')));
@@ -334,7 +365,7 @@ export async function reindexDaliData(
     const taskTitles = new Map(readArray('dali_tasks').map((item) => [field(item, 'id'), field(item, 'title')]));
     for (const item of readArray('dali_focus_session_records')) {
       const id = field(item, 'id');
-      documents.push(doc('focus', id, `Odak oturumu · ${field(item, 'completed_at')}`, [
+      documents.push(...doc('focus', id, `Odak oturumu · ${field(item, 'completed_at')}`, [
         `Görev: ${taskTitles.get(field(item, 'task_id')) || ''}`,
         `Proje: ${projectById.get(field(item, 'project_id')) || ''}`,
         `Süre (dk): ${field(item, 'duration_minutes')}`,
@@ -345,7 +376,7 @@ export async function reindexDaliData(
     }
   }
 
-  onProgress({ stage: `${documents.length} kayıt yerel anlamsal aramaya hazırlanıyor`, current: 0, total: documents.length });
+  onProgress({ stage: `${documents.length} metin parçası yerel anlamsal aramaya hazırlanıyor`, current: 0, total: documents.length });
   return invoke<number>('ai_reindex_documents', {
     endpoint: embeddingEndpoint,
     embeddingModel: settings.embedding_model || 'bge-m3',
@@ -372,10 +403,11 @@ export interface AiIndexStats {
   text_bytes: number;
   embedding_bytes: number;
   stale_embedding_count: number;
+  reindex_required_count: number;
 }
 
 export async function getAiIndexStats(embeddingModel: string): Promise<AiIndexStats> {
-  if (!isTauri()) return { document_count: 0, text_bytes: 0, embedding_bytes: 0, stale_embedding_count: 0 };
+  if (!isTauri()) return { document_count: 0, text_bytes: 0, embedding_bytes: 0, stale_embedding_count: 0, reindex_required_count: 0 };
   return invoke('ai_index_stats', { embeddingModel });
 }
 

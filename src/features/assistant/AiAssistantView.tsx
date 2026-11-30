@@ -73,6 +73,52 @@ function formatIndexBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB`;
 }
 
+function relevantExcerpt(text: string, query: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  const limit = Math.max(120, maxLength);
+  const normalized = text.toLocaleLowerCase('tr-TR');
+  const terms = [...new Set(query.toLocaleLowerCase('tr-TR')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((term) => term.length >= 3))];
+  const positions: number[] = [];
+  for (const term of terms) {
+    let from = 0;
+    while (from < normalized.length) {
+      const position = normalized.indexOf(term, from);
+      if (position < 0) break;
+      positions.push(position);
+      from = position + term.length;
+    }
+  }
+
+  let bestStart = 0;
+  let bestCoverage = 0;
+  for (const position of positions) {
+    const start = Math.max(0, position - Math.floor(limit * 0.25));
+    const end = start + limit;
+    const coverage = terms.reduce((count, term) => {
+      const match = normalized.indexOf(term, start);
+      return count + (match >= 0 && match < end ? 1 : 0);
+    }, 0);
+    if (coverage > bestCoverage) {
+      bestCoverage = coverage;
+      bestStart = start;
+    }
+  }
+
+  let start = bestStart;
+  if (start > 0) {
+    const boundary = text.indexOf(' ', start);
+    if (boundary >= start && boundary < start + Math.min(80, limit * 0.1)) start = boundary + 1;
+  }
+  let end = Math.min(text.length, start + limit);
+  if (end < text.length) {
+    const boundary = text.lastIndexOf(' ', end);
+    if (boundary > start + limit * 0.8) end = boundary;
+  }
+  return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
+}
+
 function compactModelLabel(model: string, fallback: string): string {
   const size = model.match(/(?:^|[:\-/])(\d+(?:\.\d+)?b)(?:[-:@]|$)/i)?.[1];
   return size ? size.toUpperCase() : model.trim().slice(0, 18) || fallback;
@@ -92,7 +138,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
   const [loading, setLoading] = useState(false);
   const [chatPhase, setChatPhase] = useState('Sohbet hazırlanıyor');
   const [indexCount, setIndexCount] = useState(0);
-  const [indexStats, setIndexStats] = useState<AiIndexStats>({ document_count: 0, text_bytes: 0, embedding_bytes: 0, stale_embedding_count: 0 });
+  const [indexStats, setIndexStats] = useState<AiIndexStats>({ document_count: 0, text_bytes: 0, embedding_bytes: 0, stale_embedding_count: 0, reindex_required_count: 0 });
   const [indexing, setIndexing] = useState(false);
   const [indexProgress, setIndexProgress] = useState('');
   const [indexError, setIndexError] = useState('');
@@ -390,7 +436,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
         // Keep the full retrieved text only in the live prompt. Persist a small
         // citation preview so long OCR and note records are not duplicated in
         // every conversation message and backup.
-        sources: sources.map((source) => ({ ...source, content: source.content.slice(0, 1_201) })),
+        sources: sources.map((source) => ({ ...source, content: relevantExcerpt(source.content, content, 1_201) })),
       };
       setMessages([...updatedMessages, assistantMessage]);
       setChatPhase('Yanıt oluşturuluyor');
@@ -424,7 +470,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
               citation: `[${index + 1}]`,
               source_type: source.source_type,
               title: source.title.slice(0, 120),
-              content: source.content.slice(0, Math.max(120, Math.floor(promptCharLimit * 0.25 / Math.max(1, sources.length)))),
+              content: relevantExcerpt(source.content, content, Math.max(120, Math.floor(promptCharLimit * 0.25 / Math.max(1, sources.length)))),
             })),
           }
         : null;
@@ -583,7 +629,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
       const stats = await getAiIndexStats(embeddingModel);
       setIndexStats(stats);
       setIndexCount(stats.document_count || count);
-      setIndexProgress(`${count} kayıt hazır · ${formatIndexBytes(stats.text_bytes + stats.embedding_bytes)} yerel indeks verisi${memoriesReady ? '' : ' · hafıza vektörleri yenilenemedi; Hafıza bölümünden tekrar dene'}`);
+      setIndexProgress(`${count} kaynak kayıt hazır · ${formatIndexBytes(stats.text_bytes + stats.embedding_bytes)} yerel indeks verisi${memoriesReady ? '' : ' · hafıza vektörleri yenilenemedi; Hafıza bölümünden tekrar dene'}`);
       window.dispatchEvent(new Event('dali:ai-index-updated'));
     } catch (caught) {
       setIndexError(caught instanceof Error ? caught.message : 'Veri dizini oluşturulamadı.');
@@ -598,7 +644,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
     try {
       const deleted = await clearAiSearchIndex();
       setIndexCount(0);
-      setIndexStats({ document_count: 0, text_bytes: 0, embedding_bytes: 0, stale_embedding_count: 0 });
+      setIndexStats({ document_count: 0, text_bytes: 0, embedding_bytes: 0, stale_embedding_count: 0, reindex_required_count: 0 });
       window.dispatchEvent(new Event('dali:ai-index-updated'));
       setIndexProgress(`${deleted} arama kaydı kaldırıldı · sohbetler ve hafıza kayıtları duruyor`);
       setIndexError('');
@@ -773,6 +819,8 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
     }
   };
 
+  const indexNeedsRefresh = indexStats.stale_embedding_count > 0 || indexStats.reindex_required_count > 0;
+
   return (
     <div className={styles.workspace}>
       <aside className={styles.rail}>
@@ -852,10 +900,10 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
           </button>
           {enabled && (
             <>
-              <button className={styles.indexButton} onClick={() => void handleReindex()} disabled={indexing} title={`Yenile · ${indexCount} kayıt · metin ve vektör ${formatIndexBytes(indexStats.text_bytes + indexStats.embedding_bytes)}${indexStats.stale_embedding_count ? ` · ${indexStats.stale_embedding_count} vektör yenilenmeli` : ''}`}>
+              <button className={styles.indexButton} onClick={() => void handleReindex()} disabled={indexing} title={`Yenile · ${indexCount} kayıt · metin ve vektör ${formatIndexBytes(indexStats.text_bytes + indexStats.embedding_bytes)}${indexStats.stale_embedding_count ? ` · ${indexStats.stale_embedding_count} vektör eski modelle oluşturulmuş` : ''}${indexStats.reindex_required_count ? ` · ${indexStats.reindex_required_count} kaynak yeni indeks biçimi için yenilenmeli` : ''}`}>
                 {indexing ? <Loader2 size={15} className={styles.spin} /> : <RefreshCw size={15} />}
-                {indexStats.stale_embedding_count > 0 && <AlertTriangle size={13} />}
-                <span>{indexing ? 'Hazırlanıyor' : `Veri dizini · ${indexCount}${indexStats.stale_embedding_count ? ' · yenile' : ''}`}</span>
+                {indexNeedsRefresh && <AlertTriangle size={13} />}
+                <span>{indexing ? 'Hazırlanıyor' : `Veri dizini · ${indexCount}${indexNeedsRefresh ? ' · yenile' : ''}`}</span>
               </button>
               <button
                 className={styles.indexButton}
@@ -893,7 +941,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
               )}
               <div className={styles.nextStageNote}>
                 {indexCount > 0
-                  ? `${indexCount} Dali kaydı yerel aramaya hazır · metin ve vektör verisi ${formatIndexBytes(indexStats.text_bytes + indexStats.embedding_bytes)}.${indexStats.stale_embedding_count ? ` ${indexStats.stale_embedding_count} vektör eski modelle oluşturulmuş; Veri dizini’ni yenile.` : ''}`
+                  ? `${indexCount} Dali kaydı yerel aramaya hazır · metin ve vektör verisi ${formatIndexBytes(indexStats.text_bytes + indexStats.embedding_bytes)}.${indexStats.stale_embedding_count ? ` ${indexStats.stale_embedding_count} vektör eski modelle oluşturulmuş; Veri dizini’ni yenile.` : ''}${indexStats.reindex_required_count ? ` ${indexStats.reindex_required_count} kaynak eski biçimde; aramayı güncellemek için Veri dizini’ni yenile.` : ''}`
                   : 'Takvim, proje ve finans kayıtlarını bağlamak için “Veri dizini”ni oluştur.'}
               </div>
             </div>

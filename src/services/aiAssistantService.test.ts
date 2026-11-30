@@ -3,6 +3,8 @@ import {
   extractTasksFromNoteWithAi,
   breakdownTaskWithAi,
   draftWeeklySummaryWithAi,
+  extractTaskProposalWithAi,
+  extractRescheduleProposalWithAi,
 } from './aiAssistantService';
 import { AiAssistantSettings } from '../types/settings';
 
@@ -59,5 +61,42 @@ describe('aiAssistantService', () => {
       mockTransport
     );
     expect(summary).toContain('Haftalık');
+  });
+
+  it('validates task proposal dates and only accepts listed project IDs', async () => {
+    const originalFetch = globalThis.fetch;
+    const response = (content: string) => ({ ok: true, json: async () => ({ message: { content } }) }) as Response;
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(response('{"action":"create_task","title":"SEO raporunu hazırla","scheduled_date":"2026-12-02","project_id":"p1"}'))
+      .mockResolvedValueOnce(response('{"action":"create_task","title":"SEO raporunu hazırla","scheduled_date":"2026-02-30","project_id":"p1"}'))
+      .mockResolvedValueOnce(response('{"action":"create_task","title":"SEO raporunu hazırla","scheduled_date":"2026-12-02","project_id":"unlisted"}'));
+    try {
+      const projects = [{ id: 'p1', name: 'SEO' }];
+      const valid = await extractTaskProposalWithAi('SEO raporu oluştur', '2026-12-01', projects, ENABLED_SETTINGS);
+      expect(valid?.project_id).toBe('p1');
+      expect(await extractTaskProposalWithAi('SEO raporu oluştur', '2026-12-01', projects, ENABLED_SETTINGS)).toBeNull();
+      const unlisted = await extractTaskProposalWithAi('SEO raporu oluştur', '2026-12-01', projects, ENABLED_SETTINGS);
+      expect(unlisted?.project_id).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('rejects ambiguous and completed task reschedule targets', async () => {
+    const originalFetch = globalThis.fetch;
+    const response = (content: string) => ({ ok: true, json: async () => ({ message: { content } }) }) as Response;
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(response('{"action":"reschedule_task","task_id":"done","scheduled_date":"2026-12-04"}'))
+      .mockResolvedValueOnce(response('{"action":"reschedule_task","task_id":"missing","scheduled_date":"2026-12-04"}'))
+      .mockResolvedValueOnce(response('{"action":"reschedule_task","task_id":"open","scheduled_date":"2026-11-29"}'));
+    try {
+      const tasks = [
+        { id: 'done', title: 'Tamamlandı', scheduled_date: '2026-11-28', status: 'completed' },
+        { id: 'open', title: 'Açık görev', scheduled_date: null, status: 'pending' },
+      ];
+      expect(await extractRescheduleProposalWithAi('görevi taşı', '2026-11-30', tasks, ENABLED_SETTINGS)).toBeNull();
+      expect(await extractRescheduleProposalWithAi('görevi taşı', '2026-11-30', tasks, ENABLED_SETTINGS)).toBeNull();
+      expect(await extractRescheduleProposalWithAi('görevi taşı', '2026-11-30', tasks, ENABLED_SETTINGS)).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
