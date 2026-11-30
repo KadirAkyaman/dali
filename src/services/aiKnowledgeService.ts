@@ -393,13 +393,14 @@ export async function searchDaliKnowledge(
     endpoint: settings.provider === 'ollama' ? settings.endpoint : 'http://localhost:11434',
     embeddingModel: settings.embedding_model || 'bge-m3',
     query,
-    scopes: [...new Set([...(settings.index_scopes || []), 'memories'])],
+    scopes: [...new Set(settings.index_scopes || [])],
     limit: 7,
   });
 }
 
 export interface AiIndexStats {
   document_count: number;
+  source_counts: Record<string, number>;
   text_bytes: number;
   embedding_bytes: number;
   stale_embedding_count: number;
@@ -407,7 +408,7 @@ export interface AiIndexStats {
 }
 
 export async function getAiIndexStats(embeddingModel: string): Promise<AiIndexStats> {
-  if (!isTauri()) return { document_count: 0, text_bytes: 0, embedding_bytes: 0, stale_embedding_count: 0, reindex_required_count: 0 };
+  if (!isTauri()) return { document_count: 0, source_counts: {}, text_bytes: 0, embedding_bytes: 0, stale_embedding_count: 0, reindex_required_count: 0 };
   return invoke('ai_index_stats', { embeddingModel });
 }
 

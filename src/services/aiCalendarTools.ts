@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, format, isValid, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, getDay, isValid, parseISO, startOfWeek } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { evaluateSpecialDays } from '../domain/specialDays/specialDayService';
 import { Task } from '../types/task';
@@ -45,12 +45,22 @@ export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: stri
   if (!isValid(today)) return null;
   let start = today;
   let days = deferredIntent || unfinishedIntent ? 1 : 7;
+  const weekdayNames: Record<string, number> = { pazartesi: 1, salı: 2, sari: 2, çarşamba: 3, carsamba: 3, perşembe: 4, persembe: 4, cuma: 5, cumartesi: 6, pazar: 0 };
+  const weekdayMatch = normalized.match(/\b(pazartesi|salı|sari|çarşamba|carsamba|perşembe|persembe|cuma|cumartesi|pazar)\b/);
   const exactDate = normalized.match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0];
   if (exactDate && isValid(parseISO(exactDate))) { start = parseISO(exactDate); days = 1; }
   else if (/\b(\d+)\s*(?:gün|gun)\s+sonra\b/i.test(normalized)) { const amount = Number(normalized.match(/\b(\d+)\s*(?:gün|gun)\s+sonra\b/i)?.[1]); if (amount > 0 && amount <= 365) { start = addDays(today, amount); days = 1; } }
   else if (/\b(\d+)\s*hafta\s+sonra\b/i.test(normalized)) { const amount = Number(normalized.match(/\b(\d+)\s*hafta\s+sonra\b/i)?.[1]); if (amount > 0 && amount <= 52) { start = addDays(today, amount * 7); days = 1; } }
+  else if (/\b(?:önümüzdeki|gelecek) hafta\b|\bhaftaya\b/i.test(normalized)) { start = addDays(startOfWeek(today, { weekStartsOn: 1 }), 7); days = 7; }
   else if (/\b(bugün|bugun)\b/.test(normalized)) days = 1;
   else if (/\b(yarın|yarin)\b/.test(normalized)) { start = addDays(today, 1); days = 1; }
+  else if (weekdayMatch && !deferredIntent && !unfinishedIntent) {
+    const targetDay = weekdayNames[weekdayMatch[1]];
+    const currentDay = getDay(today);
+    start = addDays(today, (targetDay - currentDay + 7) % 7 || 7);
+    if (/\bbu\s+(?:pazartesi|salı|sari|çarşamba|carsamba|perşembe|persembe|cuma|cumartesi|pazar)\b/i.test(normalized) && targetDay === currentDay) start = today;
+    days = 1;
+  }
   else if (/\b(özel gün|ozel gun|doğum günü|dogum gunu|yıldönüm|yildonum)\b/.test(normalized)) days = 30;
 
   const end = addDays(start, days - 1);

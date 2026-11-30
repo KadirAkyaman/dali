@@ -63,6 +63,7 @@ interface TaskContextType {
   setFeedback: (msg: string, onUndo?: () => Promise<void>, actionLabel?: string) => void;
   addTask: (dto: AddTaskInput) => Promise<void>;
   addTaskWithResult: (dto: AddTaskInput) => Promise<string | undefined>;
+  createRecurringTaskWithResult: (dto: AddTaskInput & { recurrence_frequency: NonNullable<AddTaskInput['recurrence_frequency']> }) => Promise<{ ruleId: string; taskId?: string }>;
   toggleTask: (id: string) => Promise<void>;
   updateTask: (id: string, updates: UpdateTaskDTO) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
@@ -551,6 +552,35 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await addTaskWithResult(dto);
   };
 
+  const createRecurringTaskWithResult = async (dto: AddTaskInput & { recurrence_frequency: NonNullable<AddTaskInput['recurrence_frequency']> }) => {
+    const targetDate = dto.scheduled_date === undefined ? selectedDate : dto.scheduled_date;
+    if (!targetDate) throw new Error('Tekrarlanan görev için başlangıç tarihi gerekli.');
+    try {
+      const { rule, initialTask } = await recurrenceService.createRule({
+        title: dto.title,
+        frequency: dto.recurrence_frequency,
+        interval: dto.recurrence_interval,
+        weekdays: dto.recurrence_weekdays,
+        month_day: dto.recurrence_month_day,
+        end_date: dto.recurrence_end_date,
+        start_date: targetDate,
+        reminder_at: dto.reminder_at || null,
+        remind_before_minutes: dto.remind_before_minutes ?? null,
+        project_id: dto.project_id ?? null,
+        priority: dto.priority ?? null,
+        icon: dto.icon ?? null,
+        estimated_minutes: dto.estimated_minutes ?? null,
+      }, todayStr);
+      await loadTasksForDate(selectedDate);
+      await refreshRecurrenceRules();
+      return { ruleId: rule.id, taskId: initialTask?.id };
+    } catch (err: any) {
+      const msg = err.message.includes('Past days are read-only') ? 'Geçmiş günlere tekrarlanan görev eklenemez.' : err.message;
+      setFeedback(msg);
+      throw err;
+    }
+  };
+
   const toggleTask = async (id: string) => {
     try {
       await taskService.toggleTaskStatus(id, todayStr);
@@ -898,6 +928,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setFeedback,
         addTask,
         addTaskWithResult,
+        createRecurringTaskWithResult,
         toggleTask,
         updateTask,
         deleteTask,

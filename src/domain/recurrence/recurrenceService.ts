@@ -1,4 +1,4 @@
-import { parseISO, getDay, getDate, differenceInCalendarDays, differenceInCalendarWeeks } from 'date-fns';
+import { parseISO, getDay, getDate, differenceInCalendarDays, differenceInCalendarWeeks, differenceInCalendarMonths } from 'date-fns';
 import { ITaskRepository, IRecurrenceRepository, ITaskEventRepository } from '../../repositories/interfaces';
 import { RecurrenceRule, CreateRecurrenceRuleDTO } from '../../types/recurrence';
 import { Task } from '../../types/task';
@@ -44,6 +44,8 @@ export class RecurrenceService {
         return targetDays.includes(normalizedDayOfWeek);
       }
       case 'monthly': {
+        const diffMonths = differenceInCalendarMonths(targetDate, startDate);
+        if (diffMonths % (rule.interval || 1) !== 0) return false;
         const targetDayOfMonth = getDate(targetDate);
         const expectedDay = rule.month_day || getDate(startDate);
         return targetDayOfMonth === expectedDay;

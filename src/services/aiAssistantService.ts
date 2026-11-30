@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { AiAssistantSettings } from '../types/settings';
+import { RecurrenceFrequency } from '../types/recurrence';
 
 export interface AiChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -23,6 +24,11 @@ export interface AiTaskProposal {
   priority: 'low' | 'medium' | 'high' | null;
   reminder_at: string | null;
   remind_before_minutes: number | null;
+  recurrence_frequency?: RecurrenceFrequency | null;
+  recurrence_interval?: number;
+  recurrence_weekdays?: number[];
+  recurrence_month_day?: number | null;
+  recurrence_end_date?: string | null;
 }
 
 export interface AiRescheduleProposal {
@@ -35,6 +41,46 @@ export interface AiProjectProposal {
   area: 'İş' | 'Kişisel' | 'Müşteri' | 'Eğitim' | 'Diğer';
   description: string;
   tasks: Array<{ title: string; scheduled_date: string; subtasks: string[] }>;
+}
+
+export interface AiFinanceProposal {
+  kind: 'income' | 'expense' | 'receivable' | 'client_payment';
+  title: string;
+  amount: number;
+  currency: 'TRY' | 'USD' | 'EUR' | 'GBP';
+  date: string;
+  category: string;
+  note: string;
+  client_id?: string | null;
+  period?: string;
+}
+
+export async function extractFinanceProposalWithAi(request: string, today: string, settings: AiAssistantSettings, context: AiChatMessage[] = [], clients: Array<{ id: string; name: string; currency?: string }> = []): Promise<AiFinanceProposal | null> {
+  const raw = await chatWithAi([
+    { role: 'system', content: `Finans kaydı için taslak çıkar. Hiçbir şeyi kaydetme. Yalnızca JSON: {"action":"create_finance_record"|"none","kind":"income"|"expense"|"receivable"|"client_payment","title":"","amount":0,"currency":"TRY","date":"YYYY-MM-DD","period":"YYYY-MM","client_id":null,"category":"other","note":""}. Bugün ${today}. Miktar kesin değilse veya istekte gerçekten kayıt oluşturma yoksa none. Bir kurumdan gelen mevcut aylık hizmet ödemesini kaydetme isteğinde client_payment seç ve sadece verilen müşteri listesindeki tam ID'yi kullan; hangi fatura ayına ait olduğu belirtilmemişse ${today.slice(0, 7)}. Bağımsız bir alacak için receivable seç. Alacakta date vade, gelirde alınma, giderde harcama günüdür. Tarih söylenmediyse ${today}. Para birimi belirtilmediyse TRY. Başlık kısa olsun. Gelir kategorileri: freelance,sale,refund,other. Gider: software,advertising,operations,equipment,other. Müşteriler: ${JSON.stringify(clients)}.` },
+    ...context.slice(-6), { role: 'user', content: request },
+  ], quickModelSettings(settings));
+  const json = raw.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json) as Record<string, unknown>;
+    const amount = Number(parsed.amount);
+    const title = typeof parsed.title === 'string' ? parsed.title.trim() : '';
+    const date = typeof parsed.date === 'string' ? parsed.date : '';
+    const kind = parsed.kind;
+    const currencies = ['TRY', 'USD', 'EUR', 'GBP'];
+    if (parsed.action !== 'create_finance_record' || !['income', 'expense', 'receivable', 'client_payment'].includes(String(kind)) || title.length < 2 || title.length > 120 || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000 || !currencies.includes(String(parsed.currency)) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const parsedDate = new Date(`${date}T12:00:00`);
+    if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) return null;
+    const period = typeof parsed.period === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(parsed.period) ? parsed.period : today.slice(0, 7);
+    const clientId = typeof parsed.client_id === 'string' && clients.some((client) => client.id === parsed.client_id) ? parsed.client_id : null;
+    if (kind === 'client_payment' && !clientId) return null;
+    const selectedClient = clients.find((client) => client.id === clientId);
+    if (kind === 'client_payment' && selectedClient?.currency && selectedClient.currency !== parsed.currency) return null;
+    const categories = kind === 'income' ? ['freelance','sale','refund','other'] : ['software','advertising','operations','equipment','other'];
+    const category = categories.includes(String(parsed.category)) ? String(parsed.category) : 'other';
+    return { kind: kind as AiFinanceProposal['kind'], title, amount: Math.round(amount * 100) / 100, currency: parsed.currency as AiFinanceProposal['currency'], date, category, note: typeof parsed.note === 'string' ? parsed.note.slice(0, 1000) : '', client_id: clientId, period };
+  } catch { return null; }
 }
 
 export async function extractProjectProposalWithAi(request: string, today: string, settings: AiAssistantSettings, context: AiChatMessage[] = []): Promise<AiProjectProposal | null> {
@@ -223,7 +269,7 @@ export async function extractTaskProposalWithAi(
   const raw = await chatWithAi([
     {
       role: 'system',
-      content: `Kullanıcının açıkça istediği görev oluşturma işlemini taslak veriye dönüştür. Uygulamada hiçbir şey oluşturma. Yalnızca tek JSON nesnesi döndür: {"action":"create_task"|"none","title":"...","scheduled_date":"YYYY-MM-DD","notes":"","project_id":null,"priority":null,"reminder_at":"HH:mm"|null,"remind_before_minutes":0|5|15|30}. Tarih söylenmemişse bugünün tarihi olan ${today} kullan. Görevin başlığını kısa ve uygulanabilir tut. Birden çok olası anlam veya birden çok ayrı görev varsa action=none döndür. Kullanıcı soru soruyor, öneri istiyor veya yalnızca görevlerden bahsediyorsa action=none döndür. Hatırlatma istiyor ama saat belirtmiyorsa action=none döndür. Hatırlatma ve önceliği yalnızca kullanıcı açıkça belirttiyse ayarla. Proje ID'sini yalnızca verilen listedeki tam ID'den seç. Proje listesi: ${JSON.stringify(projects)}`,
+      content: `Kullanıcının açıkça istediği görev oluşturma işlemini taslak veriye dönüştür. Uygulamada hiçbir şey oluşturma. Yalnızca tek JSON nesnesi döndür: {"action":"create_task"|"none","title":"...","scheduled_date":"YYYY-MM-DD","notes":"","project_id":null,"priority":null,"reminder_at":"HH:mm"|null,"remind_before_minutes":0|5|15|30,"recurrence_frequency":"daily"|"weekdays"|"weekly"|"monthly"|null,"recurrence_interval":1,"recurrence_weekdays":[1],"recurrence_month_day":null,"recurrence_end_date":null}. Tarih söylenmemişse bugünün tarihi olan ${today} kullan. Tekrarlama yalnızca kullanıcı açıkça istediyse ayarla; açıkça tekrarlamıyorsa frequency=null. “Her pazartesi” için weekly ve weekday 1 kullan; gün eşlemesi 1 Pazartesi…7 Pazar. Görevin başlığını kısa ve uygulanabilir tut. Birden çok olası anlam veya birden çok ayrı görev varsa action=none döndür. Kullanıcı soru soruyor, öneri istiyor veya yalnızca görevlerden bahsediyorsa action=none döndür. Hatırlatma istiyor ama saat belirtmiyorsa action=none döndür. Hatırlatma ve önceliği yalnızca kullanıcı açıkça belirttiyse ayarla. Proje ID'sini yalnızca verilen listedeki tam ID'den seç. Proje listesi: ${JSON.stringify(projects)}`,
     },
     ...context,
     { role: 'user', content: request },
@@ -258,6 +304,15 @@ export async function extractTaskProposalWithAi(
       remind_before_minutes: [0, 5, 15, 30].includes(Number(parsed.remind_before_minutes))
         ? Number(parsed.remind_before_minutes)
         : null,
+      recurrence_frequency: ['daily', 'weekdays', 'weekly', 'monthly'].includes(String(parsed.recurrence_frequency))
+        ? parsed.recurrence_frequency as RecurrenceFrequency
+        : null,
+      recurrence_interval: Math.max(1, Math.min(52, Number(parsed.recurrence_interval) || 1)),
+      recurrence_weekdays: Array.isArray(parsed.recurrence_weekdays)
+        ? [...new Set(parsed.recurrence_weekdays.map(Number).filter((day) => Number.isInteger(day) && day >= 1 && day <= 7))]
+        : [],
+      recurrence_month_day: Number.isInteger(Number(parsed.recurrence_month_day)) && Number(parsed.recurrence_month_day) >= 1 && Number(parsed.recurrence_month_day) <= 31 ? Number(parsed.recurrence_month_day) : null,
+      recurrence_end_date: typeof parsed.recurrence_end_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.recurrence_end_date) && parsed.recurrence_end_date >= date ? parsed.recurrence_end_date : null,
     };
   } catch {
     return null;

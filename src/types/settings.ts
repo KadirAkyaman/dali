@@ -65,6 +65,11 @@ export interface AiAssistantSettings {
   index_scopes?: string[];
   auto_index_enabled?: boolean;
   index_retention_days?: 0 | 30 | 90 | 365;
+  work_coach_enabled?: boolean;
+  daily_focus_goal_minutes?: number;
+  distraction_app_keywords?: string[];
+  distraction_warning_minutes?: number;
+  weekly_task_warning_threshold?: number;
 }
 
 export const DEFAULT_AI_SETTINGS: AiAssistantSettings = {
@@ -81,6 +86,11 @@ export const DEFAULT_AI_SETTINGS: AiAssistantSettings = {
   auto_index_enabled: false,
   index_retention_days: 0,
   index_scopes: ['tasks', 'projects', 'calendar', 'notes', 'habits', 'routines', 'focus', 'finance', 'clipboard', 'captures', 'activity'],
+  work_coach_enabled: true,
+  daily_focus_goal_minutes: 120,
+  distraction_app_keywords: [],
+  distraction_warning_minutes: 45,
+  weekly_task_warning_threshold: 20,
 };
 
 export interface AppSettings {

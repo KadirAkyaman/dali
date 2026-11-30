@@ -548,6 +548,7 @@ pub fn ai_import_backup_state(
 #[derive(serde::Serialize)]
 pub struct AiIndexStats {
     document_count: u64,
+    source_counts: HashMap<String, u64>,
     text_bytes: u64,
     embedding_bytes: u64,
     stale_embedding_count: u64,
@@ -557,6 +558,12 @@ pub struct AiIndexStats {
 #[tauri::command]
 pub fn ai_index_stats(state: State<'_, DbState>, embedding_model: String) -> Result<AiIndexStats, String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(
+        "SELECT source_type, COUNT(DISTINCT CASE WHEN source_ref = '' THEN source_id ELSE source_ref END)
+         FROM ai_documents GROUP BY source_type",
+    ).map_err(|e| e.to_string())?;
+    let source_counts = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, u64>(1)?)))
+        .map_err(|e| e.to_string())?.collect::<Result<HashMap<_, _>, _>>().map_err(|e| e.to_string())?;
     conn.query_row(
         "SELECT (SELECT COUNT(*) FROM (
                     SELECT 1 FROM ai_documents
@@ -570,6 +577,7 @@ pub fn ai_index_stats(state: State<'_, DbState>, embedding_model: String) -> Res
         [embedding_model],
         |row| Ok(AiIndexStats {
             document_count: row.get(0)?,
+            source_counts,
             text_bytes: row.get(1)?,
             embedding_bytes: row.get(2)?,
             stale_embedding_count: row.get(3)?,

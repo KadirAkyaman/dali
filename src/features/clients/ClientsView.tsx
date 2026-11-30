@@ -175,6 +175,8 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
   useEffect(() => {
     refresh();
+    window.addEventListener('dali:finance-changed', refresh);
+    return () => window.removeEventListener('dali:finance-changed', refresh);
   }, [refresh]);
 
   const openFinanceModal = () => {

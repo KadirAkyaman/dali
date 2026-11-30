@@ -95,6 +95,7 @@ describe('TaskProvider unified data & backup', () => {
     await act(async () => {
       screen.getByText('export').click();
     });
+    await waitFor(() => expect(localStorage.getItem('__test_export')).toBeTruthy());
 
     const exported = JSON.parse(localStorage.getItem('__test_export') || '{}');
     expect(exported.clients).toHaveLength(1);
@@ -113,6 +114,7 @@ describe('TaskProvider unified data & backup', () => {
     await act(async () => {
       screen.getByText('import').click();
     });
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('dali_clients') || '[]')).toHaveLength(1));
 
     expect(JSON.parse(localStorage.getItem('dali_clients') || '[]')).toHaveLength(1);
     expect(JSON.parse(localStorage.getItem('dali_notes_collection') || '[]')).toHaveLength(1);

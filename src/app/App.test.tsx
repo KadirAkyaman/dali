@@ -78,20 +78,20 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Takvim' }));
     });
-    expect(screen.getByText('Pzt')).toBeInTheDocument();
-    expect(screen.getByText('Paz')).toBeInTheDocument();
+    expect(await screen.findByText('Pzt')).toBeInTheDocument();
+    expect(await screen.findByText('Paz')).toBeInTheDocument();
 
     // Tamamlananlar sekmesine geçiş
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Tamamlananlar' }));
     });
-    expect(screen.getByText('Tamamladığın işlerin sakin ve düzenli kaydı.')).toBeInTheDocument();
+    expect(await screen.findByText('Tamamladığın işlerin sakin ve düzenli kaydı.')).toBeInTheDocument();
 
     // Ayarlar sekmesine geçiş
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
     });
-    expect(screen.getByText('Görünüm ve Renk Temaları')).toBeInTheDocument();
+    expect(await screen.findByText('Görünüm ve Renk Temaları')).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByText('Sol Menüler'));
@@ -128,14 +128,14 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
     });
 
     // Widget içeriğini doğrula
-    expect(screen.getByText("Dali'yi Aç")).toBeInTheDocument();
+    expect(await screen.findByText("Dali'yi Aç")).toBeInTheDocument();
 
     // Dali'yi Aç butonuna tıklayarak tam görünüme geri dön
     await act(async () => {
       fireEvent.click(screen.getByText("Dali'yi Aç"));
     });
 
-    expect(screen.getByRole('button', { name: /Günlük Akış|Bugün/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Günlük Akış|Bugün/i })).toBeInTheDocument();
   });
 
   it('tekrarlanan görev (recurrence) ekleme akışını başarıyla yönetir', async () => {

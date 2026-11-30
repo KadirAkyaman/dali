@@ -133,6 +133,12 @@ describe('RecurrenceService (Tekrarlanan Görevler Motoru)', () => {
     );
     expect(recurrenceService.isRuleApplicableOnDate(monthlyFixed, '2026-11-28')).toBe(true);
     expect(recurrenceService.isRuleApplicableOnDate(monthlyFixed, '2026-11-10')).toBe(false);
+
+    const { rule: everyOtherMonth } = await recurrenceService.createRule({
+      title: 'İki ayda bir rapor', frequency: 'monthly', interval: 2, month_day: 10, start_date: '2026-11-10',
+    }, '2026-11-10');
+    expect(recurrenceService.isRuleApplicableOnDate(everyOtherMonth, '2026-12-10')).toBe(false);
+    expect(recurrenceService.isRuleApplicableOnDate(everyOtherMonth, '2027-01-10')).toBe(true);
   });
 
   it('preserves project, priority, icon, estimate and lead time metadata on spawned recurring tasks', async () => {

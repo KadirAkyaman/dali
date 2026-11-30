@@ -133,6 +133,24 @@ export class LocalClientRepository {
     return client;
   }
 
+  removePayment(clientId: string, yearMonth: string, paymentId: string): void {
+    const clients = this.getClients();
+    const client = clients.find((item) => item.id === clientId);
+    const record = client?.records[yearMonth];
+    if (!client || !record) return;
+    const installments = record.installments.filter((payment) => payment.id !== paymentId);
+    if (installments.length === record.installments.length) return;
+    const paid = installments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+    const remaining = Math.max(0, Number(record.target_amount) - paid);
+    client.records[yearMonth] = {
+      ...record,
+      installments,
+      status: remaining === 0 && record.target_amount > 0 ? 'paid' : paid > 0 ? 'partial' : record.status === 'overdue' ? 'overdue' : 'pending',
+      ...(record.is_collection_incomplete ? { remaining_amount: remaining, is_collection_incomplete: remaining > 0 } : {}),
+    };
+    this.saveClients(clients);
+  }
+
   // Tek tıkla tam ödendi olarak işaretleme (Hızlı Tik)
   markMonthFullyPaid(clientId: string, yearMonth: string, todayStr: string): Client {
     const clients = this.getClients();
