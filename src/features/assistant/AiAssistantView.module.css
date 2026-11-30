@@ -225,6 +225,8 @@
 .messageMeta { display: flex; align-items: baseline; gap: 9px; margin-bottom: 5px; }
 .messageMeta strong { color: var(--text-primary); font-size: var(--text-xs); }
 .messageMeta time { color: var(--text-muted); font-size: 10px; }
+.messageCopy { width: 24px; height: 23px; display: inline-grid; place-items: center; margin-left: auto; border: 1px solid transparent; border-radius: 6px; color: var(--text-muted); background: transparent; cursor: pointer; opacity: .5; }
+.message:hover .messageCopy, .messageCopy:focus-visible { border-color: var(--border); color: var(--accent); background: var(--surface); opacity: 1; }
 .markdown { color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.72; overflow-wrap: anywhere; }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }
@@ -236,6 +238,10 @@
 .markdown code { padding: 2px 5px; border-radius: 5px; color: var(--text-primary); background: var(--surface-subtle); font-family: var(--font-mono); font-size: .88em; }
 .markdown pre { overflow-x: auto; padding: 13px 15px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); }
 .markdown pre code { padding: 0; background: transparent; }
+:global(.daliCodeBlock) { position: relative; margin: 10px 0; }
+:global(.daliCodeBlock pre) { margin: 0; padding-top: 40px; }
+:global(.daliCodeCopy) { position: absolute; z-index: 1; top: 7px; right: 8px; min-height: 25px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-secondary); background: var(--surface); font: inherit; font-size: 10px; cursor: pointer; }
+:global(.daliCodeCopy:hover) { border-color: var(--border-focus); color: var(--accent); }
 .markdown a { color: var(--accent); }
 .sources { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--border); }
 .sources > span { color: var(--text-muted); font-size: 9px; font-weight: var(--font-bold); letter-spacing: .08em; text-transform: uppercase; }

@@ -319,6 +319,12 @@ pub fn get_clipboard_history(app: AppHandle) -> Vec<ClipboardEntry> {
 }
 
 #[tauri::command]
+pub fn copy_text_to_clipboard(text: String) -> Result<(), String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("Pano açılamadı: {e}"))?;
+    clipboard.set_text(text).map_err(|e| format!("Metin panoya kopyalanamadı: {e}"))
+}
+
+#[tauri::command]
 pub fn get_clipboard_image_data(path: String) -> Result<String, String> {
     read_image_file_as_data_url(Path::new(&path))
 }

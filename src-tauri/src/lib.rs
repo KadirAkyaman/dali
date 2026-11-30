@@ -1557,6 +1557,7 @@ pub fn run() {
             close_screen_capture_window,
             clipboard_capture::get_clipboard_history,
             clipboard_capture::get_clipboard_image_data,
+            clipboard_capture::copy_text_to_clipboard,
             clipboard_capture::copy_clipboard_entry,
             clipboard_capture::toggle_pin_clipboard_entry,
             clipboard_capture::delete_clipboard_entry,
