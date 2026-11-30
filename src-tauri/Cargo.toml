@@ -1,6 +1,6 @@
 [package]
 name = "dali"
-version = "1.6.0"
+version = "1.6.1"
 description = "Dali - Minimalist Personal Daily Planner"
 authors = ["Dali Team"]
 edition = "2021"
@@ -33,6 +33,7 @@ arboard = "3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 base64 = "0.22"
 lopdf = "0.34"
+
 
 
 
