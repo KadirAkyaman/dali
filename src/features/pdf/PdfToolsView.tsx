@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import {
   ArrowDown,
   ArrowUp,
@@ -71,6 +72,7 @@ export const PdfToolsView: React.FC = () => {
   const [mergePdfName, setMergePdfName] = useState('Dali-Birlesik-PDF');
 
   const [busy, setBusy] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<PdfResult | null>(null);
 
@@ -92,6 +94,53 @@ export const PdfToolsView: React.FC = () => {
   useEffect(() => {
     loadCaptures();
   }, [loadCaptures]);
+
+  // Tauri v2 native drag-drop listener (HTML5 onDrop does not fire when dragDropEnabled is true)
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (event.payload.type === 'enter' || event.payload.type === 'over') {
+          setIsDraggingFiles(true);
+        } else if (event.payload.type === 'leave') {
+          setIsDraggingFiles(false);
+        } else if (event.payload.type === 'drop') {
+          setIsDraggingFiles(false);
+          const paths = event.payload.paths || [];
+          const imageExts = /\.(png|jpe?g|webp|bmp)$/i;
+          const pdfExts = /\.pdf$/i;
+
+          const droppedImages = paths.filter((p) => imageExts.test(p));
+          const droppedPdfs = paths.filter((p) => pdfExts.test(p));
+
+          if (droppedImages.length > 0) {
+            const items: ImagePageItem[] = droppedImages.map((p, idx) => ({
+              id: `drop-path-${Date.now()}-${idx}`,
+              name: p.split(/[\\/]/).pop() || p,
+              path: p,
+              sourceLabel: 'Sürükle-Bırak',
+            }));
+            setImagePages((prev) => [...prev, ...items]);
+            setTab('images_to_pdf');
+          }
+          if (droppedPdfs.length > 0) {
+            setPdfPaths((prev) => [...prev, ...droppedPdfs]);
+            if (droppedImages.length === 0) {
+              setTab('merge_pdfs');
+            }
+          }
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   const filteredCaptures = useMemo(() => {
     return captures.filter((c) => {
@@ -344,6 +393,11 @@ export const PdfToolsView: React.FC = () => {
 
             <div
               className={styles.dropZone}
+              style={
+                isDraggingFiles
+                  ? { borderColor: 'var(--accent)', background: 'var(--accent-soft)' }
+                  : undefined
+              }
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDropFiles}
             >

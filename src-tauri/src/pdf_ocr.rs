@@ -110,7 +110,8 @@ pub async fn pick_files_dialog(
             let f = filter.replace('\'', "''");
             let multi = if multiselect { "$true" } else { "$false" };
             let script = format!(
-                "Add-Type -AssemblyName System.Windows.Forms; \
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+                 Add-Type -AssemblyName System.Windows.Forms; \
                  $dlg = New-Object System.Windows.Forms.OpenFileDialog; \
                  $dlg.Title = '{}'; \
                  $dlg.Filter = '{}'; \
@@ -149,7 +150,8 @@ pub async fn pick_folder_dialog(title: String) -> Result<Option<String>, String>
         tauri::async_runtime::spawn_blocking(move || {
             let t = title.replace('\'', "''");
             let script = format!(
-                "Add-Type -AssemblyName System.Windows.Forms; \
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+                 Add-Type -AssemblyName System.Windows.Forms; \
                  $dlg = New-Object System.Windows.Forms.FolderBrowserDialog; \
                  $dlg.Description = '{}'; \
                  if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
@@ -217,9 +219,20 @@ pub async fn images_to_pdf(
                 return Err(format!("{}. görsel için kaynak belirtilmedi.", idx + 1));
             };
 
-            let rgb_img = dyn_img.to_rgb8();
-            let (img_w, img_h) = rgb_img.dimensions();
-            let raw_rgb = rgb_img.into_raw();
+            // Composite transparent PNG/WebP over solid white background so PDF never renders black/corrupted alpha
+            let rgba_img = dyn_img.to_rgba8();
+            let (img_w, img_h) = rgba_img.dimensions();
+            let mut raw_rgb = Vec::with_capacity((img_w * img_h * 3) as usize);
+            for px in rgba_img.pixels() {
+                let a = px[3] as f32 / 255.0;
+                let inv = 1.0 - a;
+                let r = (px[0] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+                let g = (px[1] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+                let b = (px[2] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+                raw_rgb.push(r);
+                raw_rgb.push(g);
+                raw_rgb.push(b);
+            }
 
             let mut img_stream = Stream::new(
                 dictionary! {

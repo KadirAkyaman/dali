@@ -1150,7 +1150,7 @@ pub fn run() {
             clipboard_capture::start_clipboard_watcher(app.handle().clone());
 
             if let Some(main_win) = app.get_webview_window("main") {
-                let _ = main_win.set_icon(tauri::include_image!("icons/icon.png"));
+                let _ = main_win.set_icon(tauri::include_image!("icons/64x64.png"));
                 let main_app = app.handle().clone();
                 main_win.on_window_event(move |event| {
                     if let WindowEvent::Focused(true) = event {
