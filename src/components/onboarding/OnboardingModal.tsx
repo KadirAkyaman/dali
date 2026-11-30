@@ -34,6 +34,7 @@ const MODULE_LABELS: Record<OptionalModuleKey, string> = {
   clipboard: 'Pano Geçmişi',
   captures: 'Ekran Yakalamaları',
   pdf_tools: 'PDF Stüdyo',
+  time_tracker: 'Süre Günlüğü',
   analytics: 'İstatistikler',
 };
 
@@ -52,6 +53,7 @@ const PRESET_MODULES: Record<PresetId, EnabledModules> = {
     clipboard: true,
     captures: true,
     pdf_tools: true,
+    time_tracker: true,
     analytics: true,
   },
   freelancer: {
@@ -68,6 +70,7 @@ const PRESET_MODULES: Record<PresetId, EnabledModules> = {
     clipboard: true,
     captures: true,
     pdf_tools: true,
+    time_tracker: true,
     analytics: true,
   },
   full: { ...DEFAULT_ENABLED_MODULES },

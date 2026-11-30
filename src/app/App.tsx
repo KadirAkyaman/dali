@@ -27,6 +27,9 @@ import { ClipboardView } from '../features/clipboard/ClipboardView';
 import { CapturesView } from '../features/captures/CapturesView';
 import { ScreenCaptureEditor } from '../features/captures/ScreenCaptureEditor';
 import { PdfToolsView } from '../features/pdf/PdfToolsView';
+import { ActivityTrackerView } from '../features/activity/ActivityTrackerView';
+import { localReceivableRepository } from '../repositories/localReceivableRepository';
+import { NotificationService } from '../services/notificationService';
 import { CompanionWidget } from '../features/widget/CompanionWidget';
 import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
 import { CommandPalette } from '../components/command/CommandPalette';
@@ -130,6 +133,24 @@ const DaliApp: React.FC = () => {
       window.clearTimeout(timer);
     };
   }, [windowMode]);
+
+  useEffect(() => {
+    if (windowMode !== 'main' || isLoading) return;
+    try {
+      const notifiedDate = localStorage.getItem('dali_receivable_notified_date');
+      if (notifiedDate === todayStr) return;
+      const dueList = localReceivableRepository.getDueAlerts(todayStr);
+      if (dueList.length > 0) {
+        localStorage.setItem('dali_receivable_notified_date', todayStr);
+        NotificationService.sendNotification(
+          'Dali · Vadesi Gelen Alacak Uyarısı',
+          `${dueList.length} adet ödenmemiş alacağın son ödeme tarihi geldi veya geçti.`
+        ).catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  }, [windowMode, isLoading, todayStr]);
 
   useEffect(() => {
     if (!settings.pin_lock_enabled || !settings.pin_hash) {
@@ -418,6 +439,7 @@ const DaliApp: React.FC = () => {
         activeTab === 'clipboard' ||
         activeTab === 'captures' ||
         activeTab === 'pdf_tools' ||
+        activeTab === 'time_tracker' ||
         activeTab === 'settings'
       }
     >
@@ -447,6 +469,7 @@ const DaliApp: React.FC = () => {
       {activeTab === 'clipboard' && <ClipboardView />}
       {activeTab === 'captures' && <CapturesView />}
       {activeTab === 'pdf_tools' && <PdfToolsView />}
+      {activeTab === 'time_tracker' && <ActivityTrackerView />}
       {activeTab === 'projects' && <ProjectsView />}
       {activeTab === 'clients' && <ClientsView onBack={() => setActiveTab('today')} />}
       {activeTab === 'focus' && <FocusView />}

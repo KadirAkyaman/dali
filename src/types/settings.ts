@@ -28,7 +28,8 @@ export type OptionalModuleKey =
   | 'media'
   | 'clipboard'
   | 'captures'
-  | 'pdf_tools';
+  | 'pdf_tools'
+  | 'time_tracker';
 
 export type EnabledModules = Record<OptionalModuleKey, boolean>;
 
@@ -47,6 +48,7 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   clipboard: true,
   captures: true,
   pdf_tools: true,
+  time_tracker: true,
 };
 
 export interface AiAssistantSettings {

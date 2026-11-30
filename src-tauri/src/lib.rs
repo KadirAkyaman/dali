@@ -1,3 +1,4 @@
+mod activity_tracker;
 mod clipboard_capture;
 mod db;
 mod media;
@@ -27,6 +28,74 @@ fn is_pin_locked(app: &AppHandle) -> bool {
     app.try_state::<PinLockState>()
         .and_then(|s| s.0.lock().ok().map(|v| *v))
         .unwrap_or(false)
+}
+
+fn apply_native_window_icon(win: &tauri::WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::c_void;
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn CreateIconFromResourceEx(
+                presbits: *const u8,
+                dw_res_size: u32,
+                f_icon: i32,
+                dw_ver: u32,
+                cx_desired: i32,
+                cy_desired: i32,
+                flags: u32,
+            ) -> isize;
+            fn SendMessageW(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> isize;
+            fn SetClassLongPtrW(hwnd: *mut c_void, n_index: i32, dw_new_long: isize) -> isize;
+        }
+
+        const WM_SETICON: u32 = 0x0080;
+        const ICON_SMALL: usize = 0;
+        const ICON_BIG: usize = 1;
+        const GCLP_HICON: i32 = -14;
+        const GCLP_HICONSM: i32 = -34;
+
+        let Ok(hwnd_wrap) = win.hwnd() else {
+            return;
+        };
+        let hwnd = hwnd_wrap.0 as *mut c_void;
+        let big_png = include_bytes!("../icons/64x64.png");
+        let small_png = include_bytes!("../icons/32x32.png");
+
+        unsafe {
+            let h_big = CreateIconFromResourceEx(
+                big_png.as_ptr(),
+                big_png.len() as u32,
+                1,
+                0x00030000,
+                64,
+                64,
+                0,
+            );
+            let h_small = CreateIconFromResourceEx(
+                small_png.as_ptr(),
+                small_png.len() as u32,
+                1,
+                0x00030000,
+                32,
+                32,
+                0,
+            );
+            if h_big != 0 {
+                SetClassLongPtrW(hwnd, GCLP_HICON, h_big);
+                SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_big);
+            }
+            if h_small != 0 {
+                SetClassLongPtrW(hwnd, GCLP_HICONSM, h_small);
+                SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_small);
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = win;
+    }
 }
 
 fn hide_capture_window(app: &AppHandle) {
@@ -1148,9 +1217,10 @@ pub fn run() {
 
             spawn_background_reminder_loop(app.handle().clone());
             clipboard_capture::start_clipboard_watcher(app.handle().clone());
+            activity_tracker::start_activity_tracker(app.handle().clone());
 
             if let Some(main_win) = app.get_webview_window("main") {
-                let _ = main_win.set_icon(tauri::include_image!("icons/64x64.png"));
+                apply_native_window_icon(&main_win);
                 let main_app = app.handle().clone();
                 main_win.on_window_event(move |event| {
                     if let WindowEvent::Focused(true) = event {
@@ -1255,6 +1325,9 @@ pub fn run() {
             pdf_ocr::images_to_pdf,
             pdf_ocr::merge_pdfs,
             pdf_ocr::run_windows_ocr,
+            activity_tracker::get_activity_summary,
+            activity_tracker::get_activity_dates,
+            activity_tracker::clear_activity_day,
             exit_app
         ])
         .run(tauri::generate_context!())

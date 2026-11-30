@@ -3,8 +3,10 @@ import {
   ArrowLeft,
   Bell,
   Building2,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Edit2,
   FileCheck2,
   Plus,
@@ -29,7 +31,9 @@ import { FocusSession } from '../../types/focus';
 import { localClientRepository } from '../../repositories/localClientRepository';
 import { localExpenseRepository } from '../../repositories/localExpenseRepository';
 import { localIncomeRepository } from '../../repositories/localIncomeRepository';
+import { localReceivableRepository } from '../../repositories/localReceivableRepository';
 import { localFocusRepository } from '../../repositories/localFocusRepository';
+import { Receivable } from '../../types/receivable';
 import {
   build12MonthCashflowSeries,
   buildExpenseCategoryBreakdown,
@@ -66,12 +70,14 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [periodMode, setPeriodMode] = useState<'year' | 'month'>('year');
-  const [ledgerTab, setLedgerTab] = useState<'expenses' | 'incomes'>('expenses');
+  const [ledgerTab, setLedgerTab] = useState<'expenses' | 'incomes' | 'receivables'>('expenses');
   const [query, setQuery] = useState('');
 
   const [clients, setClients] = useState<Client[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomes, setIncomes] = useState<OneTimeIncome[]>([]);
+  const [receivables, setReceivables] = useState<Receivable[]>([]);
+  const [dueReceivableAlerts, setDueReceivableAlerts] = useState<Receivable[]>([]);
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -85,6 +91,13 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
   const [incomeModalOpen, setIncomeModalOpen] = useState(false);
   const [editingIncome, setEditingIncome] = useState<OneTimeIncome | null>(null);
+
+  const [receivableModalOpen, setReceivableModalOpen] = useState(false);
+  const [editingReceivable, setEditingReceivable] = useState<Receivable | null>(null);
+  const [recDesc, setRecDesc] = useState('');
+  const [recAmount, setRecAmount] = useState('');
+  const [recCurrency, setRecCurrency] = useState<CurrencyCode>('TRY');
+  const [recDueDate, setRecDueDate] = useState(todayStr);
 
   const [financeModalOpen, setFinanceModalOpen] = useState(false);
 
@@ -116,11 +129,49 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     setClients(nextClients);
     setExpenses(localExpenseRepository.getExpenses());
     setIncomes(localIncomeRepository.getIncomes());
+    setReceivables(localReceivableRepository.getVisibleForMonth(currentMonthKey));
+    setDueReceivableAlerts(localReceivableRepository.getDueAlerts(todayStr));
     setFocusSessions(localFocusRepository.getSessions());
     setSelectedId((prev) =>
       prev && nextClients.some((c) => c.id === prev) ? prev : nextClients[0]?.id ?? null
     );
-  }, []);
+  }, [currentMonthKey, todayStr]);
+
+  const openReceivableModal = (item: Receivable | null = null) => {
+    setEditingReceivable(item);
+    setRecDesc(item?.description || '');
+    setRecAmount(item ? String(item.amount) : '');
+    setRecCurrency(item?.currency || financeSettings.base_currency);
+    setRecDueDate(item?.due_date || todayStr);
+    setReceivableModalOpen(true);
+  };
+
+  const handleSaveReceivable = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(recAmount);
+    if (!recDesc.trim() || !Number.isFinite(amt) || amt <= 0 || !recDueDate) return;
+    if (editingReceivable) {
+      localReceivableRepository.update(editingReceivable.id, {
+        description: recDesc,
+        amount: amt,
+        currency: recCurrency,
+        due_date: recDueDate,
+      });
+      setFeedback('Alacak güncellendi.');
+    } else {
+      localReceivableRepository.create({
+        description: recDesc,
+        amount: amt,
+        currency: recCurrency,
+        due_date: recDueDate,
+      });
+      setLedgerTab('receivables');
+      setFeedback('Alacak eklendi.');
+    }
+    setReceivableModalOpen(false);
+    setEditingReceivable(null);
+    refresh();
+  };
 
   useEffect(() => {
     refresh();
@@ -367,6 +418,14 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             <Button
               variant="secondary"
               size="sm"
+              icon={<Clock size={15} />}
+              onClick={() => openReceivableModal(null)}
+            >
+              Alacak ekle
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               icon={<Sparkles size={15} />}
               onClick={() => {
                 setEditingIncome(null);
@@ -409,6 +468,57 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             setPaymentMonth(monthStr);
           }}
         />
+      )}
+
+      {dueReceivableAlerts.length > 0 && (
+        <div
+          className={styles.renewalBanner}
+          style={{
+            borderColor: 'color-mix(in srgb, var(--danger, #e5484d) 45%, var(--border))',
+            background: 'color-mix(in srgb, var(--danger, #e5484d) 9%, var(--glass-elevated))',
+          }}
+        >
+          <div className={styles.renewalHeader}>
+            <span className={styles.renewalTitle} style={{ color: 'var(--danger, #e5484d)' }}>
+              <Bell size={16} /> Vadesi Gelen / Geciken Alacaklar ({dueReceivableAlerts.length})
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setLedgerTab('receivables')}
+            >
+              Alacaklara Git
+            </Button>
+          </div>
+          <div className={styles.renewalList}>
+            {dueReceivableAlerts.map((rec) => {
+              const sym = CURRENCY_SYMBOLS[rec.currency] || '₺';
+              const isOverdue = rec.due_date < todayStr;
+              return (
+                <div key={rec.id} className={styles.renewalItem}>
+                  <div className={styles.renewalMeta}>
+                    <strong>{rec.description}</strong>
+                    <span>
+                      Son ödeme: {rec.due_date} ({isOverdue ? 'Gecikti!' : 'Bugün son gün'}) ·{' '}
+                      {rec.amount.toLocaleString('tr-TR')} {sym}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.renewalAction}
+                    onClick={() => {
+                      localReceivableRepository.markReceived(rec.id, todayStr);
+                      setFeedback(`${rec.description} alındı olarak işaretlendi.`);
+                      refresh();
+                    }}
+                  >
+                    <CheckCircle2 size={12} /> Alındı İşaretle
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {upcomingRenewals.length > 0 && (
@@ -726,6 +836,10 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             options={[
               { value: 'expenses', label: `İşletme Giderleri (${expenses.length})` },
               { value: 'incomes', label: `Tek Seferlik Gelirler (${incomes.length})` },
+              {
+                value: 'receivables',
+                label: `Alacaklar (${receivables.filter((r) => r.status === 'pending').length})`,
+              },
             ]}
           />
         </div>
@@ -791,6 +905,114 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
                           className={styles.iconBtnDanger}
                           aria-label="Gideri sil"
                           onClick={() => handleDeleteExpense(exp)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : ledgerTab === 'receivables' ? (
+          receivables.length === 0 ? (
+            <div className={styles.emptyLedger}>
+              Bekleyen veya bu ay tahsil edilen alacak bulunmuyor.
+            </div>
+          ) : (
+            <div className={styles.ledgerList}>
+              {receivables.map((rec) => {
+                const sym = CURRENCY_SYMBOLS[rec.currency] || '₺';
+                const inBase = convertToBaseCurrency(
+                  rec.amount,
+                  rec.currency,
+                  financeSettings
+                );
+                const isPending = rec.status === 'pending';
+                const isOverdue = isPending && rec.due_date < todayStr;
+                const isDueToday = isPending && rec.due_date === todayStr;
+
+                return (
+                  <div key={rec.id} className={styles.ledgerRow}>
+                    <div className={styles.ledgerLeft}>
+                      <div className={styles.ledgerTitleRow}>
+                        <span className={styles.ledgerTitle}>{rec.description}</span>
+                        {isPending ? (
+                          <Badge tone={isOverdue ? 'danger' : isDueToday ? 'warning' : 'neutral'}>
+                            {isOverdue
+                              ? 'Gecikti'
+                              : isDueToday
+                                ? 'Bugün Son Gün'
+                                : 'Bekleniyor'}
+                          </Badge>
+                        ) : (
+                          <Badge tone="success">Alındı ({rec.received_date})</Badge>
+                        )}
+                      </div>
+                      <div className={styles.ledgerMeta}>
+                        Son ödeme tarihi: {rec.due_date}
+                        {!isPending && ' · Gelecek ayda otomatik gizlenir'}
+                      </div>
+                    </div>
+
+                    <div className={styles.ledgerRight}>
+                      <div className={styles.ledgerAmounts}>
+                        <span
+                          className={styles.ledgerAmountIncome}
+                          style={isPending ? { color: 'var(--text-primary)' } : undefined}
+                        >
+                          {rec.amount.toLocaleString('tr-TR')} {sym}
+                        </span>
+                        {rec.currency !== financeSettings.base_currency && (
+                          <span className={styles.ledgerBaseSub}>
+                            ≈ {inBase.toLocaleString('tr-TR')} {baseSymbol}
+                          </span>
+                        )}
+                      </div>
+                      <div className={styles.rowActions}>
+                        {isPending ? (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon={<CheckCircle2 size={12} />}
+                            onClick={() => {
+                              localReceivableRepository.markReceived(rec.id, todayStr);
+                              setFeedback(`${rec.description} alındı olarak işaretlendi.`);
+                              refresh();
+                            }}
+                          >
+                            Alındı
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              localReceivableRepository.markPending(rec.id);
+                              refresh();
+                            }}
+                          >
+                            Geri Al
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          className={styles.iconBtn}
+                          aria-label="Alacağı düzenle"
+                          onClick={() => openReceivableModal(rec)}
+                        >
+                          <Edit2 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.iconBtnDanger}
+                          aria-label="Alacağı sil"
+                          onClick={() => {
+                            localReceivableRepository.remove(rec.id);
+                            setFeedback('Alacak silindi.');
+                            refresh();
+                          }}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -900,6 +1122,85 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
           onSave={handleSaveIncome}
         />
       )}
+
+      <Modal
+        isOpen={receivableModalOpen}
+        onClose={() => {
+          setReceivableModalOpen(false);
+          setEditingReceivable(null);
+        }}
+        title={editingReceivable ? 'Alacağı Düzenle' : 'Yeni Alacak Ekle'}
+        subtitle="Son ödeme tarihine kadar alındı işaretlenmezse uyarı alırsın; alındı işaretlenenler bir sonraki ayda gizlenir."
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setReceivableModalOpen(false);
+                setEditingReceivable(null);
+              }}
+            >
+              Vazgeç
+            </Button>
+            <Button variant="primary" type="submit" form="receivable-form">
+              Kaydet
+            </Button>
+          </>
+        }
+      >
+        <form id="receivable-form" onSubmit={handleSaveReceivable} className={styles.modalForm}>
+          <label className={styles.fieldLabel}>
+            <span>Açıklama (Kişi / Kurum / İş)</span>
+            <input
+              type="text"
+              required
+              className={styles.input}
+              placeholder="Örn. Ahmet Bey Danışmanlık Bedeli"
+              value={recDesc}
+              onChange={(e) => setRecDesc(e.target.value)}
+            />
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px', gap: 10 }}>
+            <label className={styles.fieldLabel}>
+              <span>Alınacak Tutar</span>
+              <input
+                type="number"
+                required
+                min="0.01"
+                step="any"
+                className={styles.input}
+                placeholder="0.00"
+                value={recAmount}
+                onChange={(e) => setRecAmount(e.target.value)}
+              />
+            </label>
+            <label className={styles.fieldLabel}>
+              <span>Para Birimi</span>
+              <select
+                className={styles.input}
+                value={recCurrency}
+                onChange={(e) => setRecCurrency(e.target.value as CurrencyCode)}
+              >
+                <option value="TRY">TRY (₺)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </label>
+          </div>
+          <label className={styles.fieldLabel}>
+            <span>Son Ödeme Tarihi</span>
+            <input
+              type="date"
+              required
+              className={styles.input}
+              value={recDueDate}
+              onChange={(e) => setRecDueDate(e.target.value)}
+            />
+          </label>
+        </form>
+      </Modal>
 
       {selectedClient && paymentMonth && (
         <PaymentRecordModal

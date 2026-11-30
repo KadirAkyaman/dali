@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
+  Activity,
   BarChart3,
   BellRing,
   CalendarClock,
@@ -97,6 +98,7 @@ const MODULE_ITEMS: {
   { key: 'clipboard', label: 'Pano Geçmişi', desc: 'Ctrl+Shift+V metin & görsel', icon: Clipboard },
   { key: 'captures', label: 'Ekran Yakalamaları', desc: 'Ctrl+P çizim & kurum arşivi', icon: Camera },
   { key: 'pdf_tools', label: 'PDF Stüdyo', desc: 'Görselden PDF & PDF birleştirme', icon: FilePlus2 },
+  { key: 'time_tracker', label: 'Süre Günlüğü', desc: 'Otomatik uygulama & sekme takibi', icon: Activity },
   { key: 'media', label: 'Medya İndirici', desc: 'Video/ses indirme ve kesit', icon: Download },
   { key: 'analytics', label: 'İstatistikler', desc: 'Verimlilik ve odak analizleri', icon: BarChart3 },
 ];

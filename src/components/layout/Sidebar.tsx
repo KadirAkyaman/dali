@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   CalendarCheck2,
   CalendarHeart,
   ChevronDown,
@@ -26,6 +27,7 @@ import {
 import { useTasks } from '../../app/providers/TaskProvider';
 import { OptionalModuleKey } from '../../types/settings';
 import { localClientRepository } from '../../repositories/localClientRepository';
+import { localReceivableRepository } from '../../repositories/localReceivableRepository';
 import { localSpecialDayRepository } from '../../repositories/localSpecialDayRepository';
 import { getAlertSpecialDays } from '../../domain/specialDays/specialDayService';
 import styles from './Sidebar.module.css';
@@ -46,6 +48,7 @@ export type ActiveTab =
   | 'clipboard'
   | 'captures'
   | 'pdf_tools'
+  | 'time_tracker'
   | 'analytics'
   | 'completed'
   | 'settings';
@@ -81,7 +84,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   useEffect(() => {
     const onSpecialChanged = () => setSpecialTick((n) => n + 1);
     window.addEventListener('dali:special-days-changed', onSpecialChanged);
-    return () => window.removeEventListener('dali:special-days-changed', onSpecialChanged);
+    window.addEventListener('dali:receivables-changed', onSpecialChanged);
+    return () => {
+      window.removeEventListener('dali:special-days-changed', onSpecialChanged);
+      window.removeEventListener('dali:receivables-changed', onSpecialChanged);
+    };
   }, []);
 
   const toggleGroup = (title: string) => {
@@ -92,7 +99,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     (t) => t.scheduled_date === todayStr && t.status === 'open'
   ).length;
   const backlogPendingCount = backlogTasks.filter((t) => t.status === 'open').length;
-  const overdueClientsCount = localClientRepository.getOverdueAlerts(todayStr).length;
+  const overdueClientsCount =
+    localClientRepository.getOverdueAlerts(todayStr).length +
+    localReceivableRepository.getDueAlerts(todayStr).length;
   const specialDaysAlertCount = getAlertSpecialDays(
     localSpecialDayRepository.getSpecialDays(),
     todayStr
@@ -136,6 +145,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'projects', label: 'Projeler', icon: FolderKanban, moduleKey: 'projects' },
         { id: 'notes', label: 'Notlar', icon: FileText, moduleKey: 'notes' },
         { id: 'focus', label: 'Odaklan', icon: Timer, moduleKey: 'focus' },
+        { id: 'time_tracker', label: 'Süre Günlüğü', icon: Activity, moduleKey: 'time_tracker' },
         { id: 'clipboard', label: 'Pano', icon: Clipboard, moduleKey: 'clipboard' },
         { id: 'captures', label: 'Ekran Yakalamaları', icon: Camera, moduleKey: 'captures' },
         { id: 'pdf_tools', label: 'PDF Stüdyo', icon: FilePlus2, moduleKey: 'pdf_tools' },
