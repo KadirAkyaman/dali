@@ -30,7 +30,6 @@ import { AiAssistantDrawer } from '../../components/ai/AiAssistantDrawer';
 import { TimeboxView } from './TimeboxView';
 import { formatDisplayDate, isPastDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
-import { DaliLogo } from '../../components/ui/DaliLogo';
 import styles from './TodayView.module.css';
 
 export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
@@ -262,7 +261,6 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
         <div className={styles.headerMain}>
           <div className={styles.headingCopy}>
             <div className={styles.titleLine}>
-              <DaliLogo showIcon showWordmark={false} iconSize={28} />
               <h1 className={styles.title}>{formatDisplayDate(selectedDate)}</h1>
               {!isCurrentToday && (
                 <button

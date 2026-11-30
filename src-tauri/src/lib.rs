@@ -1070,7 +1070,7 @@ pub fn run() {
             let _ = app.global_shortcut().register("Ctrl+P");
             app.manage(ActiveShortcutState(Mutex::new((active_shortcut, shortcut_registered))));
 
-            let tray_icon = tauri::include_image!("icons/128x128.png");
+            let tray_icon = tauri::include_image!("icons/128x128@2x.png");
             let _tray = TrayIconBuilder::with_id("main_tray")
                 .icon(tray_icon)
                 .menu(&tray_menu)
@@ -1150,6 +1150,7 @@ pub fn run() {
             clipboard_capture::start_clipboard_watcher(app.handle().clone());
 
             if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.set_icon(tauri::include_image!("icons/icon.png"));
                 let main_app = app.handle().clone();
                 main_win.on_window_event(move |event| {
                     if let WindowEvent::Focused(true) = event {

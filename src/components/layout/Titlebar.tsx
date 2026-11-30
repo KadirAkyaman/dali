@@ -56,7 +56,7 @@ export const Titlebar: React.FC<TitlebarProps> = ({
   return (
     <header className={`${styles.titlebar} ${immersive ? styles.immersive : ''}`} data-tauri-drag-region>
       <div className={styles.leftGroup}>
-        <DaliLogo showIcon showWordmark iconSize={20} wordmarkHeight={16} srLabel />
+        <DaliLogo showIcon={false} showWordmark wordmarkHeight={22} srLabel />
       </div>
 
       <div className={styles.centerGroup} data-tauri-drag-region>

@@ -257,7 +257,7 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
       >
         <div className={styles.miniBarHeader} data-tauri-drag-region>
           <div className={styles.brandGroup}>
-            <DaliLogo showIcon showWordmark iconSize={16} wordmarkHeight={13} />
+            <DaliLogo showIcon={false} showWordmark wordmarkHeight={16} />
             <span className={styles.miniProgressBadge}>
               %{Math.round(progressPercent)}
             </span>
@@ -383,7 +383,7 @@ export const CompanionWidget: React.FC<CompanionWidgetProps> = ({ onExpandToFull
       <div className={styles.widgetTopSection}>
         <div className={styles.widgetHeader} data-tauri-drag-region>
           <div className={styles.brandGroup}>
-            <DaliLogo showIcon showWordmark iconSize={18} wordmarkHeight={14} />
+            <DaliLogo showIcon={false} showWordmark wordmarkHeight={18} />
             {formattedFocusClock && (
               <span className={styles.focusPill}>
                 {formattedFocusClock}
