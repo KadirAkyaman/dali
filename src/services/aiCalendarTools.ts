@@ -27,13 +27,15 @@ function readTaskEvents(): StoredTaskEvent[] {
 
 export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: string, scopes?: readonly string[]): string | null {
   const normalized = query.toLocaleLowerCase('tr-TR');
+  const unfinishedIntent = /(?:yapılmamış|yapilmamis|tamamlanmamış|tamamlanmamis|bitmemiş|bitmemis|kalan görev|bekleyen görev)/i.test(normalized);
   const deferredIntent = /(?:ertelen|gecik|sarkan|yetişmeyen|yapamadığım|kalan görev|bekleyen görev)/i.test(normalized);
-  if (!/(takvim|ajanda|bugün|bugun|yarın|yarin|hafta|özel gün|ozel gun|doğum günü|dogum gunu|yıldönüm|yildonum|planım|planim)/i.test(normalized) && !deferredIntent) return null;
+  if (!/(takvim|ajanda|bugün|bugun|yarın|yarin|hafta|gün sonra|gun sonra|özel gün|ozel gun|doğum günü|dogum gunu|yıldönüm|yildonum|planım|planim)/i.test(normalized) && !unfinishedIntent && !deferredIntent) return null;
   if (/\b(ekle|oluştur|kaydet|taşı|ertele|planla|hatırlat|tamamla|sil)\b/i.test(normalized)) return null;
   const agendaIntent = /(?:takvim|ajanda|günlük akış|gunluk akis|planım|planim|görev|gorev|yapılacak|yapilacak|özel gün|ozel gun|doğum günü|dogum gunu|yıldönüm|yildonum)/i.test(normalized)
     || /\b(?:bugün|bugun|yarın|yarin)\b.{0,36}\b(?:ne|neler|yap|görev|gorev|iş|is|plan|program)\b/i.test(normalized)
     || /\b(?:bu hafta|önümüzdeki hafta|onumuzdeki hafta)\b.{0,24}\b(?:ne|neler|var|plan|görev|gorev|iş|is)\b/i.test(normalized)
-    || deferredIntent;
+    || deferredIntent || unfinishedIntent
+    || /\b\d+\s*(?:gün|gun|hafta)\s+sonra\b/i.test(normalized);
   if (!agendaIntent) return null;
   if (scopes !== undefined && !scopes.includes('tasks') && !scopes.includes('calendar')) {
     return 'Günlük planı görebilmem için Ayarlar → AI → Dali kaynakları bölümünden **Görevler ve günlük akış** veya **Takvim, özel günler ve tekrarlar** kaynağını açman gerekiyor.';
@@ -42,9 +44,11 @@ export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: stri
   const today = parseISO(todayStr);
   if (!isValid(today)) return null;
   let start = today;
-  let days = deferredIntent ? 1 : 7;
+  let days = deferredIntent || unfinishedIntent ? 1 : 7;
   const exactDate = normalized.match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0];
   if (exactDate && isValid(parseISO(exactDate))) { start = parseISO(exactDate); days = 1; }
+  else if (/\b(\d+)\s*(?:gün|gun)\s+sonra\b/i.test(normalized)) { const amount = Number(normalized.match(/\b(\d+)\s*(?:gün|gun)\s+sonra\b/i)?.[1]); if (amount > 0 && amount <= 365) { start = addDays(today, amount); days = 1; } }
+  else if (/\b(\d+)\s*hafta\s+sonra\b/i.test(normalized)) { const amount = Number(normalized.match(/\b(\d+)\s*hafta\s+sonra\b/i)?.[1]); if (amount > 0 && amount <= 52) { start = addDays(today, amount * 7); days = 1; } }
   else if (/\b(bugün|bugun)\b/.test(normalized)) days = 1;
   else if (/\b(yarın|yarin)\b/.test(normalized)) { start = addDays(today, 1); days = 1; }
   else if (/\b(özel gün|ozel gun|doğum günü|dogum gunu|yıldönüm|yildonum)\b/.test(normalized)) days = 30;
@@ -57,6 +61,7 @@ export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: stri
   }
   const scheduled = (scopes === undefined || scopes.includes('tasks') ? tasks : [])
     .filter((task) => task.scheduled_date && task.scheduled_date >= startStr && task.scheduled_date <= endStr)
+    .filter((task) => !unfinishedIntent || task.status !== 'completed')
     .sort((a, b) => (a.scheduled_date || '').localeCompare(b.scheduled_date || '') || a.sort_order - b.sort_order);
   const deferredMoves = deferredIntent && (scopes === undefined || scopes.includes('tasks'))
     ? readTaskEvents().filter((event) =>
@@ -80,7 +85,7 @@ export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: stri
     ? format(start, "d MMMM yyyy", { locale: tr })
     : `${format(start, 'd MMM', { locale: tr })} – ${format(end, 'd MMM yyyy', { locale: tr })}`;
 
-  const lines = [`**Takvim özeti · ${rangeLabel}**`];
+  const lines = [`**${unfinishedIntent ? 'Tamamlanmamış görevler' : 'Takvim özeti'} · ${rangeLabel}**`];
   if (deferredIntent) {
     lines[0] = `**Ertelenen ve geciken görevler · ${format(today, 'd MMMM yyyy', { locale: tr })}**`;
     if (deferred.length) {
@@ -98,7 +103,7 @@ export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: stri
     }
   }
   if (displayedScheduled.length) {
-    lines.push('', deferredIntent ? '**Seçili tarih aralığındaki diğer görevler**' : '**Günlük akış ve görevler**');
+    lines.push('', deferredIntent ? '**Seçili tarih aralığındaki diğer görevler**' : unfinishedIntent ? '**Açık görevler**' : '**Günlük akış ve görevler**');
     for (const task of displayedScheduled.slice(0, 20)) {
       const taskDate = parseISO(task.scheduled_date!);
       const state = task.status === 'completed' ? '✓' : '•';
@@ -121,7 +126,7 @@ export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: stri
   if (scopes !== undefined && !scopes.includes('calendar')) {
     lines.push('', '*Takvim ve özel günler kaynağı kapalı; özel günler bu özete eklenmedi.*');
   }
-  if (!scheduled.length && !specialDays.length && !deferred.length && !deferredIntent) lines.push('', 'Bu aralıkta kayıtlı görev veya özel gün bulamadım.');
+  if (!scheduled.length && !specialDays.length && !deferred.length && !deferredIntent) lines.push('', unfinishedIntent ? 'Bu tarihte tamamlanmamış görev görünmüyor.' : 'Bu aralıkta kayıtlı görev veya özel gün bulamadım.');
   lines.push('', '*Dali takviminde kayıtlı görev ve özel günlerden hazırlandı.*');
   return lines.join('\n');
 }

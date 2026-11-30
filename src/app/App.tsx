@@ -483,7 +483,6 @@ const DaliApp: React.FC = () => {
           </div>
         }>
           <AiAssistantView
-            onOpenSettings={() => setActiveTab('settings')}
             initialPrompt={assistantInitialPrompt}
             onInitialPromptConsumed={clearAssistantInitialPrompt}
             onOpenSource={openAssistantSource}

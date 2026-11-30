@@ -30,6 +30,39 @@ export interface AiRescheduleProposal {
   scheduled_date: string;
 }
 
+export interface AiProjectProposal {
+  name: string;
+  area: 'İş' | 'Kişisel' | 'Müşteri' | 'Eğitim' | 'Diğer';
+  description: string;
+  tasks: Array<{ title: string; scheduled_date: string; subtasks: string[] }>;
+}
+
+export async function extractProjectProposalWithAi(request: string, today: string, settings: AiAssistantSettings, context: AiChatMessage[] = []): Promise<AiProjectProposal | null> {
+  const raw = await chatWithAi([
+    { role: 'system', content: `Kullanıcının açıkça istediği yeni proje taslağını çıkar. Hiçbir şeyi kaydetme. Yalnızca JSON: {"action":"create_project"|"none","name":"","area":"İş","description":"","tasks":[{"title":"","scheduled_date":"YYYY-MM-DD","subtasks":[""]}]}. Bugün ${today}. Başka tarih söylenmediyse bugünü kullan. Görevler sadece kullanıcı açıkça istediyse ekle. Alt görevleri kullanıcı belirttiyse yaz; görev başlığı alt görev ilişkisini açıkça söylüyorsa alt görevleri ilgili ana görevde tut. Belirsiz istekte none. En fazla 8 görev ve her görevde 12 alt görev.` },
+    ...context.slice(-6), { role: 'user', content: request },
+  ], quickModelSettings(settings));
+  const json = raw.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json) as Record<string, unknown>;
+    const name = typeof parsed.name === 'string' ? parsed.name.trim() : '';
+    if (parsed.action !== 'create_project' || name.length < 2 || name.length > 100) return null;
+    const areas = ['İş', 'Kişisel', 'Müşteri', 'Eğitim', 'Diğer'] as const;
+    const area = areas.includes(parsed.area as typeof areas[number]) ? parsed.area as typeof areas[number] : 'İş';
+    const tasks = Array.isArray(parsed.tasks) ? parsed.tasks.slice(0, 8).flatMap((rawTask) => {
+      if (!rawTask || typeof rawTask !== 'object') return [];
+      const task = rawTask as Record<string, unknown>;
+      const title = typeof task.title === 'string' ? task.title.trim() : '';
+      const date = typeof task.scheduled_date === 'string' ? task.scheduled_date : today;
+      if (title.length < 2 || title.length > 120 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+      const subtasks = Array.isArray(task.subtasks) ? task.subtasks.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter((item) => item.length >= 2 && item.length <= 120).slice(0, 12) : [];
+      return [{ title, scheduled_date: date, subtasks }];
+    }) : [];
+    return { name, area, description: typeof parsed.description === 'string' ? parsed.description.slice(0, 1000) : '', tasks };
+  } catch { return null; }
+}
+
 function validateBrowserEndpoint(provider: string, endpoint: string): string {
   if (provider !== 'ollama' && provider !== 'openai_compatible') {
     throw new Error('Desteklenmeyen AI sağlayıcısı.');

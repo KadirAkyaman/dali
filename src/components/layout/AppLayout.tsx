@@ -66,7 +66,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   return (
-    <div className={`${styles.layout} ${immersive ? styles.immersive : ''} ${wide ? styles.wide : ''}`}>
+    <div className={`${styles.layout} ${immersive ? styles.immersive : ''} ${wide ? styles.wide : ''} ${activeTab === 'assistant' ? styles.assistantPage : ''}`}>
       <Titlebar
         immersive={immersive}
         onOpenCommandPalette={onOpenCommandPalette}
@@ -85,7 +85,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
         <main className={styles.contentWrapper}>
           <div className={styles.content}>
-            <SpecialDayGlobalBanner onOpenSpecialDays={() => handleTabChange('special_days')} />
+            {activeTab !== 'assistant' && <SpecialDayGlobalBanner onOpenSpecialDays={() => handleTabChange('special_days')} />}
             {onAskDali && ['today', 'calendar', 'projects', 'clients', 'notes', 'clipboard', 'captures'].includes(activeTab) && (
               <div className={styles.assistantActionRow}>
                 <button type="button" className={styles.assistantAction} onClick={onAskDali}>
