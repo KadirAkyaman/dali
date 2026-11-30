@@ -39,7 +39,8 @@ interface AiAssistantViewProps {
 }
 
 const SUGGESTIONS = [
-  'Bugün önceliğimi belirlememe yardım et',
+  'Bugün neler yapacağım, neler ertelendi?',
+  'Ertelenen görevlerimi gözden geçirelim',
   'Dali’de yapabileceklerini anlat',
   'Bir projeye nasıl daha iyi odaklanabilirim?',
   'Yarın müşteri sunumunu günlük akışıma ekle',
@@ -350,7 +351,12 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
         return;
       }
 
-      const financeAnswer = buildFinanceAnswer(content, new Date(`${todayStr}T12:00:00`));
+      const indexScopes = aiSettings.index_scopes ?? [];
+      // Domain shortcuts read local finance/calendar state directly, so honor
+      // the same per-source privacy switches as RAG before touching that data.
+      const financeAnswer = indexScopes.includes('finance')
+        ? buildFinanceAnswer(content, new Date(`${todayStr}T12:00:00`))
+        : null;
       if (financeAnswer) {
         const acknowledgement: AiMessage = {
           id: newId('msg'), conversation_id: target.id, role: 'assistant',
@@ -362,7 +368,12 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
         return;
       }
 
-      const calendarAnswer = buildCalendarAnswer(content, allTasks, todayStr);
+      const calendarAnswer = buildCalendarAnswer(
+        content,
+        indexScopes.includes('tasks') ? allTasks : [],
+        todayStr,
+        indexScopes
+      );
       if (calendarAnswer) {
         const acknowledgement: AiMessage = {
           id: newId('msg'), conversation_id: target.id, role: 'assistant',
@@ -394,7 +405,9 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
           proposedReschedule = await extractRescheduleProposalWithAi(
             content,
             todayStr,
-            allTasks.map((task) => ({ id: task.id, title: task.title, scheduled_date: task.scheduled_date, status: task.status })),
+            indexScopes.includes('tasks')
+              ? allTasks.map((task) => ({ id: task.id, title: task.title, scheduled_date: task.scheduled_date, status: task.status }))
+              : [],
             aiSettings,
             updatedMessages.slice(0, -1).slice(-8).map((message) => ({
               role: message.role as 'user' | 'assistant' | 'system', content: message.content,
@@ -408,14 +421,17 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ onOpenSettings
         || /(?:bugün|yarın|öbür gün|haftaya|gelecek hafta|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar)/i.test(content);
       const recentTaskContext = updatedMessages.slice(0, -1).slice(-8).some((message) => /(?:görev|iş|akış|yapılacak)/i.test(message.content));
       const hasTaskIntent = (taskScope || recentTaskContext)
-        && /(?:ekle|oluştur|planla|takvime koy|yapılacaklara al|hatırlat)/i.test(content);
+        && (/(?:ekle|oluştur|planla|takvime koy|yapılacaklara al|hatırlat)/i.test(content)
+          || /(?<![\p{L}\p{N}])(?:yap|ara|gönder|hazırla|kontrol et|başla|bitir|yaz|incele|konuş)(?![\p{L}\p{N}])/iu.test(content));
       if (hasTaskIntent && !rescheduleIntent) {
         setChatPhase('Görev taslağı hazırlanıyor');
         try {
           proposedTask = await extractTaskProposalWithAi(
             content,
             todayStr,
-            projects.map((project) => ({ id: project.id, name: project.name })),
+            indexScopes.includes('projects')
+              ? projects.map((project) => ({ id: project.id, name: project.name }))
+              : [],
             aiSettings,
             updatedMessages.slice(0, -1).slice(-8).map((message) => ({
               role: message.role as 'user' | 'assistant' | 'system',

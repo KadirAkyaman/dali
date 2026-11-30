@@ -4,6 +4,13 @@ import { evaluateSpecialDays } from '../domain/specialDays/specialDayService';
 import { Task } from '../types/task';
 import { SpecialDay } from '../types/specialDay';
 
+interface StoredTaskEvent {
+  task_id: string;
+  event_type: string;
+  from_date: string | null;
+  to_date: string | null;
+}
+
 function readSpecialDays(): SpecialDay[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem('dali_special_days') || '[]');
@@ -11,18 +18,31 @@ function readSpecialDays(): SpecialDay[] {
   } catch { return []; }
 }
 
-export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: string): string | null {
+function readTaskEvents(): StoredTaskEvent[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem('dali_task_events') || '[]');
+    return Array.isArray(value) ? value as StoredTaskEvent[] : [];
+  } catch { return []; }
+}
+
+export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: string, scopes?: readonly string[]): string | null {
   const normalized = query.toLocaleLowerCase('tr-TR');
-  if (!/(takvim|ajanda|bugün|bugun|yarın|yarin|hafta|özel gün|ozel gun|doğum günü|dogum gunu|yıldönüm|yildonum|planım|planim)/i.test(normalized)) return null;
+  const deferredIntent = /(?:ertelen|gecik|sarkan|yetişmeyen|yapamadığım|kalan görev|bekleyen görev)/i.test(normalized);
+  if (!/(takvim|ajanda|bugün|bugun|yarın|yarin|hafta|özel gün|ozel gun|doğum günü|dogum gunu|yıldönüm|yildonum|planım|planim)/i.test(normalized) && !deferredIntent) return null;
   if (/\b(ekle|oluştur|kaydet|taşı|ertele|planla|hatırlat|tamamla|sil)\b/i.test(normalized)) return null;
   const agendaIntent = /(?:takvim|ajanda|günlük akış|gunluk akis|planım|planim|görev|gorev|yapılacak|yapilacak|özel gün|ozel gun|doğum günü|dogum gunu|yıldönüm|yildonum)/i.test(normalized)
-    || /\b(?:bugün|bugun|yarın|yarin)\s+ne\s+yapacağım(?:\?)?\s*$/i.test(normalized);
+    || /\b(?:bugün|bugun|yarın|yarin)\b.{0,36}\b(?:ne|neler|yap|görev|gorev|iş|is|plan|program)\b/i.test(normalized)
+    || /\b(?:bu hafta|önümüzdeki hafta|onumuzdeki hafta)\b.{0,24}\b(?:ne|neler|var|plan|görev|gorev|iş|is)\b/i.test(normalized)
+    || deferredIntent;
   if (!agendaIntent) return null;
+  if (scopes !== undefined && !scopes.includes('tasks') && !scopes.includes('calendar')) {
+    return 'Günlük planı görebilmem için Ayarlar → AI → Dali kaynakları bölümünden **Görevler ve günlük akış** veya **Takvim, özel günler ve tekrarlar** kaynağını açman gerekiyor.';
+  }
 
   const today = parseISO(todayStr);
   if (!isValid(today)) return null;
   let start = today;
-  let days = 7;
+  let days = deferredIntent ? 1 : 7;
   const exactDate = normalized.match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0];
   if (exactDate && isValid(parseISO(exactDate))) { start = parseISO(exactDate); days = 1; }
   else if (/\b(bugün|bugun)\b/.test(normalized)) days = 1;
@@ -32,24 +52,60 @@ export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: stri
   const end = addDays(start, days - 1);
   const startStr = format(start, 'yyyy-MM-dd');
   const endStr = format(end, 'yyyy-MM-dd');
-  const scheduled = tasks
+  if (deferredIntent && scopes !== undefined && !scopes.includes('tasks')) {
+    return 'Ertelenen görevleri kontrol edebilmem için Ayarlar → AI → Dali kaynakları bölümünden **Görevler ve günlük akış** kaynağını açman gerekiyor.';
+  }
+  const scheduled = (scopes === undefined || scopes.includes('tasks') ? tasks : [])
     .filter((task) => task.scheduled_date && task.scheduled_date >= startStr && task.scheduled_date <= endStr)
     .sort((a, b) => (a.scheduled_date || '').localeCompare(b.scheduled_date || '') || a.sort_order - b.sort_order);
-  const specialDays = evaluateSpecialDays(readSpecialDays(), todayStr)
+  const deferredMoves = deferredIntent && (scopes === undefined || scopes.includes('tasks'))
+    ? readTaskEvents().filter((event) =>
+      (event.event_type === 'moved' || event.event_type === 'rolled_over')
+      && Boolean(event.from_date && event.to_date && event.to_date > event.from_date)
+    )
+    : [];
+  const deferred = tasks
+    .filter((task) => task.status !== 'completed' && (
+      Boolean(task.scheduled_date && task.scheduled_date < todayStr)
+      || (task.rollover_count > 0 && task.scheduled_date === todayStr)
+      || deferredMoves.some((event) => event.task_id === task.id && event.to_date === task.scheduled_date)
+    ))
+    .sort((a, b) => (a.scheduled_date || '').localeCompare(b.scheduled_date || '') || a.sort_order - b.sort_order);
+  const displayedScheduled = deferredIntent
+    ? scheduled.filter((task) => !deferred.some((item) => item.id === task.id))
+    : scheduled;
+  const specialDays = (scopes === undefined || scopes.includes('calendar') ? evaluateSpecialDays(readSpecialDays(), todayStr) : [])
     .filter((item) => item.nextOccurrence >= startStr && item.nextOccurrence <= endStr);
   const rangeLabel = days === 1
     ? format(start, "d MMMM yyyy", { locale: tr })
     : `${format(start, 'd MMM', { locale: tr })} – ${format(end, 'd MMM yyyy', { locale: tr })}`;
 
   const lines = [`**Takvim özeti · ${rangeLabel}**`];
-  if (scheduled.length) {
-    lines.push('', '**Günlük akış ve görevler**');
-    for (const task of scheduled.slice(0, 20)) {
+  if (deferredIntent) {
+    lines[0] = `**Ertelenen ve geciken görevler · ${format(today, 'd MMMM yyyy', { locale: tr })}**`;
+    if (deferred.length) {
+      lines.push('', '**Takip etmen gerekenler**');
+      for (const task of deferred.slice(0, 20)) {
+        const moveCount = deferredMoves.filter((event) => event.task_id === task.id).length;
+        const postponedCount = Math.max(task.rollover_count, moveCount);
+        const postponed = postponedCount > 0 ? ` · ${postponedCount} kez ertelendi/taşındı` : '';
+        const due = task.scheduled_date && task.scheduled_date < todayStr ? ` · tarihi ${format(parseISO(task.scheduled_date), 'd MMM', { locale: tr })} geçmiş` : '';
+        lines.push(`- ${task.title}${due}${postponed}`);
+      }
+      if (deferred.length > 20) lines.push(`- …ve ${deferred.length - 20} görev daha`);
+    } else {
+      lines.push('', 'Kayıtlı gecikmiş veya daha önce ertelenmiş açık görev bulamadım.');
+    }
+  }
+  if (displayedScheduled.length) {
+    lines.push('', deferredIntent ? '**Seçili tarih aralığındaki diğer görevler**' : '**Günlük akış ve görevler**');
+    for (const task of displayedScheduled.slice(0, 20)) {
       const taskDate = parseISO(task.scheduled_date!);
       const state = task.status === 'completed' ? '✓' : '•';
-      lines.push(`- ${state} ${format(taskDate, 'd MMM', { locale: tr })} · ${task.title}${task.priority === 'high' && task.status !== 'completed' ? ' · yüksek öncelik' : ''}`);
+      const postponed = task.rollover_count > 0 ? ` · daha önce ${task.rollover_count} kez ertelendi` : '';
+      lines.push(`- ${state} ${format(taskDate, 'd MMM', { locale: tr })} · ${task.title}${task.priority === 'high' && task.status !== 'completed' ? ' · yüksek öncelik' : ''}${postponed}`);
     }
-    if (scheduled.length > 20) lines.push(`- …ve ${scheduled.length - 20} görev daha`);
+    if (displayedScheduled.length > 20) lines.push(`- …ve ${displayedScheduled.length - 20} görev daha`);
   }
   if (specialDays.length) {
     lines.push('', '**Yaklaşan özel günler**');
@@ -59,7 +115,13 @@ export function buildCalendarAnswer(query: string, tasks: Task[], todayStr: stri
       lines.push(`- ${when} · ${item.item.title}`);
     }
   }
-  if (!scheduled.length && !specialDays.length) lines.push('', 'Bu aralıkta kayıtlı görev veya özel gün bulamadım.');
+  if (scopes !== undefined && !scopes.includes('tasks')) {
+    lines.push('', '*Görevler ve günlük akış kaynağı kapalı; görevlerin bu özete eklenmedi.*');
+  }
+  if (scopes !== undefined && !scopes.includes('calendar')) {
+    lines.push('', '*Takvim ve özel günler kaynağı kapalı; özel günler bu özete eklenmedi.*');
+  }
+  if (!scheduled.length && !specialDays.length && !deferred.length && !deferredIntent) lines.push('', 'Bu aralıkta kayıtlı görev veya özel gün bulamadım.');
   lines.push('', '*Dali takviminde kayıtlı görev ve özel günlerden hazırlandı.*');
   return lines.join('\n');
 }
