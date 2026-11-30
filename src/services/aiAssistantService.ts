@@ -1,9 +1,93 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { AiAssistantSettings } from '../types/settings';
 
 export interface AiChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
+}
+
+export interface OllamaRuntimeStatus {
+  available: boolean;
+  model_installed: boolean;
+  embedding_model_installed: boolean;
+  models: string[];
+  error: string | null;
+}
+
+export interface AiTaskProposal {
+  title: string;
+  scheduled_date: string;
+  notes: string;
+  project_id: string | null;
+  priority: 'low' | 'medium' | 'high' | null;
+  reminder_at: string | null;
+  remind_before_minutes: number | null;
+}
+
+export interface AiRescheduleProposal {
+  task_id: string;
+  scheduled_date: string;
+}
+
+function validateBrowserEndpoint(provider: string, endpoint: string): string {
+  if (provider !== 'ollama' && provider !== 'openai_compatible') {
+    throw new Error('Desteklenmeyen AI sağlayıcısı.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(endpoint.trim());
+  } catch {
+    throw new Error('Geçersiz AI uç nokta URL adresi.');
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('Güvenlik: AI uç noktasında kimlik bilgisi veya ek URL parametresi kullanılamaz.');
+  }
+  const host = parsed.hostname.toLowerCase();
+  const localHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  const localHttp = parsed.protocol === 'http:' && localHost;
+  if (provider === 'ollama' && !localHttp) {
+    throw new Error('Güvenlik: Ollama sohbet verileri yalnızca bu cihazdaki localhost servisine gönderilir.');
+  }
+  if (!localHttp && parsed.protocol !== 'https:') {
+    throw new Error('Güvenlik: Uzak AI uç noktaları için HTTPS kullanılmalı.');
+  }
+  return parsed.toString().replace(/\/+$/, '');
+}
+
+export async function getOllamaRuntimeStatus(
+  endpoint: string,
+  model: string,
+  embeddingModel = 'bge-m3'
+): Promise<OllamaRuntimeStatus> {
+  if (isTauri()) {
+    return invoke<OllamaRuntimeStatus>('ai_ollama_status', { endpoint, model, embeddingModel });
+  }
+
+  try {
+    const baseUrl = validateBrowserEndpoint('ollama', endpoint);
+    const response = await fetch(`${baseUrl}/api/tags`, { redirect: 'error' });
+    if (!response.ok) throw new Error(`Ollama yanıtı: ${response.status}`);
+    const data = await response.json();
+    const models = Array.isArray(data?.models)
+      ? data.models.map((item: { name?: string; model?: string }) => item.name || item.model).filter(Boolean)
+      : [];
+    return {
+      available: true,
+      models,
+      model_installed: models.includes(model),
+      embedding_model_installed: models.includes(embeddingModel) || models.includes(`${embeddingModel}:latest`),
+      error: null,
+    };
+  } catch {
+    return {
+      available: false,
+      models: [],
+      model_installed: false,
+      embedding_model_installed: false,
+      error: 'Ollama localhost:11434 üzerinde çalışmıyor veya erişilemiyor.',
+    };
+  }
 }
 
 export type AiTransport = (
@@ -22,19 +106,26 @@ const DEFAULT_TRANSPORT: AiTransport = async (messages, settings) => {
       endpoint: settings.endpoint,
       model: settings.model,
       apiKey: settings.api_key || null,
+      thinkingEnabled: settings.thinking_enabled ?? true,
+      contextWindow: settings.context_window ?? 8192,
+      keepAlive: settings.model_keep_alive ?? '2m',
       messages,
     });
   }
 
   // Browser-only dev fallback when running Vite outside Tauri WebView
-  const baseUrl = settings.endpoint.replace(/\/+$/, '');
+  const baseUrl = validateBrowserEndpoint(settings.provider, settings.endpoint);
   if (settings.provider === 'ollama') {
     const resp = await fetch(`${baseUrl}/api/chat`, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: settings.model,
+        keep_alive: settings.model_keep_alive ?? '2m',
         messages,
+        think: settings.thinking_enabled ?? true,
+        options: { num_ctx: settings.context_window ?? 8192 },
         stream: false,
       }),
     });
@@ -49,8 +140,12 @@ const DEFAULT_TRANSPORT: AiTransport = async (messages, settings) => {
   if (settings.api_key) {
     headers.Authorization = `Bearer ${settings.api_key}`;
   }
-  const resp = await fetch(`${baseUrl}/v1/chat/completions`, {
+  const completionUrl = baseUrl.endsWith('/v1')
+    ? `${baseUrl}/chat/completions`
+    : `${baseUrl}/v1/chat/completions`;
+  const resp = await fetch(completionUrl, {
     method: 'POST',
+    redirect: 'error',
     headers,
     body: JSON.stringify({
       model: settings.model,
@@ -64,6 +159,153 @@ const DEFAULT_TRANSPORT: AiTransport = async (messages, settings) => {
   const data = await resp.json();
   return data?.choices?.[0]?.message?.content || '';
 };
+
+export async function chatWithAi(
+  messages: AiChatMessage[],
+  settings: AiAssistantSettings,
+  transport: AiTransport = DEFAULT_TRANSPORT
+): Promise<string> {
+  assertEnabled(settings);
+  const response = await transport(messages, settings);
+  return response.trim();
+}
+
+function quickModelSettings(settings: AiAssistantSettings): AiAssistantSettings {
+  return {
+    ...settings,
+    model: settings.provider === 'ollama' ? settings.quick_model?.trim() || settings.model : settings.model,
+    model_keep_alive: settings.provider === 'ollama' ? '0' : settings.model_keep_alive,
+    thinking_enabled: false,
+    context_window: Math.min(settings.context_window ?? 8192, 4096),
+  };
+}
+
+export async function extractTaskProposalWithAi(
+  request: string,
+  today: string,
+  projects: Array<{ id: string; name: string }>,
+  settings: AiAssistantSettings,
+  context: AiChatMessage[] = []
+): Promise<AiTaskProposal | null> {
+  const raw = await chatWithAi([
+    {
+      role: 'system',
+      content: `Kullanıcının açıkça istediği görev oluşturma işlemini taslak veriye dönüştür. Uygulamada hiçbir şey oluşturma. Yalnızca tek JSON nesnesi döndür: {"action":"create_task"|"none","title":"...","scheduled_date":"YYYY-MM-DD","notes":"","project_id":null,"priority":null,"reminder_at":"HH:mm"|null,"remind_before_minutes":0|5|15|30}. Tarih söylenmemişse bugünün tarihi olan ${today} kullan. Görevin başlığını kısa ve uygulanabilir tut. Birden çok olası anlam veya birden çok ayrı görev varsa action=none döndür. Kullanıcı soru soruyor, öneri istiyor veya yalnızca görevlerden bahsediyorsa action=none döndür. Hatırlatma istiyor ama saat belirtmiyorsa action=none döndür. Hatırlatma ve önceliği yalnızca kullanıcı açıkça belirttiyse ayarla. Proje ID'sini yalnızca verilen listedeki tam ID'den seç. Proje listesi: ${JSON.stringify(projects)}`,
+    },
+    ...context,
+    { role: 'user', content: request },
+  ], quickModelSettings(settings));
+  const json = raw.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json) as Record<string, unknown>;
+    if (parsed.action !== 'create_task') return null;
+    const title = typeof parsed.title === 'string' ? parsed.title.trim() : '';
+    if (title.length < 2 || title.length > 120) return null;
+    const date = typeof parsed.scheduled_date === 'string' ? parsed.scheduled_date : today;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const [year, month, day] = date.split('-').map(Number);
+    const parsedDate = new Date(Date.UTC(year, month - 1, day));
+    if (parsedDate.getUTCFullYear() !== year || parsedDate.getUTCMonth() !== month - 1 || parsedDate.getUTCDate() !== day) return null;
+    const projectId = typeof parsed.project_id === 'string' && projects.some((project) => project.id === parsed.project_id)
+      ? parsed.project_id
+      : null;
+    const priority = ['low', 'medium', 'high'].includes(String(parsed.priority))
+      ? parsed.priority as AiTaskProposal['priority']
+      : null;
+    return {
+      title,
+      scheduled_date: date,
+      notes: typeof parsed.notes === 'string' ? parsed.notes.slice(0, 2_000) : '',
+      project_id: projectId,
+      priority,
+      reminder_at: typeof parsed.reminder_at === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(parsed.reminder_at)
+        ? parsed.reminder_at
+        : null,
+      remind_before_minutes: [0, 5, 15, 30].includes(Number(parsed.remind_before_minutes))
+        ? Number(parsed.remind_before_minutes)
+        : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function extractRescheduleProposalWithAi(
+  request: string,
+  today: string,
+  tasks: Array<{ id: string; title: string; scheduled_date: string | null; status: string }>,
+  settings: AiAssistantSettings,
+  context: AiChatMessage[] = []
+): Promise<AiRescheduleProposal | null> {
+  const candidates = tasks.filter((task) => task.status !== 'completed').slice(0, 250);
+  const raw = await chatWithAi([
+    {
+      role: 'system',
+      content: `Kullanıcının açıkça istediği tek bir mevcut görevi başka tarihe taşıma işlemini taslak olarak çıkar. Uygulamada işlem yapma. Yalnızca JSON döndür: {"action":"reschedule_task"|"none","task_id":"listedeki tam id","scheduled_date":"YYYY-MM-DD"}. Bugün ${today}. Kullanıcı tarih belirtmediyse none. Birden fazla göreve uyabilecek belirsiz ifade varsa none. Tam olarak bir listedeki görevi tanımlayamıyorsan none. Geçmiş tarih seçme. Kullanıcı sadece öneri veya soru soruyorsa none. AÇIK GÖREVLER: ${JSON.stringify(candidates)}`,
+    },
+    ...context,
+    { role: 'user', content: request },
+  ], quickModelSettings(settings));
+  const json = raw.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json) as Record<string, unknown>;
+    if (parsed.action !== 'reschedule_task') return null;
+    const taskId = typeof parsed.task_id === 'string' ? parsed.task_id : '';
+    const scheduledDate = typeof parsed.scheduled_date === 'string' ? parsed.scheduled_date : '';
+    if (!candidates.some((task) => task.id === taskId)) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate) || scheduledDate < today) return null;
+    const date = new Date(`${scheduledDate}T12:00:00`);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== scheduledDate) return null;
+    return { task_id: taskId, scheduled_date: scheduledDate };
+  } catch {
+    return null;
+  }
+}
+
+export async function streamChatWithAi(
+  messages: AiChatMessage[],
+  settings: AiAssistantSettings,
+  onChunk: (content: string) => void,
+  onCancelReady?: (cancel: () => Promise<void>) => void
+): Promise<string> {
+  assertEnabled(settings);
+  if (!isTauri()) {
+    validateBrowserEndpoint(settings.provider, settings.endpoint);
+    const response = await DEFAULT_TRANSPORT(messages, settings);
+    onChunk(response);
+    return response.trim();
+  }
+
+  const requestId = `ai-${globalThis.crypto?.randomUUID?.() || Date.now()}`;
+  onCancelReady?.(() => invoke('ai_cancel_chat', { requestId }));
+  let responseText = '';
+  const unlisten = await listen<{ request_id: string; content: string }>(
+    'dali://ai-chat-chunk',
+    (event) => {
+      if (event.payload.request_id !== requestId || !event.payload.content) return;
+      responseText += event.payload.content;
+      onChunk(responseText);
+    }
+  );
+  try {
+    await invoke('ai_chat_stream', {
+      requestId,
+      provider: settings.provider,
+      endpoint: settings.endpoint,
+      model: settings.model,
+      apiKey: settings.api_key || null,
+      thinkingEnabled: settings.thinking_enabled ?? true,
+      contextWindow: settings.context_window ?? 8192,
+      keepAlive: settings.model_keep_alive ?? '2m',
+      messages,
+    });
+    return responseText.trim();
+  } finally {
+    unlisten();
+  }
+}
 
 function parseBulletLines(raw: string): string[] {
   return raw
@@ -99,7 +341,7 @@ export async function extractTasksFromNoteWithAi(
         content: `Aşağıdaki nottan yapılacak görev maddelerini Türkçe olarak çıkar:\n\n${content}`,
       },
     ],
-    settings
+    quickModelSettings(settings)
   );
 
   return parseBulletLines(raw);
@@ -123,7 +365,7 @@ export async function breakdownTaskWithAi(
         content: `Görev: "${taskTitle}". Küçük alt adımlara böl.`,
       },
     ],
-    settings
+    quickModelSettings(settings)
   );
 
   return parseBulletLines(raw);
@@ -147,7 +389,7 @@ export async function draftWeeklySummaryWithAi(
         content: `Bu hafta ${stats.plannedCount} plandan ${stats.completedCount} görev tamamlandı ve toplam ${stats.focusMinutes} dakika odaklanıldı. Yapıcı bir özet yaz.`,
       },
     ],
-    settings
+    quickModelSettings(settings)
   );
 
   return raw.trim();

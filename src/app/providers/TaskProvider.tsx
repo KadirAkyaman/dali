@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { Task, CreateTaskDTO, UpdateTaskDTO } from '../../types/task';
 import { Project } from '../../types/project';
 import { AppSettings, DEFAULT_APP_SETTINGS } from '../../types/settings';
@@ -16,6 +17,7 @@ import {
   LocalRecurrenceRepository,
 } from '../../repositories/localRepository';
 import { localProjectRepository } from '../../repositories/localProjectRepository';
+import { localClientRepository } from '../../repositories/localClientRepository';
 import { localSpecialDayRepository } from '../../repositories/localSpecialDayRepository';
 import { getAlertSpecialDays } from '../../domain/specialDays/specialDayService';
 import { SPECIAL_DAY_CATEGORIES } from '../../types/specialDay';
@@ -60,6 +62,7 @@ interface TaskContextType {
   clearFeedback: () => void;
   setFeedback: (msg: string, onUndo?: () => Promise<void>, actionLabel?: string) => void;
   addTask: (dto: AddTaskInput) => Promise<void>;
+  addTaskWithResult: (dto: AddTaskInput) => Promise<string | undefined>;
   toggleTask: (id: string) => Promise<void>;
   updateTask: (id: string, updates: UpdateTaskDTO) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
@@ -71,7 +74,7 @@ interface TaskContextType {
   bulkDeleteTasks: (ids: string[]) => Promise<void>;
   reorderTasks: (orderedTaskIds: string[]) => Promise<void>;
   refreshTasks: () => Promise<void>;
-  exportData: () => Promise<string>;
+  exportData: (options?: { includeSecrets?: boolean }) => Promise<string>;
   importData: (jsonStr: string) => Promise<void>;
 }
 
@@ -87,6 +90,10 @@ const rolloverService = new RolloverService(taskRepo, eventRepo, settingsRepo);
 const recurrenceService = new RecurrenceService(recurrenceRepo, taskRepo, eventRepo);
 
 export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const receivableAlertInFlight = React.useRef(false);
+  const aiReindexTimer = React.useRef<number | null>(null);
+  const aiReindexInFlight = React.useRef(false);
+  const aiReindexQueued = React.useRef(false);
   const [todayStr, setTodayStr] = useState<string>(getTodayDateString());
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -144,6 +151,84 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }).catch((err) => console.warn('Global kısayol güncellenemedi:', err));
     }
     return next;
+  }, []);
+
+  // Yerel kayıtlar değişince, kullanıcı otomatik indekslemeyi açtıysa RAG dizinini
+  // tek bir gecikmeli işlemde yenile. Mini ve yardımcı pencerelerden çalıştırma.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let currentLabel = 'main';
+    let unlistenClipboard: (() => void) | undefined;
+    const scheduleReindex = () => {
+      if (!active || currentLabel !== 'main') return;
+      if (aiReindexInFlight.current) {
+        aiReindexQueued.current = true;
+        return;
+      }
+      if (aiReindexTimer.current !== null) window.clearTimeout(aiReindexTimer.current);
+      aiReindexTimer.current = window.setTimeout(async () => {
+        aiReindexTimer.current = null;
+        if (aiReindexInFlight.current) return;
+        const current = await settingsRepo.getSettings();
+        if (!active || !current.ai_settings?.enabled || !current.ai_settings.auto_index_enabled) return;
+        aiReindexInFlight.current = true;
+        try {
+          const { reindexDaliData } = await import('../../services/aiKnowledgeService');
+          await reindexDaliData(current.ai_settings, () => {});
+          window.dispatchEvent(new Event('dali:ai-index-updated'));
+        } catch {
+          console.warn('Dali veri dizini otomatik güncellenemedi. Ayrıntılar gizlilik için konsola yazılmadı.');
+        } finally {
+          aiReindexInFlight.current = false;
+          if (aiReindexQueued.current) {
+            aiReindexQueued.current = false;
+            scheduleReindex();
+          }
+        }
+      }, 1800);
+    };
+    void (async () => {
+      try {
+        const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+        currentLabel = getCurrentWebviewWindow().label;
+        if (currentLabel !== 'main') return;
+        unlistenClipboard = await listen('dali://clipboard-updated', scheduleReindex);
+        const unlistenCaptures = await listen('dali://captures-updated', scheduleReindex);
+        const previousUnlisten = unlistenClipboard;
+        unlistenClipboard = () => { previousUnlisten(); unlistenCaptures(); };
+      } catch {
+        // Tarayıcı/önizleme ortamında native olaylar bulunmayabilir.
+      }
+    })();
+    const indexedCollections = new Set([
+      'dali_tasks', 'dali_projects', 'dali_special_days', 'dali_recurrence_rules',
+      'dali_notes_collection', 'dali_habits', 'dali_weekly_routines',
+      'dali_focus_session_records', 'dali_clients', 'dali_expenses',
+      'dali_one_time_incomes', 'dali_receivables',
+      'tasks', 'projects', 'special_days', 'recurrence_rules', 'notes',
+      'habits', 'weekly_routines', 'focus_sessions', 'clients', 'expenses',
+      'one_time_incomes', 'receivables', 'all',
+    ]);
+    const onCollectionPersisted = (event: Event) => {
+      const storageKey = (event as CustomEvent<{ storageKey?: string }>).detail?.storageKey;
+      if (storageKey && indexedCollections.has(storageKey)) scheduleReindex();
+    };
+    const onExternalDataChanged = (event: Event) => {
+      const collection = (event as CustomEvent<{ collection?: string }>).detail?.collection;
+      if (!collection || indexedCollections.has(collection)) scheduleReindex();
+    };
+    window.addEventListener('dali:collection-persisted', onCollectionPersisted);
+    window.addEventListener('dali:external-data-changed', onExternalDataChanged);
+    window.addEventListener('dali:ai-index-settings-changed', scheduleReindex);
+    return () => {
+      active = false;
+      window.removeEventListener('dali:collection-persisted', onCollectionPersisted);
+      window.removeEventListener('dali:external-data-changed', onExternalDataChanged);
+      window.removeEventListener('dali:ai-index-settings-changed', scheduleReindex);
+      unlistenClipboard?.();
+      if (aiReindexTimer.current !== null) window.clearTimeout(aiReindexTimer.current);
+    };
   }, []);
 
   // Görevleri yükleme
@@ -263,6 +348,14 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Hatırlatıcı, özel gün bildirimi ve gün dönümü kontrol aralığı
   useEffect(() => {
     const checkRemindersAndSpecialDays = async () => {
+      if (isTauri()) {
+        try {
+          const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+          if (getCurrentWebviewWindow().label !== 'main') return;
+        } catch {
+          // Continue with the standard notification path if the window API is unavailable.
+        }
+      }
       const liveToday = getTodayDateString();
       if (liveToday !== todayStr) {
         setTodayStr(liveToday);
@@ -286,6 +379,42 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
 
+      if (currentSettings.ai_proactive_receivables_enabled && !receivableAlertInFlight.current) {
+        receivableAlertInFlight.current = true;
+        try {
+        const storageKey = 'dali_ai_receivable_alerts_sent_v1';
+        let sentKeys = new Set<string>();
+        try {
+          const stored: unknown = JSON.parse(localStorage.getItem(storageKey) || '[]');
+          if (Array.isArray(stored)) sentKeys = new Set(stored.filter((item): item is string => typeof item === 'string'));
+        } catch {
+          sentKeys = new Set();
+        }
+        const overdue = localClientRepository.getOverdueAlerts(liveToday)
+          .filter((alert) => !sentKeys.has(`${alert.client_id}:${alert.month_str}`));
+        if (overdue.length > 0) {
+          const lines = overdue.slice(0, 4).map((alert) => {
+            if (alert.amount_unknown) return `• ${alert.client_name} · ${alert.month_name}: ödeme aralığı geçti, tutar henüz belli değil.`;
+            const amount = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: alert.currency }).format(alert.remaining_amount);
+            return `• ${alert.client_name} · ${alert.month_name}: ${amount} kaldı (${alert.days_overdue} gün gecikme).`;
+          });
+          if (overdue.length > 4) lines.push(`• ${overdue.length - 4} başka geciken tahsilat daha var.`);
+          const sent = await NotificationService.sendNotification(
+            `Dali · Geciken tahsilat${overdue.length > 1 ? ` (${overdue.length})` : ''}`,
+            lines.join('\n')
+          );
+          if (sent) {
+            overdue.forEach((alert) => sentKeys.add(`${alert.client_id}:${alert.month_str}`));
+            localStorage.setItem(storageKey, JSON.stringify(Array.from(sentKeys)));
+          }
+        }
+        } catch {
+          // Storage failures must not break task and special-day reminders.
+        } finally {
+          receivableAlertInFlight.current = false;
+        }
+      }
+
       // Özel günler Windows bildirimi (günde 1 kez, bugünkü ve 1-2 gün kalanlar)
       try {
         const storageKey = `dali_sd_notified_${liveToday}`;
@@ -295,8 +424,6 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         let updatedSent = false;
         for (const sd of alerts) {
           if (sentIds.has(sd.item.id)) continue;
-          sentIds.add(sd.item.id);
-          updatedSent = true;
           const catLabel =
             SPECIAL_DAY_CATEGORIES[sd.item.category]?.label || 'Özel Gün';
           const title =
@@ -307,7 +434,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             sd.daysUntil === 0
               ? `${catLabel}${sd.yearsCount ? ` · ${sd.yearsCount}. Yıl` : ''} — Kutlama günü geldi!`
               : `${sd.displayDateLabel} tarihinde (${catLabel}).`;
-          await NotificationService.sendNotification(title, body);
+          const sent = await NotificationService.sendNotification(title, body);
+          if (sent) {
+            sentIds.add(sd.item.id);
+            updatedSent = true;
+          }
         }
         if (updatedSent) {
           localStorage.setItem(storageKey, JSON.stringify(Array.from(sentIds)));
@@ -341,12 +472,13 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Dış pencereden (widget / hızlı ekle / tray) gelen veri değişikliklerini dinle
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    subscribeToExternalDataChanges(() => {
+    subscribeToExternalDataChanges((collection) => {
       refreshProjects();
       loadTasksForDate(selectedDate);
       settingsRepo.getSettings().then(setSettings);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('dali:storage-synced'));
+        window.dispatchEvent(new CustomEvent('dali:external-data-changed', { detail: { collection } }));
       }
     }).then((fn) => {
       unlisten = fn;
@@ -371,9 +503,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isReadOnly = isPastDate(selectedDate, todayStr);
 
-  const addTask = async (dto: AddTaskInput) => {
+  const addTaskWithResult = async (dto: AddTaskInput) => {
     try {
       const targetDate = dto.scheduled_date === undefined ? selectedDate : dto.scheduled_date;
+      let createdTaskId: string | undefined;
       if (dto.recurrence_frequency && targetDate !== null) {
         await recurrenceService.createRule(
           {
@@ -394,15 +527,17 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           todayStr
         );
       } else {
-        await taskService.createTask(
+        const createdTask = await taskService.createTask(
           {
             ...dto,
             scheduled_date: targetDate,
           },
           todayStr
         );
+        createdTaskId = createdTask.id;
       }
       await loadTasksForDate(selectedDate);
+      return createdTaskId;
     } catch (err: any) {
       const msg = err.message.includes('Past days are read-only')
         ? 'Geçmiş günler salt okunurdur. Görev eklenemez.'
@@ -410,6 +545,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setFeedback(msg);
       throw err;
     }
+  };
+
+  const addTask = async (dto: AddTaskInput): Promise<void> => {
+    await addTaskWithResult(dto);
   };
 
   const toggleTask = async (id: string) => {
@@ -642,15 +781,24 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const exportData = async (): Promise<string> => {
+  const exportData = async (options: { includeSecrets?: boolean } = {}): Promise<string> => {
     const rawSettings = localStorage.getItem('dali_settings') || '{}';
+    const { aiBackupService } = await import('../../services/aiConversationService');
+    const aiAssistant = await aiBackupService.exportState();
+    const exportedSettings = JSON.parse(rawSettings);
+    if (!options.includeSecrets && exportedSettings && typeof exportedSettings === 'object') {
+      delete exportedSettings.pin_hash;
+      if (exportedSettings.ai_settings && typeof exportedSettings.ai_settings === 'object') {
+        delete exportedSettings.ai_settings.api_key;
+      }
+    }
 
     const backup = {
       version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.10.2',
       exported_at: new Date().toISOString(),
       tasks: readJsonArray('dali_tasks'),
       events: readJsonArray('dali_task_events'),
-      settings: JSON.parse(rawSettings),
+      settings: exportedSettings,
       clients: readJsonArray('dali_clients'),
       projects: readJsonArray('dali_projects'),
       expenses: readJsonArray('dali_expenses'),
@@ -661,6 +809,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       recurrence_rules: readJsonArray('dali_recurrence_rules'),
       focus_sessions: readJsonArray('dali_focus_session_records'),
       special_days: readJsonArray('dali_special_days'),
+      ai_assistant: aiAssistant,
     };
 
     return JSON.stringify(backup, null, 2);
@@ -669,6 +818,21 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const importData = async (jsonStr: string): Promise<void> => {
     try {
       const parsed = JSON.parse(jsonStr);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Yedek biçimi geçersiz.');
+      }
+      const { aiBackupService } = await import('../../services/aiConversationService');
+      const importedSettings = parsed.settings && typeof parsed.settings === 'object'
+        ? {
+            ...settings,
+            ...parsed.settings,
+            ai_settings: { ...settings.ai_settings, ...(parsed.settings.ai_settings || {}) },
+          }
+        : settings;
+      const memoryIndexReady = await aiBackupService.importState(
+        parsed.ai_assistant ?? {},
+        importedSettings.ai_settings
+      );
       const arrayMap: Record<string, string> = {
         tasks: 'dali_tasks',
         events: 'dali_task_events',
@@ -699,8 +863,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await loadTasksForDate(selectedDate);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('dali:storage-synced'));
+        window.dispatchEvent(new CustomEvent('dali:ai-storage-restored'));
       }
-      setFeedback('Yedek verileri başarıyla geri yüklendi.');
+      setFeedback(memoryIndexReady
+        ? 'Yedek geri yüklendi. Hafıza araması hazır; uygulama kayıtları için Dali veri dizinini yenile.'
+        : 'Yedek geri yüklendi. AI hafızası kaydedildi; yerel model çalışınca hafıza ve Dali veri dizinlerini yenile.');
     } catch {
       setFeedback('Geçersiz yedek dosyası.');
     }
@@ -730,6 +897,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearFeedback,
         setFeedback,
         addTask,
+        addTaskWithResult,
         toggleTask,
         updateTask,
         deleteTask,

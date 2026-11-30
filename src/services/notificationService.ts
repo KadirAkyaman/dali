@@ -60,7 +60,7 @@ export class NotificationService {
         } catch {
           const granted = await this.ensurePermission();
           if (granted) {
-            tauriSendNotification({ title, body });
+            await tauriSendNotification({ title, body });
             return true;
           }
         }

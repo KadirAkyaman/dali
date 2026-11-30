@@ -224,6 +224,11 @@ export class LocalSettingsRepository implements ISettingsRepository {
         ai_settings: {
           ...DEFAULT_AI_SETTINGS,
           ...(parsed?.ai_settings || {}),
+          model:
+            parsed?.ai_settings?.provider !== 'openai_compatible' &&
+            (!parsed?.ai_settings?.model || parsed.ai_settings.model === 'llama3.1:8b')
+              ? DEFAULT_AI_SETTINGS.model
+              : parsed?.ai_settings?.model || DEFAULT_AI_SETTINGS.model,
         },
         finance_settings: {
           ...DEFAULT_FINANCE_SETTINGS,

@@ -101,6 +101,8 @@
 - **Files:** `src/services/aiAssistantService.ts` (create + test), `src-tauri/src/lib.rs`, `src/components/ai/AiAssistantDrawer.tsx` (create), `src/features/settings/SettingsView.tsx`.
 - Disabled by default; supports local Ollama or OpenAI-compatible BYOK endpoints to extract tasks from notes, split a large task into subtasks, and draft weekly executive summaries.
 
+**Reconciliation (2026-11-30):** The original drawer-sized F4 scope has been superseded by the full assistant workspace in [`../../ai-assistant-roadmap.md`](../../ai-assistant-roadmap.md): local Ollama and explicit BYOK, conversation history, RAG, short- and long-term memory, citations, task actions with confirmation, and model settings are implemented. AI remains disabled by default. This does not complete Task 17: focused tests, whole-branch review, and release are still open.
+
 ### Task 17: Final Whole-Branch Verification & Code Review
 - Run `npx tsc --noEmit`, `npm test`, `npm run build`, `cargo test`, `cargo check`.
 - Dispatch whole-branch code review and fix any Critical/Important findings via TDD.

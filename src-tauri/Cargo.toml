@@ -1,6 +1,6 @@
 [package]
 name = "dali"
-version = "1.6.1"
+version = "1.7.0"
 description = "Dali - Minimalist Personal Daily Planner"
 authors = ["Dali Team"]
 edition = "2021"
@@ -28,11 +28,13 @@ rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 tauri-plugin-autostart = "2.0.0"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+tokio = { version = "1", features = ["sync", "macros"] }
 url = "2"
 arboard = "3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 base64 = "0.22"
 lopdf = "0.34"
+
 
 
 

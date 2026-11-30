@@ -651,3 +651,149 @@
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
+.aiRuntimeCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.aiRuntimeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.aiRuntimeHeader > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.aiRuntimeHeader strong {
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.aiRuntimeHeader span,
+.aiRuntimeHint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.aiRuntimeResult {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.aiRuntimeReady {
+  color: var(--success, #24855b);
+  background: color-mix(in srgb, var(--success, #24855b) 9%, transparent);
+}
+
+.aiRuntimeWarning {
+  color: var(--warning, #a46a15);
+  background: color-mix(in srgb, var(--warning, #d39a38) 10%, transparent);
+}
+
+.aiRuntimeResult code,
+.aiRuntimeHint code {
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: var(--text-primary);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.aiModelControls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.aiModelPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.aiModelPreset {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: var(--surface);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.aiModelPreset small,
+.aiModelHint {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.aiModelPresetActive {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+
+.aiModelHint button {
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.aiSpin {
+  animation: aiSpin 0.8s linear infinite;
+}
+
+.aiSourceList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.aiSourceOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: var(--surface);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.aiSourceOption input { accent-color: var(--accent); }
+.aiSourceOption:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--text-primary); }
+
+@keyframes aiSpin {
+  to { transform: rotate(360deg); }
+}
+

@@ -24,11 +24,13 @@ import styles from './CapturesView.module.css';
 
 interface CapturesViewProps {
   embeddedProjectId?: string;
+  openCaptureId?: string | null;
+  onCaptureOpened?: () => void;
 }
 
 const projectRepo = new LocalProjectRepository();
 
-export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId }) => {
+export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId, openCaptureId, onCaptureOpened }) => {
   const { setFeedback } = useTasks();
   const [captures, setCaptures] = useState<ScreenCaptureItem[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -93,6 +95,18 @@ export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId })
       }
     }
   }, [captures, imageCache]);
+
+  useEffect(() => {
+    if (!openCaptureId) return;
+    const item = captures.find((capture) => capture.id === openCaptureId);
+    if (!item) return;
+    setSelectedProjectFilter('all');
+    setSelectedSection('all');
+    setSearch('');
+    setLightboxOcrText(null);
+    setLightboxItem(item);
+    onCaptureOpened?.();
+  }, [openCaptureId, captures, onCaptureOpened]);
 
   const projectsById = useMemo(() => {
     const map: Record<string, Project> = {};

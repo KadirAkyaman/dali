@@ -1,4 +1,5 @@
 mod activity_tracker;
+mod ai_storage;
 mod clipboard_capture;
 mod db;
 mod media;
@@ -7,8 +8,9 @@ mod pdf_ocr;
 use chrono::{Local, Timelike};
 use db::{DbFullState, DbState, MigrationPayload, SnapshotInfo, TaskMutation, TaskRecord};
 use rusqlite::Connection;
+use std::collections::HashMap;
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -23,6 +25,33 @@ use tauri_plugin_notification::NotificationExt;
 
 struct PinLockState(Mutex<bool>);
 struct ActiveShortcutState(Mutex<(String, bool)>);
+struct AiChatCancellationState(Mutex<HashMap<String, Arc<tokio::sync::Notify>>>);
+
+struct AiChatCancelGuard {
+    app: AppHandle,
+    request_id: String,
+}
+
+impl Drop for AiChatCancelGuard {
+    fn drop(&mut self) {
+        if let Some(state) = self.app.try_state::<AiChatCancellationState>() {
+            if let Ok(mut requests) = state.0.lock() {
+                requests.remove(&self.request_id);
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn ai_cancel_chat(app: AppHandle, request_id: String) {
+    if let Some(state) = app.try_state::<AiChatCancellationState>() {
+        if let Ok(requests) = state.0.lock() {
+            if let Some(notify) = requests.get(&request_id) {
+                notify.notify_one();
+            }
+        }
+    }
+}
 
 fn is_pin_locked(app: &AppHandle) -> bool {
     app.try_state::<PinLockState>()
@@ -153,20 +182,24 @@ async fn open_widget_window(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    let win = WebviewWindowBuilder::new(&app, "widget", WebviewUrl::App("index.html?mode=widget".into()))
-        .title("Dali Mini Widget")
-        .inner_size(340.0, 520.0)
-        .center()
-        .decorations(false)
-        .transparent(true)
-        .background_color(Color(0, 0, 0, 0))
-        .shadow(false)
-        .resizable(true)
-        .always_on_top(true)
-        .visible(true)
-        .focused(true)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let win = WebviewWindowBuilder::new(
+        &app,
+        "widget",
+        WebviewUrl::App("index.html?mode=widget".into()),
+    )
+    .title("Dali Mini Widget")
+    .inner_size(340.0, 520.0)
+    .center()
+    .decorations(false)
+    .transparent(true)
+    .background_color(Color(0, 0, 0, 0))
+    .shadow(false)
+    .resizable(true)
+    .always_on_top(true)
+    .visible(true)
+    .focused(true)
+    .build()
+    .map_err(|e| e.to_string())?;
 
     let win_for_events = win.clone();
     win.on_window_event(move |event| {
@@ -450,13 +483,8 @@ fn exit_capture_overlay(window: Window, was_maximized: bool) -> Result<(), Strin
 }
 
 fn build_tray_menu(app: &AppHandle, conn: &Connection) -> Result<Menu<tauri::Wry>, tauri::Error> {
-    let quick_add_item = MenuItem::with_id(
-        app,
-        "quick_add",
-        "⚡ Hızlı Görev Ekle",
-        true,
-        None::<&str>,
-    )?;
+    let quick_add_item =
+        MenuItem::with_id(app, "quick_add", "⚡ Hızlı Görev Ekle", true, None::<&str>)?;
     let widget_item = MenuItem::with_id(
         app,
         "toggle_widget",
@@ -534,24 +562,40 @@ fn refresh_tray_from_db(app: &AppHandle) {
             .into_iter()
             .filter(|t| t.scheduled_date.as_deref() == Some(&today))
             .collect();
-        let pending = today_tasks.iter().filter(|t| t.status != "completed").count();
-        let completed = today_tasks.iter().filter(|t| t.status == "completed").count();
+        let pending = today_tasks
+            .iter()
+            .filter(|t| t.status != "completed")
+            .count();
+        let completed = today_tasks
+            .iter()
+            .filter(|t| t.status == "completed")
+            .count();
         let tooltip = if pending == 0 {
             "Dali — Harika! Tüm görevler tamamlandı ✨".to_string()
         } else {
-            format!("Dali — {} bekleyen, {} tamamlanan görev", pending, completed)
+            format!(
+                "Dali — {} bekleyen, {} tamamlanan görev",
+                pending, completed
+            )
         };
         let _ = tray.set_tooltip(Some(tooltip));
     }
 }
 
 #[tauri::command]
-fn update_tray_status(app: AppHandle, pending_count: usize, completed_count: usize) -> Result<(), String> {
+fn update_tray_status(
+    app: AppHandle,
+    pending_count: usize,
+    completed_count: usize,
+) -> Result<(), String> {
     if let Some(tray) = app.tray_by_id("main_tray") {
         let tooltip = if pending_count == 0 {
             "Dali — Harika! Tüm görevler tamamlandı ✨".to_string()
         } else {
-            format!("Dali — {} bekleyen, {} tamamlanan görev", pending_count, completed_count)
+            format!(
+                "Dali — {} bekleyen, {} tamamlanan görev",
+                pending_count, completed_count
+            )
         };
         let _ = tray.set_tooltip(Some(tooltip));
     }
@@ -877,46 +921,62 @@ fn spawn_background_reminder_loop(app: AppHandle) {
     });
 }
 
+fn validate_ai_endpoint(provider: &str, endpoint: &str) -> Result<String, String> {
+    if provider != "ollama" && provider != "openai_compatible" {
+        return Err("Desteklenmeyen AI sağlayıcısı.".to_string());
+    }
+    let endpoint = endpoint.trim().trim_end_matches('/');
+    let parsed = url::Url::parse(endpoint)
+        .map_err(|_| "Geçersiz AI uç nokta URL adresi.".to_string())?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("Güvenlik: Uç nokta URL içinde kimlik bilgisi kullanılamaz.".to_string());
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err("Güvenlik: AI uç noktasında sorgu parametresi veya fragment kullanılamaz.".to_string());
+    }
+    let host = parsed.host_str().unwrap_or_default();
+    let local_host = host.eq_ignore_ascii_case("localhost")
+        || host.trim_start_matches('[').trim_end_matches(']')
+            .parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    let local_http = parsed.scheme() == "http" && local_host;
+    if provider == "ollama" && !local_http {
+        return Err("Güvenlik: Ollama sohbet verileri yalnızca bu cihazdaki localhost servisine gönderilir.".to_string());
+    }
+    if !local_http && parsed.scheme() != "https" {
+        return Err("Güvenlik: Uzak AI uç noktaları için HTTPS kullanılmalı.".to_string());
+    }
+    Ok(endpoint.to_string())
+}
+
 #[tauri::command]
 async fn ai_chat_completion(
     provider: String,
     endpoint: String,
     model: String,
     api_key: Option<String>,
+    thinking_enabled: Option<bool>,
+    context_window: Option<u32>,
+    keep_alive: Option<String>,
     messages: Vec<serde_json::Value>,
 ) -> Result<String, String> {
-    let trimmed_endpoint = endpoint.trim().trim_end_matches('/');
-    let parsed_url = url::Url::parse(trimmed_endpoint)
-        .map_err(|_| "Geçersiz AI uç nokta URL adresi.".to_string())?;
-
-    if !parsed_url.username().is_empty() || parsed_url.password().is_some() {
-        return Err("Güvenlik: Uç nokta URL içinde kimlik bilgisi kullanılamaz.".to_string());
-    }
-
-    let is_https = parsed_url.scheme() == "https";
-    let is_local_http = parsed_url.scheme() == "http"
-        && matches!(
-            parsed_url.host_str(),
-            Some("localhost") | Some("127.0.0.1") | Some("::1") | Some("[::1]")
-        );
-
-    if !is_local_http && !is_https {
-        return Err(
-            "Güvenlik: Yalnızca yerel localhost HTTP veya HTTPS uç noktalarına izin verilir."
-                .to_string(),
-        );
-    }
+    let trimmed_endpoint = validate_ai_endpoint(&provider, &endpoint)?;
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(45))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|e| format!("HTTP istemcisi başlatılamadı: {}", e))?;
+        .map_err(|_| "AI HTTP istemcisi başlatılamadı.".to_string())?;
 
     if provider == "ollama" {
         let url = format!("{}/api/chat", trimmed_endpoint);
         let payload = serde_json::json!({
             "model": model,
             "messages": messages,
+            "think": thinking_enabled.unwrap_or(true),
+            "keep_alive": match keep_alive.as_deref() { Some("0") => "0", Some("30s") => "30s", _ => "2m" },
+            "options": {
+                "num_ctx": context_window.unwrap_or(8192).clamp(2048, 32768)
+            },
             "stream": false
         });
         let resp = client
@@ -924,13 +984,13 @@ async fn ai_chat_completion(
             .json(&payload)
             .send()
             .await
-            .map_err(|e| format!("Ollama bağlantı hatası: {}", e))?
+            .map_err(|_| "Ollama bağlantısı başarısız. Yerel servisin çalıştığını kontrol et.".to_string())?
             .error_for_status()
-            .map_err(|e| format!("Ollama yanıt hatası: {}", e))?;
+            .map_err(|e| format!("Ollama isteği başarısız (HTTP {}).", e.status().map_or("bilinmiyor".to_string(), |status| status.as_u16().to_string())))?;
         let data: serde_json::Value = resp
             .json()
             .await
-            .map_err(|e| format!("Ollama JSON ayrıştırma hatası: {}", e))?;
+            .map_err(|_| "Ollama yanıtı okunamadı; sunucu beklenen biçimde yanıt vermedi.".to_string())?;
         let text = data["message"]["content"]
             .as_str()
             .or_else(|| data["response"].as_str())
@@ -956,18 +1016,278 @@ async fn ai_chat_completion(
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("AI API bağlantı hatası: {}", e))?
+        .map_err(|_| "AI sağlayıcısına bağlanılamadı. Uç nokta ve ağ bağlantısını kontrol et.".to_string())?
         .error_for_status()
-        .map_err(|e| format!("AI API yanıt hatası: {}", e))?;
+        .map_err(|e| format!("AI sağlayıcı isteği başarısız (HTTP {}). API ayarlarını kontrol et.", e.status().map_or("bilinmiyor".to_string(), |status| status.as_u16().to_string())))?;
     let data: serde_json::Value = resp
         .json()
         .await
-        .map_err(|e| format!("AI API JSON ayrıştırma hatası: {}", e))?;
+        .map_err(|_| "AI sağlayıcı yanıtı okunamadı; sunucu beklenen biçimde yanıt vermedi.".to_string())?;
     let text = data["choices"][0]["message"]["content"]
         .as_str()
         .unwrap_or("")
         .to_string();
     Ok(text)
+}
+
+#[tauri::command]
+async fn ai_chat_stream(
+    app: AppHandle,
+    request_id: String,
+    provider: String,
+    endpoint: String,
+    model: String,
+    api_key: Option<String>,
+    thinking_enabled: Option<bool>,
+    context_window: Option<u32>,
+    keep_alive: Option<String>,
+    messages: Vec<serde_json::Value>,
+) -> Result<(), String> {
+    let trimmed_endpoint = validate_ai_endpoint(&provider, &endpoint)?;
+
+    let cancellation = Arc::new(tokio::sync::Notify::new());
+    let cancel_state = app
+        .try_state::<AiChatCancellationState>()
+        .ok_or_else(|| "AI iptal durumu başlatılmadı.".to_string())?;
+    cancel_state
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(request_id.clone(), cancellation.clone());
+    let _cancel_guard = AiChatCancelGuard {
+        app: app.clone(),
+        request_id: request_id.clone(),
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(300))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "AI HTTP istemcisi başlatılamadı.".to_string())?;
+    let mut buffer = Vec::<u8>::new();
+
+    if provider == "ollama" {
+        let response = tokio::select! {
+            _ = cancellation.notified() => return Ok(()),
+            result = client
+            .post(format!("{trimmed_endpoint}/api/chat"))
+            .json(&serde_json::json!({
+                "model": model,
+                "messages": messages,
+                "think": thinking_enabled.unwrap_or(true),
+                "keep_alive": match keep_alive.as_deref() { Some("0") => "0", Some("30s") => "30s", _ => "2m" },
+                "options": { "num_ctx": context_window.unwrap_or(8192).clamp(2048, 32768) },
+                "stream": true
+            }))
+            .send() => result.map_err(|_| "Ollama bağlantısı başarısız. Yerel servisin çalıştığını kontrol et.".to_string())?,
+        }
+            .error_for_status()
+            .map_err(|e| format!("Ollama isteği başarısız (HTTP {}).", e.status().map_or("bilinmiyor".to_string(), |status| status.as_u16().to_string())))?;
+        let mut response = response;
+        loop {
+            let next_chunk = tokio::select! {
+                _ = cancellation.notified() => return Ok(()),
+                result = response.chunk() => result.map_err(|_| "Ollama yanıt akışı kesildi.".to_string())?,
+            };
+            let Some(chunk) = next_chunk else { break };
+            buffer.extend_from_slice(&chunk);
+            while let Some(newline) = buffer.iter().position(|byte| *byte == b'\n') {
+                let line: Vec<u8> = buffer.drain(..=newline).collect();
+                let Ok(line) = std::str::from_utf8(&line) else {
+                    continue;
+                };
+                let Ok(data) = serde_json::from_str::<serde_json::Value>(line.trim()) else {
+                    continue;
+                };
+                let content = data["message"]["content"].as_str().unwrap_or_default();
+                if !content.is_empty() {
+                    app.emit(
+                        "dali://ai-chat-chunk",
+                        serde_json::json!({ "request_id": request_id.clone(), "content": content }),
+                    )
+                    .map_err(|e| format!("AI yanıtı arayüze aktarılamadı: {e}"))?;
+                }
+                if data["done"].as_bool() == Some(true) {
+                    return Ok(());
+                }
+            }
+        }
+    } else {
+        let url = if trimmed_endpoint.ends_with("/v1") {
+            format!("{trimmed_endpoint}/chat/completions")
+        } else {
+            format!("{trimmed_endpoint}/v1/chat/completions")
+        };
+        let mut request = client.post(url).json(&serde_json::json!({
+            "model": model,
+            "messages": messages,
+            "temperature": 0.3,
+            "stream": true
+        }));
+        if let Some(key) = api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|key| !key.is_empty())
+        {
+            request = request.bearer_auth(key);
+        }
+        let response = tokio::select! {
+            _ = cancellation.notified() => return Ok(()),
+            result = request.send() => result.map_err(|_| "AI sağlayıcısına bağlanılamadı. Uç nokta ve ağ bağlantısını kontrol et.".to_string())?,
+        }
+            .error_for_status()
+            .map_err(|e| format!("AI sağlayıcı isteği başarısız (HTTP {}). API ayarlarını kontrol et.", e.status().map_or("bilinmiyor".to_string(), |status| status.as_u16().to_string())))?;
+        let mut response = response;
+        loop {
+            let next_chunk = tokio::select! {
+                _ = cancellation.notified() => return Ok(()),
+                result = response.chunk() => result.map_err(|_| "AI sağlayıcı yanıt akışı kesildi.".to_string())?,
+            };
+            let Some(chunk) = next_chunk else { break };
+            buffer.extend_from_slice(&chunk);
+            while let Some(newline) = buffer.iter().position(|byte| *byte == b'\n') {
+                let line: Vec<u8> = buffer.drain(..=newline).collect();
+                let Ok(line) = std::str::from_utf8(&line) else {
+                    continue;
+                };
+                let line = line.trim();
+                let Some(data_line) = line.strip_prefix("data:") else {
+                    continue;
+                };
+                let data_line = data_line.trim();
+                if data_line == "[DONE]" {
+                    return Ok(());
+                }
+                let Ok(data) = serde_json::from_str::<serde_json::Value>(data_line) else {
+                    continue;
+                };
+                let content = data["choices"][0]["delta"]["content"]
+                    .as_str()
+                    .unwrap_or_default();
+                if !content.is_empty() {
+                    app.emit(
+                        "dali://ai-chat-chunk",
+                        serde_json::json!({ "request_id": request_id.clone(), "content": content }),
+                    )
+                    .map_err(|e| format!("AI yanıtı arayüze aktarılamadı: {e}"))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+struct AiOllamaStatus {
+    available: bool,
+    model_installed: bool,
+    embedding_model_installed: bool,
+    models: Vec<String>,
+    error: Option<String>,
+}
+
+#[tauri::command]
+async fn ai_ollama_status(
+    endpoint: String,
+    model: String,
+    embedding_model: Option<String>,
+) -> AiOllamaStatus {
+    let endpoint = endpoint.trim().trim_end_matches('/');
+    let parsed = match url::Url::parse(endpoint) {
+        Ok(url) => url,
+        Err(_) => {
+            return AiOllamaStatus {
+                available: false,
+                model_installed: false,
+                embedding_model_installed: false,
+                models: Vec::new(),
+                error: Some("Ollama adresi geçerli değil.".to_string()),
+            }
+        }
+    };
+    let is_loopback = parsed.scheme() == "http"
+        && matches!(
+            parsed.host_str(),
+            Some("localhost") | Some("127.0.0.1") | Some("::1")
+        );
+    if !is_loopback {
+        return AiOllamaStatus {
+            available: false,
+            model_installed: false,
+            embedding_model_installed: false,
+            models: Vec::new(),
+            error: Some("Yerel Ollama için localhost adresi kullanılmalı.".to_string()),
+        };
+    }
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiOllamaStatus {
+                available: false,
+                model_installed: false,
+                embedding_model_installed: false,
+                models: Vec::new(),
+                error: Some("Ollama bağlantı istemcisi başlatılamadı.".to_string()),
+            }
+        }
+    };
+    let response = match client.get(format!("{endpoint}/api/tags")).send().await {
+        Ok(response) if response.status().is_success() => response,
+        _ => {
+            return AiOllamaStatus {
+                available: false,
+                model_installed: false,
+                embedding_model_installed: false,
+                models: Vec::new(),
+                error: Some("Ollama çalışmıyor. Ollama'yı başlatıp tekrar kontrol et.".to_string()),
+            }
+        }
+    };
+    let data: serde_json::Value = match response.json().await {
+        Ok(data) => data,
+        Err(_) => {
+            return AiOllamaStatus {
+                available: false,
+                model_installed: false,
+                embedding_model_installed: false,
+                models: Vec::new(),
+                error: Some("Ollama model listesi okunamadı.".to_string()),
+            }
+        }
+    };
+    let mut models: Vec<String> = data["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            entry["name"]
+                .as_str()
+                .or_else(|| entry["model"].as_str())
+                .map(str::to_string)
+        })
+        .collect();
+    models.sort();
+    let is_installed = |name: &str| {
+        models
+            .iter()
+            .any(|installed| installed == name || installed == &format!("{name}:latest"))
+    };
+    let model_installed = is_installed(&model);
+    let embedding_model_installed = embedding_model
+        .as_deref()
+        .map(is_installed)
+        .unwrap_or(false);
+    AiOllamaStatus {
+        available: true,
+        model_installed,
+        embedding_model_installed,
+        models,
+        error: None,
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -985,8 +1305,10 @@ pub fn run() {
                             focus_main_window(app);
                             return;
                         }
-                        let clip_sc: Result<tauri_plugin_global_shortcut::Shortcut, _> = "Ctrl+Shift+V".parse();
-                        let cap_sc: Result<tauri_plugin_global_shortcut::Shortcut, _> = "Ctrl+P".parse();
+                        let clip_sc: Result<tauri_plugin_global_shortcut::Shortcut, _> =
+                            "Ctrl+Shift+V".parse();
+                        let cap_sc: Result<tauri_plugin_global_shortcut::Shortcut, _> =
+                            "Ctrl+P".parse();
 
                         if clip_sc.map(|s| s == *shortcut).unwrap_or(false) {
                             if let Some(cw) = app.get_webview_window("clipboard") {
@@ -1041,8 +1363,15 @@ pub fn run() {
                 .as_ref()
                 .and_then(|s| s.settings.as_ref())
                 .map(|v| {
-                    let enabled = v.get("pin_lock_enabled").and_then(|b| b.as_bool()).unwrap_or(false);
-                    let has_hash = v.get("pin_hash").and_then(|h| h.as_str()).map(|s| !s.is_empty()).unwrap_or(false);
+                    let enabled = v
+                        .get("pin_lock_enabled")
+                        .and_then(|b| b.as_bool())
+                        .unwrap_or(false);
+                    let has_hash = v
+                        .get("pin_hash")
+                        .and_then(|h| h.as_str())
+                        .map(|s| !s.is_empty())
+                        .unwrap_or(false);
                     enabled && has_hash
                 })
                 .unwrap_or(false);
@@ -1064,9 +1393,13 @@ pub fn run() {
                 snapshots_dir,
             });
             app.manage(PinLockState(Mutex::new(initial_locked)));
+            app.manage(AiChatCancellationState(Mutex::new(HashMap::new())));
 
             let mut active_shortcut = initial_shortcut.clone();
-            let mut shortcut_registered = app.global_shortcut().register(initial_shortcut.as_str()).is_ok();
+            let mut shortcut_registered = app
+                .global_shortcut()
+                .register(initial_shortcut.as_str())
+                .is_ok();
             if !shortcut_registered && initial_shortcut != "Ctrl+Space" {
                 shortcut_registered = app.global_shortcut().register("Ctrl+Space").is_ok();
                 if shortcut_registered {
@@ -1075,7 +1408,10 @@ pub fn run() {
             }
             let _ = app.global_shortcut().register("Ctrl+Shift+V");
             let _ = app.global_shortcut().register("Ctrl+P");
-            app.manage(ActiveShortcutState(Mutex::new((active_shortcut, shortcut_registered))));
+            app.manage(ActiveShortcutState(Mutex::new((
+                active_shortcut,
+                shortcut_registered,
+            ))));
 
             let tray_icon = tauri::include_image!("icons/128x128@2x.png");
             let _tray = TrayIconBuilder::with_id("main_tray")
@@ -1252,6 +1588,27 @@ pub fn run() {
             autostart_is_enabled,
             set_pin_locked,
             ai_chat_completion,
+            ai_chat_stream,
+            ai_cancel_chat,
+            ai_ollama_status,
+            ai_storage::ai_list_conversations,
+            ai_storage::ai_search_conversations,
+            ai_storage::ai_create_conversation,
+            ai_storage::ai_update_conversation_summary,
+            ai_storage::ai_rename_conversation,
+            ai_storage::ai_delete_conversation,
+            ai_storage::ai_list_messages,
+            ai_storage::ai_save_message,
+            ai_storage::ai_reindex_documents,
+            ai_storage::ai_index_stats,
+            ai_storage::ai_clear_search_index,
+            ai_storage::ai_search_context,
+            ai_storage::ai_list_memories,
+            ai_storage::ai_save_memory,
+            ai_storage::ai_delete_memory,
+            ai_storage::ai_index_memory,
+            ai_storage::ai_reindex_memories,
+            ai_storage::ai_import_backup_state,
             media::check_media_tools,
             media::install_media_tools,
             media::inspect_media_url,

@@ -211,3 +211,50 @@ CREATE TABLE IF NOT EXISTS app_settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS ai_conversations (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT 'Yeni sohbet',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  summary_message_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS ai_messages (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  sources_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_messages_conversation_created
+  ON ai_messages(conversation_id, created_at);
+
+CREATE TABLE IF NOT EXISTS ai_documents (
+  id TEXT PRIMARY KEY,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  embedding_json TEXT NOT NULL,
+  embedding_model TEXT NOT NULL DEFAULT '',
+  UNIQUE(source_type, source_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_documents_source_type
+  ON ai_documents(source_type);
+
+CREATE TABLE IF NOT EXISTS ai_memories (
+  id TEXT PRIMARY KEY,
+  content TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'user',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_memories_updated
+  ON ai_memories(updated_at DESC);

@@ -189,6 +189,10 @@ export function persistCollection(storageKey: StorageCollectionKey, data: unknow
     localStorage.setItem(storageKey, serialized);
   }
 
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('dali:collection-persisted', { detail: { storageKey } }));
+  }
+
   if (isHydrating || !activeTransport) {
     return;
   }
@@ -220,6 +224,7 @@ export async function restoreDbSnapshot(filename: string): Promise<void> {
   if (!isTauri()) return;
   const state = await invoke<DbFullState>('db_restore_snapshot', { filename });
   hydrateFromFullState(state);
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('dali:ai-storage-restored'));
 }
 
 export async function syncAutostartSetting(enabled: boolean): Promise<boolean> {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import { Sidebar, ActiveTab } from './Sidebar';
 import { Titlebar } from './Titlebar';
 import { SpecialDayGlobalBanner } from '../specialDays/SpecialDayGlobalBanner';
@@ -12,6 +12,7 @@ interface AppLayoutProps {
   onToggleWidgetMode?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenQuickCapture?: () => void;
+  onAskDali?: () => void;
   focusBadge?: React.ReactNode;
   immersive?: boolean;
   wide?: boolean;
@@ -24,6 +25,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onToggleWidgetMode,
   onOpenCommandPalette,
   onOpenQuickCapture,
+  onAskDali,
   focusBadge,
   immersive = false,
   wide = false,
@@ -84,6 +86,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         <main className={styles.contentWrapper}>
           <div className={styles.content}>
             <SpecialDayGlobalBanner onOpenSpecialDays={() => handleTabChange('special_days')} />
+            {onAskDali && ['today', 'calendar', 'projects', 'clients', 'notes', 'clipboard', 'captures'].includes(activeTab) && (
+              <div className={styles.assistantActionRow}>
+                <button type="button" className={styles.assistantAction} onClick={onAskDali}>
+                  <Sparkles size={14} /> Dali’ye bu bölüm hakkında sor
+                </button>
+              </div>
+            )}
             <div key={activeTab} className={styles.viewStage}>
               {children}
             </div>

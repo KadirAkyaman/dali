@@ -481,6 +481,10 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "recurrence_rules", "priority", "TEXT")?;
     ensure_column(conn, "recurrence_rules", "icon", "TEXT")?;
     ensure_column(conn, "recurrence_rules", "estimated_minutes", "INTEGER")?;
+    ensure_column(conn, "ai_messages", "sources_json", "TEXT NOT NULL DEFAULT '[]'")?;
+    ensure_column(conn, "ai_conversations", "summary", "TEXT NOT NULL DEFAULT ''")?;
+    ensure_column(conn, "ai_conversations", "summary_message_count", "INTEGER NOT NULL DEFAULT 0")?;
+    ensure_column(conn, "ai_documents", "embedding_model", "TEXT NOT NULL DEFAULT ''")?;
 
     if version < 1 {
         conn.pragma_update(None, "user_version", CURRENT_SCHEMA_VERSION)

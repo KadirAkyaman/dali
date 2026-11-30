@@ -27,6 +27,8 @@ import styles from './ClipboardView.module.css';
 interface ClipboardViewProps {
   compact?: boolean;
   onCloseWindow?: () => void;
+  openEntryId?: string | null;
+  onEntryOpened?: () => void;
 }
 
 type FilterKind = 'all' | 'text' | 'image' | 'pinned';
@@ -40,7 +42,7 @@ function formatRelativeTime(iso: string): string {
   }
 }
 
-export const ClipboardView: React.FC<ClipboardViewProps> = ({ compact = false, onCloseWindow }) => {
+export const ClipboardView: React.FC<ClipboardViewProps> = ({ compact = false, onCloseWindow, openEntryId, onEntryOpened }) => {
   const { addTask, todayStr, setFeedback } = useTasks();
   const [entries, setEntries] = useState<ClipboardEntry[]>([]);
   const [filter, setFilter] = useState<FilterKind>('all');
@@ -96,6 +98,22 @@ export const ClipboardView: React.FC<ClipboardViewProps> = ({ compact = false, o
       }
     }
   }, [entries, imageCache]);
+
+  useEffect(() => {
+    if (!openEntryId) return;
+    const item = entries.find((entry) => entry.id === openEntryId);
+    if (!item) return;
+    setFilter('all');
+    setSearch('');
+    if (item.kind === 'image') {
+      const src = imageCache[item.id];
+      if (!src) return;
+      setPreviewImage({ src, title: `Pano görseli (${item.width || '?'}×${item.height || '?'})` });
+    } else {
+      setExpandedEntry(item);
+    }
+    onEntryOpened?.();
+  }, [openEntryId, entries, imageCache, onEntryOpened]);
 
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();

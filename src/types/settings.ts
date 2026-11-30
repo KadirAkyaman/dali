@@ -56,15 +56,31 @@ export interface AiAssistantSettings {
   provider: 'ollama' | 'openai_compatible';
   endpoint: string;
   model: string;
+  quick_model?: string;
+  model_keep_alive?: string;
   api_key?: string;
+  thinking_enabled?: boolean;
+  context_window?: number;
+  embedding_model?: string;
+  index_scopes?: string[];
+  auto_index_enabled?: boolean;
+  index_retention_days?: 0 | 30 | 90 | 365;
 }
 
 export const DEFAULT_AI_SETTINGS: AiAssistantSettings = {
   enabled: false,
   provider: 'ollama',
   endpoint: 'http://localhost:11434',
-  model: 'llama3.1:8b',
+  model: 'qwen3.5:9b-q4_K_M',
+  quick_model: 'qwen3.5:4b',
+  model_keep_alive: '2m',
   api_key: '',
+  thinking_enabled: true,
+  context_window: 8192,
+  embedding_model: 'bge-m3',
+  auto_index_enabled: false,
+  index_retention_days: 0,
+  index_scopes: ['tasks', 'projects', 'calendar', 'notes', 'habits', 'routines', 'focus', 'finance', 'clipboard', 'captures', 'activity'],
 };
 
 export interface AppSettings {
@@ -73,6 +89,7 @@ export interface AppSettings {
   rollover_time: string; // e.g., "00:00"
   move_completed_to_bottom: boolean;
   notifications_enabled: boolean;
+  ai_proactive_receivables_enabled: boolean;
   quiet_hours_enabled: boolean;
   quiet_hours_start: string; // "22:00"
   quiet_hours_end: string; // "08:00"
@@ -107,6 +124,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   rollover_time: '00:00',
   move_completed_to_bottom: true,
   notifications_enabled: true,
+  ai_proactive_receivables_enabled: false,
   quiet_hours_enabled: false,
   quiet_hours_start: '22:00',
   quiet_hours_end: '08:00',

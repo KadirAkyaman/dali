@@ -35,8 +35,9 @@ import {
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { useTheme } from '../../app/providers/ThemeProvider';
 import { useTasks } from '../../app/providers/TaskProvider';
-import { ThemeMode, OptionalModuleKey, DEFAULT_ENABLED_MODULES, DEFAULT_AI_SETTINGS } from '../../types/settings';
+import { ThemeMode, OptionalModuleKey, DEFAULT_ENABLED_MODULES, DEFAULT_AI_SETTINGS, AiAssistantSettings } from '../../types/settings';
 import { UpdaterService, UpdateStatus } from '../../services/updaterService';
+import { getOllamaRuntimeStatus, OllamaRuntimeStatus } from '../../services/aiAssistantService';
 import { NotificationService } from '../../services/notificationService';
 import { useDialog } from '../../app/providers/DialogProvider';
 import { Modal } from '../../components/ui/Modal';
@@ -103,6 +104,108 @@ const MODULE_ITEMS: {
   { key: 'analytics', label: 'İstatistikler', desc: 'Verimlilik ve odak analizleri', icon: BarChart3 },
 ];
 
+const AI_INDEX_SCOPES = [
+  { id: 'tasks', label: 'Görevler ve günlük akış' },
+  { id: 'projects', label: 'Projeler ve kilometre taşları' },
+  { id: 'calendar', label: 'Takvim, özel günler ve tekrarlar' },
+  { id: 'notes', label: 'Notlar' },
+  { id: 'habits', label: 'Alışkanlıklar' },
+  { id: 'routines', label: 'Haftalık rutinler' },
+  { id: 'focus', label: 'Odak oturumları' },
+  { id: 'finance', label: 'Kurumlar, gelirler, giderler ve alacaklar' },
+  { id: 'clipboard', label: 'Pano geçmişindeki metinler' },
+  { id: 'captures', label: 'Ekran görüntüleri ve OCR ile okunan metinler' },
+  { id: 'activity', label: 'Uygulama kullanım özeti ve pencere başlıkları' },
+];
+
+const AI_CHAT_MODEL_PRESETS = [
+  { model: 'qwen3.5:9b-q4_K_M', label: '9B Q4 · Düşünme açık', detail: '6,6 GB' },
+  { model: 'qwen3.5:4b', label: '4B · Düşünme kapalı', detail: '3,3–4 GB' },
+];
+
+const AiIndexScopeSettings: React.FC<{
+  aiSettings: AiAssistantSettings;
+  onUpdate: (updates: Partial<AiAssistantSettings>) => void;
+  ollamaStatus?: OllamaRuntimeStatus | null;
+  checkingOllama?: boolean;
+  onCheckOllama?: () => void;
+}> = ({ aiSettings, onUpdate, ollamaStatus, checkingOllama, onCheckOllama }) => {
+  const selected = aiSettings.index_scopes ?? DEFAULT_AI_SETTINGS.index_scopes ?? [];
+  return (
+    <div className={styles.aiRuntimeCard}>
+      <div className={styles.aiRuntimeHeader}>
+        <div>
+          <strong>Dali kaynakları · yerel RAG</strong>
+          <span>Aranacak yerel kayıt türlerini seç. Pano ve finansı istediğin zaman dışarıda bırakabilirsin.</span>
+          {aiSettings.provider === 'openai_compatible' && (
+            <span>Sohbet mesajlarınla birlikte eşleşen yerel kayıt parçaları ve kalıcı hafıza bilgileri de yanıt için seçtiğin uzak sağlayıcıya gönderilir.</span>
+          )}
+        </div>
+        {aiSettings.provider === 'openai_compatible' && onCheckOllama && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<RefreshCw size={14} className={checkingOllama ? styles.aiSpin : ''} />}
+            onClick={onCheckOllama}
+            disabled={checkingOllama}
+          >
+            {checkingOllama ? 'Kontrol ediliyor' : 'Yerel RAG bağlantısını kontrol et'}
+          </Button>
+        )}
+      </div>
+      {aiSettings.provider === 'openai_compatible' && ollamaStatus && (
+        <div className={`${styles.aiRuntimeResult} ${ollamaStatus.available && ollamaStatus.embedding_model_installed ? styles.aiRuntimeReady : styles.aiRuntimeWarning}`}>
+          <span>
+            {!ollamaStatus.available
+              ? ollamaStatus.error || 'Yerel Ollama servisine bağlanılamadı.'
+              : ollamaStatus.embedding_model_installed
+                ? `${aiSettings.embedding_model || 'bge-m3'} yerel arama için hazır.`
+                : `${aiSettings.embedding_model || 'bge-m3'} kurulu değil.`}
+          </span>
+          {ollamaStatus.available && !ollamaStatus.embedding_model_installed && <code>ollama pull {aiSettings.embedding_model || 'bge-m3'}</code>}
+        </div>
+      )}
+      <div className={styles.aiSourceList}>
+        {AI_INDEX_SCOPES.map((source) => (
+          <label key={source.id} className={styles.aiSourceOption}>
+            <input
+              type="checkbox"
+              checked={selected.includes(source.id)}
+              onChange={(event) => {
+                const next = event.target.checked
+                  ? [...selected, source.id]
+                  : selected.filter((item) => item !== source.id);
+                onUpdate({ index_scopes: next });
+              }}
+            />
+            <span>{source.label}</span>
+          </label>
+        ))}
+      </div>
+      <div className={styles.aiRuntimeHint}>
+        Hassas geçmişin indeks saklama süresi
+        <select
+          className={styles.textInput}
+          aria-label="AI kişisel indeks saklama süresi"
+          value={aiSettings.index_retention_days ?? 0}
+          onChange={(event) => onUpdate({ index_retention_days: Number(event.target.value) as 0 | 30 | 90 | 365 })}
+        >
+          <option value={0}>Süresiz · tüm yerel geçmiş</option>
+          <option value={30}>Son 30 gün</option>
+          <option value={90}>Son 90 gün</option>
+          <option value={365}>Son 1 yıl</option>
+        </select>
+        <span>Yalnızca pano, ekran görüntüsü OCR’ı ve uygulama kullanım kayıtlarının arama indeksini etkiler. Kaynak kayıtların kendisi silinmez.</span>
+      </div>
+      <div className={styles.aiRuntimeHint}>
+        Yerel Ollama ve {aiSettings.embedding_model || 'bge-m3'} gereklidir. Seçimleri değiştirdikten sonra Dali Yardımcı’da “Veri dizini”ni yenile; eski indeks yenisi hazır olana kadar korunur.
+      </div>
+    </div>
+  );
+};
+
+const MAX_BACKUP_IMPORT_BYTES = 100 * 1024 * 1024;
+
 export const SettingsView: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>('appearance');
@@ -111,6 +214,8 @@ export const SettingsView: React.FC = () => {
   const [notificationPermission, setNotificationPermission] = useState<string>('default');
   const [shortcutStatus, setShortcutStatus] = useState<{ shortcut: string; registered: boolean } | null>(null);
   const [updateState, setUpdateState] = useState<UpdateStatus>({ status: 'idle' });
+  const [ollamaStatus, setOllamaStatus] = useState<OllamaRuntimeStatus | null>(null);
+  const [checkingOllama, setCheckingOllama] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.10.2';
 
@@ -118,6 +223,33 @@ export const SettingsView: React.FC = () => {
   const [isEncryptModalOpen, setIsEncryptModalOpen] = useState(false);
   const [encryptPass, setEncryptPass] = useState('');
   const [encryptPassConfirm, setEncryptPassConfirm] = useState('');
+
+  const checkOllama = async () => {
+    setCheckingOllama(true);
+    try {
+      setOllamaStatus(
+        await getOllamaRuntimeStatus(
+          settings.ai_settings?.provider === 'ollama'
+            ? settings.ai_settings.endpoint || DEFAULT_AI_SETTINGS.endpoint
+            : DEFAULT_AI_SETTINGS.endpoint,
+          settings.ai_settings?.provider === 'ollama'
+            ? settings.ai_settings.model || DEFAULT_AI_SETTINGS.model
+            : DEFAULT_AI_SETTINGS.model,
+          settings.ai_settings?.embedding_model || DEFAULT_AI_SETTINGS.embedding_model || 'bge-m3'
+        )
+      );
+    } catch (error) {
+      setOllamaStatus({
+        available: false,
+        model_installed: false,
+        models: [],
+        error: error instanceof Error ? error.message : 'Ollama bağlantısı kontrol edilemedi.',
+        embedding_model_installed: false,
+      });
+    } finally {
+      setCheckingOllama(false);
+    }
+  };
   const [pendingEncryptedImport, setPendingEncryptedImport] = useState<string | null>(null);
   const [decryptPass, setDecryptPass] = useState('');
   const [cryptoBusy, setCryptoBusy] = useState(false);
@@ -289,7 +421,7 @@ export const SettingsView: React.FC = () => {
     }
     setCryptoBusy(true);
     try {
-      const plaintext = await exportData();
+      const plaintext = await exportData({ includeSecrets: true });
       const encrypted = await encryptBackup(plaintext, encryptPass);
       const blob = new Blob([encrypted], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -312,6 +444,14 @@ export const SettingsView: React.FC = () => {
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_BACKUP_IMPORT_BYTES) {
+      void showAlert({
+        title: 'Yedek dosyası çok büyük',
+        message: 'Bellek kullanımını korumak için 100 MB üzerindeki yedekler içe aktarılamaz.',
+      });
+      e.target.value = '';
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = async (event) => {
@@ -896,6 +1036,24 @@ export const SettingsView: React.FC = () => {
           </button>
         </div>
 
+        <div className={styles.row}>
+          <div className={styles.labelCol}>
+            <span className={styles.label}>Dali Yardımcı · Geciken Tahsilat Uyarıları</span>
+            <span className={styles.description}>
+              Ödeme aralığı geçen kurumları bildirimle hatırlatır. Her kurum ve ay için bildirim bir kez gönderilir; sessiz saatler ve ana bildirim ayarı geçerlidir.
+            </span>
+          </div>
+          <button
+            type="button"
+            className={`${styles.toggleSwitch} ${settings.ai_proactive_receivables_enabled ? styles.toggleSwitchChecked : ''}`}
+            onClick={() => updateSettings({ ai_proactive_receivables_enabled: !settings.ai_proactive_receivables_enabled })}
+            disabled={!settings.notifications_enabled}
+            aria-label="Dali Yardımcı geciken tahsilat uyarılarını aç veya kapat"
+          >
+            <div className={styles.toggleThumb} />
+          </button>
+        </div>
+
         {settings.quiet_hours_enabled && (
           <div className={styles.row}>
             <div className={styles.labelCol}>
@@ -1144,7 +1302,7 @@ export const SettingsView: React.FC = () => {
           <div className={styles.labelCol}>
             <span className={styles.label}>AI Yardımcısını Etkinleştir</span>
             <span className={styles.description}>
-              Notlardan görev çıkarma, görev parçalama ve haftalık özet için yerel Ollama veya kendi API anahtarını bağla. Varsayılan olarak kapalıdır ve dışa veri sızdırmaz.
+              Yerel Ollama veriyi bu cihazda tutar. OpenAI uyumlu sağlayıcı seçersen sohbet mesajların, eşleşen Dali kaynakları ve kalıcı hafıza bilgileri o sunucuya iletilir.
             </span>
           </div>
 
@@ -1194,8 +1352,11 @@ export const SettingsView: React.FC = () => {
                             : settings.ai_settings.endpoint,
                       model:
                         provider === 'ollama'
-                          ? 'llama3.1:8b'
-                          : settings.ai_settings.model === 'llama3.1:8b'
+                          ? settings.ai_settings.model === 'gpt-4o-mini'
+                            ? DEFAULT_AI_SETTINGS.model
+                            : settings.ai_settings.model
+                          : settings.ai_settings.model === 'llama3.1:8b' ||
+                              settings.ai_settings.model.startsWith('qwen3.5:')
                             ? 'gpt-4o-mini'
                             : settings.ai_settings.model,
                     },
@@ -1231,28 +1392,201 @@ export const SettingsView: React.FC = () => {
             <div className={styles.row}>
               <div className={styles.labelCol}>
                 <span className={styles.label}>Model Adı</span>
-                <span className={styles.description}>Örn: llama3.1:8b, mistral, gpt-4o-mini</span>
+                <span className={styles.description}>Genel sohbet ve daha güçlü akıl yürütme için ana model.</span>
               </div>
-              <input
-                type="text"
-                aria-label="AI Model Adı"
-                className={styles.textInput}
-                value={settings.ai_settings.model}
-                onChange={(e) =>
-                  updateSettings({
-                    ai_settings: { ...settings.ai_settings, model: e.target.value },
-                  })
-                }
-                placeholder="llama3.1:8b"
-              />
+              <div className={styles.aiModelControls}>
+                <input
+                  type="text"
+                  aria-label="AI Model Adı"
+                  className={styles.textInput}
+                  value={settings.ai_settings.model}
+                  onChange={(e) =>
+                    updateSettings({
+                      ai_settings: { ...settings.ai_settings, model: e.target.value },
+                    })
+                  }
+                  placeholder={settings.ai_settings.provider === 'ollama' ? 'qwen3.5:9b-q4_K_M' : 'gpt-4o-mini'}
+                />
+                {settings.ai_settings.provider === 'ollama' && (
+                  <div className={styles.aiModelPresets} aria-label="Sohbet modeli önerileri">
+                    {AI_CHAT_MODEL_PRESETS.map((preset) => (
+                      <button
+                        key={preset.model}
+                        type="button"
+                        className={`${styles.aiModelPreset} ${settings.ai_settings.model === preset.model ? styles.aiModelPresetActive : ''}`}
+                        onClick={() => void updateSettings({ ai_settings: { ...settings.ai_settings, model: preset.model } })}
+                        title={`ollama pull ${preset.model}`}
+                      >
+                        <span>{preset.label}</span><small>{preset.detail}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
+
+            {settings.ai_settings.provider === 'ollama' && (
+              <div className={styles.row}>
+                <div className={styles.labelCol}>
+                  <span className={styles.label}>Hızlı işlemler modeli</span>
+                  <span className={styles.description}>Görev taslakları, not bölme ve haftalık özetler bu modelle çalışır.</span>
+                </div>
+                <div className={styles.aiModelControls}>
+                  <input
+                    type="text"
+                    aria-label="AI hızlı işlemler modeli"
+                    className={styles.textInput}
+                    value={settings.ai_settings.quick_model || 'qwen3.5:4b'}
+                    onChange={(e) => void updateSettings({ ai_settings: { ...settings.ai_settings, quick_model: e.target.value } })}
+                    placeholder="qwen3.5:4b"
+                  />
+                  <div className={styles.aiModelHint}>Düşünme modu kapalıyken sohbet ve hızlı işlemler bu modeli kullanır: <button type="button" onClick={() => void updateSettings({ ai_settings: { ...settings.ai_settings, quick_model: 'qwen3.5:4b' } })}>Qwen3.5 4B · 3,3–4 GB</button></div>
+                </div>
+              </div>
+            )}
+
+            {settings.ai_settings.provider === 'ollama' && (
+              <>
+                <div className={styles.aiRuntimeCard}>
+                  <div className={styles.aiRuntimeHeader}>
+                    <div>
+                      <strong>Yerel model bağlantısı</strong>
+                      <span>Kontrol yalnızca seçili localhost Ollama adresine istek gönderir.</span>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<RefreshCw size={14} className={checkingOllama ? styles.aiSpin : ''} />}
+                      onClick={checkOllama}
+                      disabled={checkingOllama}
+                    >
+                      {checkingOllama ? 'Kontrol ediliyor' : 'Bağlantıyı kontrol et'}
+                    </Button>
+                  </div>
+                  {ollamaStatus && (
+                    <div
+                      className={`${styles.aiRuntimeResult} ${
+                        ollamaStatus.available && ollamaStatus.model_installed
+                          ? styles.aiRuntimeReady
+                          : styles.aiRuntimeWarning
+                      }`}
+                    >
+                      <span>
+                        {ollamaStatus.available
+                          ? ollamaStatus.model_installed
+                            ? `${settings.ai_settings.model} hazır · ${ollamaStatus.models.length} model bulundu`
+                            : `Ollama çalışıyor · ${settings.ai_settings.model} kurulu değil`
+                          : ollamaStatus.error || 'Ollama çalışmıyor'}
+                      </span>
+                      {ollamaStatus.available && !ollamaStatus.model_installed && (
+                        <code>ollama pull {settings.ai_settings.model}</code>
+                      )}
+                      {ollamaStatus.available && (
+                        <span>
+                          {ollamaStatus.embedding_model_installed
+                            ? `${settings.ai_settings.embedding_model || 'bge-m3'} anlamsal arama için hazır`
+                            : `${settings.ai_settings.embedding_model || 'bge-m3'} arama modeli kurulu değil`}
+                        </span>
+                      )}
+                      {ollamaStatus.available && settings.ai_settings.provider === 'ollama' && (
+                        <span>
+                          {(settings.ai_settings.quick_model || 'qwen3.5:4b') === settings.ai_settings.model
+                            ? 'Hızlı işlemler ana sohbet modeliyle çalışıyor.'
+                            : ollamaStatus.models.includes(settings.ai_settings.quick_model || 'qwen3.5:4b')
+                              ? `${settings.ai_settings.quick_model || 'qwen3.5:4b'} hızlı işlemler için hazır`
+                              : `Hızlı işlemler modeli ${settings.ai_settings.quick_model || 'qwen3.5:4b'} kurulu değil`}
+                        </span>
+                      )}
+                      {ollamaStatus.available && settings.ai_settings.provider === 'ollama'
+                        && (settings.ai_settings.quick_model || 'qwen3.5:4b') !== settings.ai_settings.model
+                        && !ollamaStatus.models.includes(settings.ai_settings.quick_model || 'qwen3.5:4b') && (
+                          <code>ollama pull {settings.ai_settings.quick_model || 'qwen3.5:4b'}</code>
+                        )}
+                      {ollamaStatus.available && !ollamaStatus.embedding_model_installed && (
+                        <code>ollama pull {settings.ai_settings.embedding_model || 'bge-m3'}</code>
+                      )}
+                    </div>
+                  )}
+                  {!ollamaStatus && (
+                    <div className={styles.aiRuntimeHint}>
+                      Modellerden biri eksikse <code>ollama pull {settings.ai_settings.model}</code>, hızlı işlemler için <code>ollama pull {settings.ai_settings.quick_model || 'qwen3.5:4b'}</code> ve RAG için <code>ollama pull {settings.ai_settings.embedding_model || 'bge-m3'}</code> çalıştır.
+                    </div>
+                  )}
+                </div>
+
+                <div className={styles.row}>
+                  <div className={styles.labelCol}>
+                    <span className={styles.label}>Düşünme modu</span>
+                    <span className={styles.description}>
+                      Açıkken {settings.ai_settings.model} ana modeli düşünme seçeneğiyle kullanılır. Kapalıyken sohbet {settings.ai_settings.quick_model?.trim() || 'qwen3.5:4b'} hızlı modeline geçer; yanıt bitince VRAM’den boşaltılır.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`${styles.toggleSwitch} ${
+                      (settings.ai_settings.thinking_enabled ?? true) ? styles.toggleSwitchChecked : ''
+                    }`}
+                    aria-pressed={settings.ai_settings.thinking_enabled ?? true}
+                    aria-label="Model düşünme modunu aç veya kapat"
+                    onClick={() =>
+                      updateSettings({
+                        ai_settings: {
+                          ...settings.ai_settings,
+                          thinking_enabled: !(settings.ai_settings.thinking_enabled ?? true),
+                        },
+                      })
+                    }
+                  >
+                    <div className={styles.toggleThumb} />
+                  </button>
+                </div>
+
+                <div className={styles.row}>
+                  <div className={styles.labelCol}>
+                    <span className={styles.label}>Bağlam boyutu</span>
+                    <span className={styles.description}>
+                      Sohbet belleği ve RAG kaynakları için Ollama’nın kullanacağı üst sınır.
+                    </span>
+                  </div>
+                  <select
+                    aria-label="AI bağlam boyutu"
+                    className={styles.textInput}
+                    value={settings.ai_settings.context_window ?? 8192}
+                    onChange={(e) =>
+                      updateSettings({
+                        ai_settings: {
+                          ...settings.ai_settings,
+                          context_window: Number(e.target.value),
+                        },
+                      })
+                    }
+                  >
+                    <option value={4096}>4K · Daha az VRAM</option>
+                    <option value={8192}>8K · Önerilen</option>
+                    <option value={16384}>16K · Daha uzun sohbet</option>
+                  </select>
+                </div>
+
+              </>
+            )}
+
+            <AiIndexScopeSettings
+              aiSettings={settings.ai_settings}
+              ollamaStatus={ollamaStatus}
+              checkingOllama={checkingOllama}
+              onCheckOllama={() => void checkOllama()}
+              onUpdate={(updates) => {
+                void updateSettings({ ai_settings: { ...settings.ai_settings, ...updates } })
+                  .then(() => window.dispatchEvent(new Event('dali:ai-index-settings-changed')));
+              }}
+            />
 
             {settings.ai_settings.provider === 'openai_compatible' && (
               <div className={styles.row}>
                 <div className={styles.labelCol}>
                   <span className={styles.label}>API Anahtarı (Opsiyonel)</span>
                   <span className={styles.description}>
-                    Yalnızca yerel veritabanınızda saklanır ve seçtiğiniz uç noktaya iletilir.
+                    Yalnızca yerel veritabanınızda saklanır ve seçtiğiniz uç noktaya iletilir. Dali kaynaklarını aramak için yerel Ollama bağlantısı da kullanılır.
                   </span>
                 </div>
                 <input
@@ -1294,7 +1628,7 @@ export const SettingsView: React.FC = () => {
           <div className={styles.labelCol}>
             <span className={styles.label}>Yedekleme ve Geri Yükleme</span>
             <span className={styles.description}>
-              Tüm alanları JSON veya AES-256 parolalı şifreli .dalibackup dosyası olarak dışa aktarın.
+              Düz JSON yedeği API anahtarını ve PIN özetini içermez; AES-256 parolalı .dalibackup yedeği tüm ayarları korur.
             </span>
           </div>
 

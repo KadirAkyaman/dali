@@ -23,6 +23,7 @@ import {
   Inbox,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { OptionalModuleKey } from '../../types/settings';
@@ -34,6 +35,7 @@ import styles from './Sidebar.module.css';
 
 export type ActiveTab =
   | 'today'
+  | 'assistant'
   | 'backlog'
   | 'weekly'
   | 'calendar'
@@ -108,6 +110,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ).length;
 
   const groups: { title: string; items: NavEntry[] }[] = [
+    {
+      title: 'Asistan',
+      items: [{ id: 'assistant', label: 'Dali Yardımcı', icon: Sparkles }],
+    },
     {
       title: 'Planlama',
       items: [

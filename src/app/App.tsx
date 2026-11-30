@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { ThemeProvider } from './providers/ThemeProvider';
@@ -9,39 +9,52 @@ import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { AppLayout } from '../components/layout/AppLayout';
 import { ActiveTab } from '../components/layout/Sidebar';
 import { TodayView } from '../features/today/TodayView';
-import { FocusView } from '../features/focus/FocusView';
-import { HabitsView } from '../features/habits/HabitsView';
-import { NotesView } from '../features/notes/NotesView';
-import { RoutinesView } from '../features/routines/RoutinesView';
-import { AnalyticsView } from '../features/analytics/AnalyticsView';
-import { CalendarView } from '../features/calendar/CalendarView';
-import { CompletedView } from '../features/completed/CompletedView';
-import { SettingsView } from '../features/settings/SettingsView';
-import { ProjectsView } from '../features/projects/ProjectsView';
-import { ClientsView } from '../features/clients/ClientsView';
-import { BacklogView } from '../features/backlog/BacklogView';
-import { WeeklyPlannerView } from '../features/weekly/WeeklyPlannerView';
-import { SpecialDaysView } from '../features/specialDays/SpecialDaysView';
-import { MediaDownloaderView } from '../features/media/MediaDownloaderView';
-import { ClipboardView } from '../features/clipboard/ClipboardView';
-import { CapturesView } from '../features/captures/CapturesView';
-import { ScreenCaptureEditor } from '../features/captures/ScreenCaptureEditor';
-import { PdfToolsView } from '../features/pdf/PdfToolsView';
-import { ActivityTrackerView } from '../features/activity/ActivityTrackerView';
 import { localReceivableRepository } from '../repositories/localReceivableRepository';
 import { NotificationService } from '../services/notificationService';
-import { CompanionWidget } from '../features/widget/CompanionWidget';
-import { QuickCaptureModal } from '../components/capture/QuickCaptureModal';
-import { CommandPalette } from '../components/command/CommandPalette';
 import { PinLockOverlay } from '../components/security/PinLockOverlay';
-import { OnboardingModal } from '../components/onboarding/OnboardingModal';
-import { DailyShutdownModal } from '../components/rituals/DailyShutdownModal';
-import { WeeklyReviewModal } from '../components/rituals/WeeklyReviewModal';
-import { UpdatePromptModal } from '../components/ui/UpdatePromptModal';
 import { UpdaterService } from '../services/updaterService';
+import { contextualAssistantPrompt } from '../services/aiNavigation';
+
+const AiAssistantView = lazy(() =>
+  import('../features/assistant/AiAssistantView').then(({ AiAssistantView: view }) => ({ default: view }))
+);
+const FocusView = lazy(() => import('../features/focus/FocusView').then(({ FocusView: view }) => ({ default: view })));
+const HabitsView = lazy(() => import('../features/habits/HabitsView').then(({ HabitsView: view }) => ({ default: view })));
+const NotesView = lazy(() => import('../features/notes/NotesView').then(({ NotesView: view }) => ({ default: view })));
+const RoutinesView = lazy(() => import('../features/routines/RoutinesView').then(({ RoutinesView: view }) => ({ default: view })));
+const AnalyticsView = lazy(() => import('../features/analytics/AnalyticsView').then(({ AnalyticsView: view }) => ({ default: view })));
+const CalendarView = lazy(() => import('../features/calendar/CalendarView').then(({ CalendarView: view }) => ({ default: view })));
+const CompletedView = lazy(() => import('../features/completed/CompletedView').then(({ CompletedView: view }) => ({ default: view })));
+const SettingsView = lazy(() => import('../features/settings/SettingsView').then(({ SettingsView: view }) => ({ default: view })));
+const ProjectsView = lazy(() => import('../features/projects/ProjectsView').then(({ ProjectsView: view }) => ({ default: view })));
+const ClientsView = lazy(() => import('../features/clients/ClientsView').then(({ ClientsView: view }) => ({ default: view })));
+const BacklogView = lazy(() => import('../features/backlog/BacklogView').then(({ BacklogView: view }) => ({ default: view })));
+const WeeklyPlannerView = lazy(() => import('../features/weekly/WeeklyPlannerView').then(({ WeeklyPlannerView: view }) => ({ default: view })));
+const SpecialDaysView = lazy(() => import('../features/specialDays/SpecialDaysView').then(({ SpecialDaysView: view }) => ({ default: view })));
+const MediaDownloaderView = lazy(() => import('../features/media/MediaDownloaderView').then(({ MediaDownloaderView: view }) => ({ default: view })));
+const ClipboardView = lazy(() => import('../features/clipboard/ClipboardView').then(({ ClipboardView: view }) => ({ default: view })));
+const CapturesView = lazy(() => import('../features/captures/CapturesView').then(({ CapturesView: view }) => ({ default: view })));
+const ScreenCaptureEditor = lazy(() => import('../features/captures/ScreenCaptureEditor').then(({ ScreenCaptureEditor: view }) => ({ default: view })));
+const PdfToolsView = lazy(() => import('../features/pdf/PdfToolsView').then(({ PdfToolsView: view }) => ({ default: view })));
+const ActivityTrackerView = lazy(() => import('../features/activity/ActivityTrackerView').then(({ ActivityTrackerView: view }) => ({ default: view })));
+const CompanionWidget = lazy(() => import('../features/widget/CompanionWidget').then(({ CompanionWidget: view }) => ({ default: view })));
+const QuickCaptureModal = lazy(() => import('../components/capture/QuickCaptureModal').then(({ QuickCaptureModal: view }) => ({ default: view })));
+const CommandPalette = lazy(() => import('../components/command/CommandPalette').then(({ CommandPalette: view }) => ({ default: view })));
+const OnboardingModal = lazy(() => import('../components/onboarding/OnboardingModal').then(({ OnboardingModal: view }) => ({ default: view })));
+const DailyShutdownModal = lazy(() => import('../components/rituals/DailyShutdownModal').then(({ DailyShutdownModal: view }) => ({ default: view })));
+const WeeklyReviewModal = lazy(() => import('../components/rituals/WeeklyReviewModal').then(({ WeeklyReviewModal: view }) => ({ default: view })));
+const UpdatePromptModal = lazy(() => import('../components/ui/UpdatePromptModal').then(({ UpdatePromptModal: view }) => ({ default: view })));
+
+const LoadingScreen: React.FC = () => (
+  <div role="status" style={{ display: 'grid', placeItems: 'center', minHeight: '60vh', color: 'var(--text-secondary)' }}>
+    Dali ekranı hazırlanıyor…
+  </div>
+);
 
 const DaliApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
+  const [assistantArchiveSource, setAssistantArchiveSource] = useState<{ type: string; id: string } | null>(null);
+  const [assistantInitialPrompt, setAssistantInitialPrompt] = useState('');
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isShutdownOpen, setIsShutdownOpen] = useState(false);
@@ -63,12 +76,25 @@ const DaliApp: React.FC = () => {
     addTask,
     todayStr,
     setSelectedDate,
+    selectedDate,
     settings,
     updateSettings,
     allTasks,
     isLoading,
   } = useTasks();
   const { timeLeft, totalSeconds, isRunning } = useFocus();
+
+  const clearAssistantInitialPrompt = useCallback(() => setAssistantInitialPrompt(''), []);
+  const openAssistantSource = useCallback((type: string, id: string) => {
+    setAssistantArchiveSource({ type, id });
+    setActiveTab(type === 'captures' ? 'captures' : 'clipboard');
+  }, []);
+  const askDaliAboutCurrentView = useCallback(() => {
+    const prompt = contextualAssistantPrompt(activeTab, selectedDate);
+    if (!prompt) return;
+    setAssistantInitialPrompt(prompt);
+    setActiveTab('assistant');
+  }, [activeTab, selectedDate]);
 
   const focusBadge =
     isRunning || timeLeft < totalSeconds ? (
@@ -378,16 +404,18 @@ const DaliApp: React.FC = () => {
   if (windowMode === 'capture') {
     return (
       <ErrorBoundary>
-        <QuickCaptureModal
-          key={captureSessionSeq}
-          isOpen={true}
-          standalone={true}
-          todayStr={todayStr}
-          onClose={() => {
-            invokeTauri('close_quick_capture_window');
-          }}
-          onAddTask={addTask}
-        />
+        <Suspense fallback={<LoadingScreen />}>
+          <QuickCaptureModal
+            key={captureSessionSeq}
+            isOpen={true}
+            standalone={true}
+            todayStr={todayStr}
+            onClose={() => {
+              invokeTauri('close_quick_capture_window');
+            }}
+            onAddTask={addTask}
+          />
+        </Suspense>
       </ErrorBoundary>
     );
   }
@@ -395,7 +423,7 @@ const DaliApp: React.FC = () => {
   if (windowMode === 'screen-capture') {
     return (
       <ErrorBoundary>
-        <ScreenCaptureEditor />
+        <Suspense fallback={<LoadingScreen />}><ScreenCaptureEditor /></Suspense>
       </ErrorBoundary>
     );
   }
@@ -403,18 +431,20 @@ const DaliApp: React.FC = () => {
   if (windowMode === 'clipboard') {
     return (
       <ErrorBoundary>
-        <ClipboardView
-          compact
-          onCloseWindow={() => {
-            invokeTauri('close_clipboard_window');
-          }}
-        />
+        <Suspense fallback={<LoadingScreen />}>
+          <ClipboardView
+            compact
+            onCloseWindow={() => {
+              invokeTauri('close_clipboard_window');
+            }}
+          />
+        </Suspense>
       </ErrorBoundary>
     );
   }
 
   if (isWidgetMode) {
-    return <CompanionWidget onExpandToFull={handleExitWidgetMode} />;
+    return <Suspense fallback={<LoadingScreen />}><CompanionWidget onExpandToFull={handleExitWidgetMode} /></Suspense>;
   }
 
   return (
@@ -425,6 +455,7 @@ const DaliApp: React.FC = () => {
       onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       onOpenQuickCapture={handleOpenQuickCapture}
       focusBadge={focusBadge}
+      onAskDali={askDaliAboutCurrentView}
       immersive={activeTab === 'clients'}
       wide={
         activeTab === 'today' ||
@@ -440,9 +471,25 @@ const DaliApp: React.FC = () => {
         activeTab === 'captures' ||
         activeTab === 'pdf_tools' ||
         activeTab === 'time_tracker' ||
+        activeTab === 'assistant' ||
         activeTab === 'settings'
       }
     >
+      <Suspense fallback={<LoadingScreen />}>
+      {activeTab === 'assistant' && (
+        <Suspense fallback={
+          <div role="status" style={{ display: 'grid', placeItems: 'center', minHeight: '60vh', color: 'var(--text-secondary)' }}>
+            Dali yardımcısı hazırlanıyor…
+          </div>
+        }>
+          <AiAssistantView
+            onOpenSettings={() => setActiveTab('settings')}
+            initialPrompt={assistantInitialPrompt}
+            onInitialPromptConsumed={clearAssistantInitialPrompt}
+            onOpenSource={openAssistantSource}
+          />
+        </Suspense>
+      )}
       {activeTab === 'today' && (
         <TodayView onOpenDailyShutdown={() => setIsShutdownOpen(true)} />
       )}
@@ -466,8 +513,8 @@ const DaliApp: React.FC = () => {
       )}
       {activeTab === 'special_days' && <SpecialDaysView />}
       {activeTab === 'media' && <MediaDownloaderView />}
-      {activeTab === 'clipboard' && <ClipboardView />}
-      {activeTab === 'captures' && <CapturesView />}
+      {activeTab === 'clipboard' && <ClipboardView openEntryId={assistantArchiveSource?.type === 'clipboard' ? assistantArchiveSource.id : null} onEntryOpened={() => setAssistantArchiveSource(null)} />}
+      {activeTab === 'captures' && <CapturesView openCaptureId={assistantArchiveSource?.type === 'captures' ? assistantArchiveSource.id : null} onCaptureOpened={() => setAssistantArchiveSource(null)} />}
       {activeTab === 'pdf_tools' && <PdfToolsView />}
       {activeTab === 'time_tracker' && <ActivityTrackerView />}
       {activeTab === 'projects' && <ProjectsView />}
@@ -479,16 +526,17 @@ const DaliApp: React.FC = () => {
       {activeTab === 'analytics' && <AnalyticsView />}
       {activeTab === 'completed' && <CompletedView />}
       {activeTab === 'settings' && <SettingsView />}
+      </Suspense>
 
       {/* Global Raycast / Spotlight Hızlı Yakalama Modalı (Ctrl + Space) */}
-      <QuickCaptureModal
+      {isQuickCaptureOpen && <Suspense fallback={null}><QuickCaptureModal
         isOpen={isQuickCaptureOpen}
         todayStr={todayStr}
         onClose={handleCloseQuickCapture}
         onAddTask={addTask}
-      />
+      /></Suspense>}
 
-      <CommandPalette
+      {isCommandPaletteOpen && <Suspense fallback={null}><CommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
         onNavigate={setActiveTab}
@@ -497,19 +545,19 @@ const DaliApp: React.FC = () => {
         onOpenOnboarding={() => setIsWizardOpen(true)}
         onOpenDailyShutdown={() => setIsShutdownOpen(true)}
         onOpenWeeklyReview={() => setIsWeeklyReviewOpen(true)}
-      />
+      /></Suspense>}
 
-      <DailyShutdownModal
+      {isShutdownOpen && <Suspense fallback={null}><DailyShutdownModal
         isOpen={isShutdownOpen}
         onClose={() => setIsShutdownOpen(false)}
-      />
+      /></Suspense>}
 
-      <WeeklyReviewModal
+      {isWeeklyReviewOpen && <Suspense fallback={null}><WeeklyReviewModal
         isOpen={isWeeklyReviewOpen}
         onClose={() => setIsWeeklyReviewOpen(false)}
-      />
+      /></Suspense>}
 
-      <OnboardingModal
+      {isWizardOpen && <Suspense fallback={null}><OnboardingModal
         isOpen={isWizardOpen}
         initialSettings={settings}
         onComplete={async (updates) => {
@@ -520,7 +568,7 @@ const DaliApp: React.FC = () => {
           await updateSettings({ onboarding_completed: true });
           setIsWizardOpen(false);
         }}
-      />
+      /></Suspense>}
 
       {settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked && (
         <PinLockOverlay
@@ -530,12 +578,12 @@ const DaliApp: React.FC = () => {
       )}
 
       {availableUpdate && (
-        <UpdatePromptModal
+        <Suspense fallback={null}><UpdatePromptModal
           isOpen={Boolean(availableUpdate)}
           version={availableUpdate.version}
           notes={availableUpdate.notes}
           onClose={() => setAvailableUpdate(null)}
-        />
+        /></Suspense>
       )}
     </AppLayout>
   );
