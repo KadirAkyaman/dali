@@ -261,22 +261,31 @@
 
 .clientGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 9px;
 }
 
 .clientCard {
+  position: relative;
+  min-height: 108px;
+  padding: 12px 13px 10px 15px;
+  border-left: 3px solid var(--institution-color) !important;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   transition: border-color 0.15s, background-color 0.15s;
 }
 
 .clientCardActive {
-  border-color: var(--accent) !important;
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--institution-color) 26%, transparent);
+  background: color-mix(in srgb, var(--institution-color) 4%, var(--glass-elevated));
 }
+
+.clientPartial { border: 2px solid #d79b20 !important; border-left: 4px solid #d79b20 !important; }
+.clientOverdue { border: 3px solid #df4658 !important; border-left-width: 5px !important; animation: overduePulse 1.8s ease-in-out infinite; }
+@keyframes overduePulse { 0%,100% { box-shadow: 0 0 0 0 rgba(223,70,88,.12); } 50% { box-shadow: 0 0 0 4px rgba(223,70,88,.15); } }
+@media (prefers-reduced-motion: reduce) { .clientOverdue { animation: none; } }
 
 .clientCardTop {
   display: flex;
@@ -286,13 +295,18 @@
 }
 
 .clientName {
-  font-size: 15px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .clientSub {
-  font-size: 12px;
+  margin-top: 3px;
+  font-size: 10px;
   color: var(--text-secondary);
 }
 
@@ -301,11 +315,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 8px;
+  padding-top: 6px;
   border-top: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+
+.chartsGrid { grid-template-columns: minmax(0, 1fr); }
+.periodFilter { display: inline-flex; align-items: center; gap: 8px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--glass-elevated); color: var(--text-secondary); font-size: 11px; }
+.periodFilter input { border: 0; outline: 0; background: transparent; color: var(--text-primary); font: inherit; }
+.quickAction { border-radius: 10px; }
+.headerActionGroup { gap: 7px; }
 
 .clientRate {
   font-weight: 700;

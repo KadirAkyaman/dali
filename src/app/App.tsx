@@ -458,7 +458,7 @@ const DaliApp: React.FC = () => {
       onOpenQuickCapture={handleOpenQuickCapture}
       focusBadge={focusBadge}
       onAskDali={askDaliAboutCurrentView}
-      immersive={activeTab === 'clients'}
+      immersive={false}
       wide={
         activeTab === 'today' ||
         activeTab === 'weekly' ||
@@ -521,7 +521,7 @@ const DaliApp: React.FC = () => {
       {activeTab === 'pdf_tools' && <PdfToolsView />}
       {activeTab === 'time_tracker' && <ActivityTrackerView />}
       {activeTab === 'projects' && <ProjectsView />}
-      {activeTab === 'clients' && <ClientsView onBack={() => setActiveTab('today')} />}
+      {activeTab === 'clients' && <ClientsView />}
       {activeTab === 'institutions' && <InstitutionsView />}
       {activeTab === 'institution_content' && <InstitutionContentView />}
       {activeTab === 'focus' && <FocusView />}

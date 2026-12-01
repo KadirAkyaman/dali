@@ -7,6 +7,13 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   GBP: '£',
 };
 
+const INSTITUTION_PALETTE = ['#4f73d9', '#a855f7', '#079669', '#dc7041', '#cf4a78', '#0e8caa', '#967319', '#596579'];
+export function getInstitutionColor(id: string): string {
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  return INSTITUTION_PALETTE[Math.abs(hash) % INSTITUTION_PALETTE.length];
+}
+
 export interface PaymentInstallment {
   id: string;
   amount: number;

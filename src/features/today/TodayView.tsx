@@ -14,6 +14,8 @@ import {
   Scissors,
   Sparkles,
   Timer,
+  FileText,
+  Copy,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { useDialog } from '../../app/providers/DialogProvider';
@@ -30,6 +32,9 @@ import { AiAssistantDrawer } from '../../components/ai/AiAssistantDrawer';
 import { TimeboxView } from './TimeboxView';
 import { formatDisplayDate, isPastDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
+import { localInstitutionContentRepository } from '../../repositories/localInstitutionContentRepository';
+import { localClientRepository } from '../../repositories/localClientRepository';
+import { InstitutionContent } from '../../types/institutionContent';
 import styles from './TodayView.module.css';
 
 export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
@@ -73,10 +78,23 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
   const [focusTask, setFocusTask] = useState<Task | null>(null);
   const [isFocusModalOpen, setIsFocusModalOpen] = useState(false);
   const [aiBreakdownTaskTitle, setAiBreakdownTaskTitle] = useState<string | null>(null);
+  const [institutionContents, setInstitutionContents] = useState<InstitutionContent[]>([]);
+  const [institutionNames, setInstitutionNames] = useState<Record<string, string>>({});
+  const [copiedContentId, setCopiedContentId] = useState<string | null>(null);
 
   useEffect(() => {
     setQuote(QuoteService.getDailyQuote(todayStr));
   }, [todayStr]);
+
+  useEffect(() => {
+    const refreshContents = () => {
+      setInstitutionContents(localInstitutionContentRepository.getAll().filter((item) => item.date === selectedDate));
+      setInstitutionNames(Object.fromEntries(localClientRepository.getClients().map((client) => [client.id, client.name])));
+    };
+    refreshContents();
+    window.addEventListener('dali:collection-persisted', refreshContents);
+    return () => window.removeEventListener('dali:collection-persisted', refreshContents);
+  }, [selectedDate]);
 
   const handleNextQuote = () => {
     setQuote(QuoteService.getRandomQuote());
@@ -548,6 +566,14 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
               />
             );
           })}
+
+          {institutionContents.length > 0 && <section className={styles.institutionWorkSection}>
+            <div className={styles.taskSectionHeading}><span><FileText size={14} />Kurum işleri</span><span className={styles.sectionCount}>{institutionContents.length}</span></div>
+            {institutionContents.map((item) => <article className={styles.institutionWorkCard} key={item.id}>
+              <header><div><strong>{item.title}</strong><small>{institutionNames[item.institution_id] || 'Kurum'}</small></div><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(item.content); setCopiedContentId(item.id); setFeedback('Kurum içeriği panoya kopyalandı.'); window.setTimeout(() => setCopiedContentId(null), 1500); } catch { setFeedback('Panoya kopyalanamadı.'); } }}><Copy size={13}/>{copiedContentId === item.id ? 'Kopyalandı' : 'Kopyala'}</button></header>
+              <p>{item.content}</p>
+            </article>)}
+          </section>}
 
           <TaskInput
             onAddTask={(

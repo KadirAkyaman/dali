@@ -23,6 +23,13 @@ export class LocalInstitutionContentRepository {
     return item;
   }
 
+  createMany(inputs: Array<Omit<InstitutionContent, 'id' | 'created_at' | 'updated_at'>>): InstitutionContent[] {
+    const now = new Date().toISOString();
+    const items = inputs.map((input, index) => ({ ...input, id: `institution-content-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`, created_at: now, updated_at: now }));
+    if (items.length) this.saveAll([...items, ...this.getAll()]);
+    return items;
+  }
+
   update(id: string, input: Partial<Omit<InstitutionContent, 'id' | 'created_at'>>): void {
     this.saveAll(this.getAll().map((item) => item.id === id ? { ...item, ...input, updated_at: new Date().toISOString() } : item));
   }

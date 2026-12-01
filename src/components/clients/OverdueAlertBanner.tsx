@@ -18,10 +18,10 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({ alerts, 
           <div className={styles.alertIconPulse}>
             <AlertTriangle size={18} />
           </div>
-          <span className={styles.title}>Günü Geçen Ödeme Uyarıları ({alerts.length})</span>
+          <span className={styles.title}>Ödenmemiş Kurum Ödemeleri ({alerts.length})</span>
         </div>
         <span className={styles.subtext}>
-          Aşağıdaki kurumların belirlenen ödeme tarihi geçmiş olup bekleyen alacağınız bulunmaktadır:
+          Ödeme aralığı geçen kurumların bekleyen tahsilatları:
         </span>
       </div>
 

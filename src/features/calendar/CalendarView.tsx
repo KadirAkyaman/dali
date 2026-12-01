@@ -349,7 +349,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
 
         {institutionContents.length > 0 && <section className={styles.institutionContentPanel}>
           <header><FileText size={16} /><strong>Kurum içerikleri</strong><span>{institutionContents.length}</span></header>
-          <div className={styles.institutionContentList}>{institutionContents.map((item) => <details key={item.id}>
+          <div className={styles.institutionContentList}>{institutionContents.map((item) => <details key={item.id} open>
             <summary><span><strong>{item.title}</strong><small>{clientNames[item.institution_id] || 'Kurum'}</small></span><ChevronRight size={15} /></summary>
             <pre>{item.content}</pre>
             <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(item.content); setCopiedContentId(item.id); window.setTimeout(() => setCopiedContentId(null), 1600); } catch { /* Clipboard access is optional in restricted contexts. */ } }}><Copy size={13} />{copiedContentId === item.id ? 'Kopyalandı' : 'Promptu kopyala'}</button>

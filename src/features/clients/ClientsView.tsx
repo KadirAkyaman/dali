@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   Bell,
   Building2,
   CheckCircle2,
@@ -23,6 +22,7 @@ import {
   CurrencyCode,
   MONTH_NAMES_TR,
   PaymentInstallment,
+  getInstitutionColor,
 } from '../../types/client';
 import { Expense, EXPENSE_CATEGORY_LABELS } from '../../types/expense';
 import { INCOME_CATEGORY_LABELS, OneTimeIncome } from '../../types/income';
@@ -36,7 +36,6 @@ import { localFocusRepository } from '../../repositories/localFocusRepository';
 import { Receivable } from '../../types/receivable';
 import {
   build12MonthCashflowSeries,
-  buildExpenseCategoryBreakdown,
   calculateTaxSummary,
   computeBillableHoursAmount,
   convertToBaseCurrency,
@@ -57,10 +56,9 @@ import { OneTimeIncomeModal } from '../../components/clients/OneTimeIncomeModal'
 import { PaymentRecordModal } from '../../components/clients/PaymentRecordModal';
 import { OverdueAlertBanner } from '../../components/clients/OverdueAlertBanner';
 import { CashflowAreaChart } from '../../components/charts/CashflowAreaChart';
-import { DonutBreakdownChart } from '../../components/charts/DonutBreakdownChart';
 import styles from './ClientsView.module.css';
 
-export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
+export const ClientsView: React.FC = () => {
   const { settings, updateSettings, setFeedback } = useTasks();
   const { confirm } = useDialog();
 
@@ -69,6 +67,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [periodMode, setPeriodMode] = useState<'year' | 'month'>('year');
+  const [selectedMonth, setSelectedMonth] = useState(currentMonthKey);
   const [ledgerTab, setLedgerTab] = useState<'expenses' | 'incomes' | 'receivables'>('expenses');
   const [query, setQuery] = useState('');
 
@@ -126,13 +125,13 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     setClients(nextClients);
     setExpenses(localExpenseRepository.getExpenses());
     setIncomes(localIncomeRepository.getIncomes());
-    setReceivables(localReceivableRepository.getVisibleForMonth(currentMonthKey));
+    setReceivables(localReceivableRepository.getVisibleForMonth(selectedMonth));
     setDueReceivableAlerts(localReceivableRepository.getDueAlerts(todayStr));
     setFocusSessions(localFocusRepository.getSessions());
     setSelectedId((prev) =>
       prev && nextClients.some((c) => c.id === prev) ? prev : nextClients[0]?.id ?? null
     );
-  }, [currentMonthKey, todayStr]);
+  }, [selectedMonth, todayStr]);
 
   const openReceivableModal = (item: Receivable | null = null) => {
     setEditingReceivable(item);
@@ -227,6 +226,10 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     );
   }, [clients, query]);
 
+  const periodPrefix = periodMode === 'month' ? selectedMonth : String(year);
+  const visibleExpenses = expenses.filter((expense) => expense.spent_at.startsWith(periodPrefix));
+  const visibleIncomes = incomes.filter((income) => income.received_at.startsWith(periodPrefix));
+
   const selectedClient = useMemo(
     () => clients.find((c) => c.id === selectedId) ?? null,
     [clients, selectedId]
@@ -234,7 +237,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
   // Dönem finans özeti (Seçili Yıl veya Bu Ay)
   const periodFinancials = useMemo(() => {
-    const matchKey = periodMode === 'month' ? currentMonthKey : `${year}-`;
+    const matchKey = periodMode === 'month' ? selectedMonth : `${year}-`;
     let grossInBase = 0;
 
     for (const c of clients) {
@@ -264,16 +267,11 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
       vatRatePercent: financeSettings.default_vat_rate,
       withholdingRatePercent: financeSettings.default_withholding_rate,
     });
-  }, [clients, incomes, expenses, financeSettings, periodMode, currentMonthKey, year]);
+  }, [clients, incomes, expenses, financeSettings, periodMode, selectedMonth, year]);
 
   const cashflowSeries = useMemo(
     () => build12MonthCashflowSeries(clients, expenses, incomes, financeSettings),
     [clients, expenses, incomes, financeSettings]
-  );
-
-  const categorySlices = useMemo(
-    () => buildExpenseCategoryBreakdown(expenses, financeSettings),
-    [expenses, financeSettings]
   );
 
   // CRUD işleyicileri
@@ -348,18 +346,13 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   return (
     <div className={styles.container}>
       <PageHeader
-        eyebrow="FİNANS & MÜŞTERİLER"
-        title="Müşteriler & Nakit Akışı"
-        subtitle="Çoklu döviz dönüşümü, vergi rezervi, abonelik takibi ve kurum tahsilatları"
+        eyebrow="GELİR · GİDER · TAHSİLAT"
+        title="Finans"
+        subtitle="Nakit akışını ve kurum ödemelerini tek ekrandan yönetin."
         icon={<Wallet size={20} />}
         actions={
           <div className={styles.headerActionGroup}>
-            {onBack && (
-              <Button variant="ghost" size="sm" icon={<ArrowLeft size={15} />} onClick={onBack}>
-                Bugüne Dön
-              </Button>
-            )}
-            <div className={styles.yearStepper}>
+            {periodMode === 'year' && <div className={styles.yearStepper}>
               <button
                 type="button"
                 className={styles.yearBtn}
@@ -377,7 +370,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
               >
                 <ChevronRight size={15} />
               </button>
-            </div>
+            </div>}
             <Button
               variant="secondary"
               size="sm"
@@ -388,6 +381,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             </Button>
             <Button
               variant="secondary"
+              className={styles.quickAction}
               size="sm"
               icon={<Clock size={15} />}
               onClick={() => openReceivableModal(null)}
@@ -396,6 +390,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             </Button>
             <Button
               variant="secondary"
+              className={styles.quickAction}
               size="sm"
               icon={<Sparkles size={15} />}
               onClick={() => {
@@ -407,6 +402,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             </Button>
             <Button
               variant="secondary"
+              className={styles.quickAction}
               size="sm"
               icon={<Plus size={15} />}
               onClick={() => {
@@ -522,17 +518,18 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
       <div className={styles.kpiToolbar}>
         <h2 className={styles.sectionHeading}>
-          Finansal Özet ({periodMode === 'month' ? 'Bu Ay' : `${year} Yılı`} ·{' '}
+          Finansal Özet ({periodMode === 'month' ? new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric' }).format(new Date(`${selectedMonth}-01T12:00:00`)) : `${year} Yılı`} ·{' '}
           {financeSettings.base_currency})
         </h2>
         <SegmentedControl
           value={periodMode}
           onChange={setPeriodMode}
           options={[
-            { value: 'year', label: `${year} Toplam` },
-            { value: 'month', label: 'Bu Ay' },
+            { value: 'year', label: `${year} yılı` },
+            { value: 'month', label: 'Aylık' },
           ]}
         />
+        {periodMode === 'month' && <label className={styles.periodFilter}><span>Dönem</span><input type="month" value={selectedMonth} onChange={(event) => { if (!event.target.value) return; setSelectedMonth(event.target.value); setYear(Number(event.target.value.slice(0, 4))); }} /></label>}
       </div>
 
       <div className={styles.kpiGrid}>
@@ -599,14 +596,6 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
           </div>
           <CashflowAreaChart data={cashflowSeries} currencySymbol={baseSymbol} />
         </Card>
-
-        <Card>
-          <div className={styles.chartCardTitle}>
-            <h3>Gider Kategori Dağılımı</h3>
-            <span>{expenses.length} kayıt</span>
-          </div>
-          <DonutBreakdownChart slices={categorySlices} currencySymbol={baseSymbol} />
-        </Card>
       </div>
 
       <div className={styles.clientsHeader}>
@@ -650,12 +639,16 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
                   )
                 : null;
 
+              const overdue = overdueAlerts.some((alert) => alert.client_id === client.id);
+              const currentRecord = client.records[currentMonthKey];
+              const partial = !overdue && Boolean(currentRecord && (currentRecord.status === 'partial' || currentRecord.is_collection_incomplete));
               return (
                 <Card
                   key={client.id}
                   interactive
                   onClick={() => setSelectedId(client.id)}
-                  className={`${styles.clientCard} ${isSelected ? styles.clientCardActive : ''}`}
+                  className={`${styles.clientCard} ${isSelected ? styles.clientCardActive : ''} ${overdue ? styles.clientOverdue : partial ? styles.clientPartial : ''}`}
+                  style={{ '--institution-color': getInstitutionColor(client.id) } as React.CSSProperties}
                 >
                   <div className={styles.clientCardTop}>
                     <div>
@@ -759,8 +752,8 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             value={ledgerTab}
             onChange={setLedgerTab}
             options={[
-              { value: 'expenses', label: `İşletme Giderleri (${expenses.length})` },
-              { value: 'incomes', label: `Tek Seferlik Gelirler (${incomes.length})` },
+              { value: 'expenses', label: `Giderler (${visibleExpenses.length})` },
+              { value: 'incomes', label: `Tek seferlik gelirler (${visibleIncomes.length})` },
               {
                 value: 'receivables',
                 label: `Alacaklar (${receivables.filter((r) => r.status === 'pending').length})`,
@@ -770,11 +763,11 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         </div>
 
         {ledgerTab === 'expenses' ? (
-          expenses.length === 0 ? (
+          visibleExpenses.length === 0 ? (
             <div className={styles.emptyLedger}>Henüz işletme gideri kaydedilmemiş.</div>
           ) : (
             <div className={styles.ledgerList}>
-              {expenses.map((exp) => {
+              {visibleExpenses.map((exp) => {
                 const sym = CURRENCY_SYMBOLS[exp.currency] || '₺';
                 const inBase = convertToBaseCurrency(
                   exp.amount,
@@ -948,11 +941,11 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
               })}
             </div>
           )
-        ) : incomes.length === 0 ? (
+        ) : visibleIncomes.length === 0 ? (
           <div className={styles.emptyLedger}>Henüz tek seferlik gelir kaydedilmemiş.</div>
         ) : (
           <div className={styles.ledgerList}>
-            {incomes.map((inc) => {
+            {visibleIncomes.map((inc) => {
               const sym = CURRENCY_SYMBOLS[inc.currency] || '₺';
               const inBase = convertToBaseCurrency(
                 inc.amount,
