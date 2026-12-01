@@ -98,6 +98,13 @@ describe('Dali Uygulaması Uçtan Uca / Entegrasyon Akışı (Türkçe)', () => 
     });
     expect(screen.getByText('Pano Geçmişi')).toBeInTheDocument();
     expect(screen.getAllByText('Ekran Yakalamaları').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Medya İndirici')).toBeInTheDocument();
+
+    // SojiTools menüsünü aç
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'SojiTools' }));
+    });
+    expect(screen.getAllByText('PDF Stüdyo').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('Medya İndirici').length).toBeGreaterThanOrEqual(2);
 
     await act(async () => {

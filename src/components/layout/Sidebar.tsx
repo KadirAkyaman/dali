@@ -15,8 +15,6 @@ import {
   Camera,
   CheckCircle2,
   Clipboard,
-  Download,
-  FilePlus2,
   Settings2,
   Minimize2,
   FolderKanban,
@@ -25,6 +23,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
+import { SojiToolsMenu } from './SojiToolsMenu';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { OptionalModuleKey } from '../../types/settings';
 import { localClientRepository } from '../../repositories/localClientRepository';
@@ -153,8 +152,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'time_tracker', label: 'Süre Günlüğü', icon: Activity, moduleKey: 'time_tracker' },
         { id: 'clipboard', label: 'Pano', icon: Clipboard, moduleKey: 'clipboard' },
         { id: 'captures', label: 'Ekran Yakalamaları', icon: Camera, moduleKey: 'captures' },
-        { id: 'pdf_tools', label: 'PDF Stüdyo', icon: FilePlus2, moduleKey: 'pdf_tools' },
-        { id: 'media', label: 'Medya İndirici', icon: Download, moduleKey: 'media' },
       ],
     },
     {
@@ -237,6 +234,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </button>
                     );
                   })}
+                  {group.title === 'Çalışma Alanı' && (
+                    <SojiToolsMenu
+                      activeTab={activeTab}
+                      onTabChange={onTabChange}
+                      collapsed={collapsed}
+                      enabledModules={enabledModules}
+                    />
+                  )}
                 </nav>
               )}
             </div>

@@ -174,6 +174,41 @@
   border-top: 1px solid var(--border);
 }
 
+.sojiGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sojiTrigger {
+  justify-content: space-between;
+}
+
+.sojiChevron {
+  color: var(--text-tertiary);
+  transition: transform 180ms ease;
+  transform: rotate(-90deg);
+  flex-shrink: 0;
+}
+
+.sojiChevronOpen {
+  transform: rotate(0deg);
+}
+
+.sojiSubmenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 14px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.sojiSubItem {
+  font-size: var(--text-xs);
+  padding: 6px 9px;
+}
+
 .collapseBtn {
   margin-top: 4px;
   min-height: 32px;

@@ -1,6 +1,6 @@
 [package]
 name = "dali"
-version = "1.12.7"
+version = "1.12.8"
 description = "Dali - Minimalist Personal Daily Planner"
 authors = ["Dali Team"]
 edition = "2021"

@@ -195,6 +195,8 @@ pub struct ClientRecord {
     #[serde(default)]
     pub billing_model: Option<String>,
     #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
     pub records: HashMap<String, BillingRecord>,
 }
 
@@ -485,6 +487,7 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "recurrence_rules", "priority", "TEXT")?;
     ensure_column(conn, "recurrence_rules", "icon", "TEXT")?;
     ensure_column(conn, "recurrence_rules", "estimated_minutes", "INTEGER")?;
+    ensure_column(conn, "clients", "color", "TEXT")?;
     ensure_column(conn, "ai_messages", "sources_json", "TEXT NOT NULL DEFAULT '[]'")?;
     ensure_column(conn, "ai_conversations", "summary", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "ai_conversations", "summary_message_count", "INTEGER NOT NULL DEFAULT 0")?;
@@ -670,8 +673,8 @@ fn replace_clients(tx: &rusqlite::Transaction<'_>, items: &[ClientRecord]) -> Re
             "INSERT INTO clients (
                 id, name, contact_person, email, phone, monthly_retainer,
                 is_variable_fee, fee_tracking_started_at, currency, billing_start_day,
-                billing_end_day, status, notes, created_at, hourly_rate, billing_model
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                billing_end_day, status, notes, created_at, hourly_rate, billing_model, color
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         )
         .map_err(|e| e.to_string())?;
 
@@ -715,7 +718,8 @@ fn replace_clients(tx: &rusqlite::Transaction<'_>, items: &[ClientRecord]) -> Re
                 c.notes,
                 c.created_at,
                 c.hourly_rate,
-                c.billing_model
+                c.billing_model,
+                c.color
             ])
             .map_err(|e| e.to_string())?;
 
@@ -1346,7 +1350,7 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         .prepare(
             "SELECT id, name, contact_person, email, phone, monthly_retainer,
                     is_variable_fee, fee_tracking_started_at, currency, billing_start_day,
-                    billing_end_day, status, notes, created_at, hourly_rate, billing_model
+                    billing_end_day, status, notes, created_at, hourly_rate, billing_model, color
              FROM clients ORDER BY created_at ASC",
         )
         .map_err(|e| e.to_string())?;
@@ -1372,6 +1376,7 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
                 created_at: row.get(13)?,
                 hourly_rate: row.get(14)?,
                 billing_model: row.get(15)?,
+                color: row.get(16)?,
                 records,
             })
         })
