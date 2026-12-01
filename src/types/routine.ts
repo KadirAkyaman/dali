@@ -1,4 +1,9 @@
-import { TaskPriority } from './task';
+import { Subtask, TaskPriority } from './task';
+
+export interface RoutineSubtaskItem {
+  id: string;
+  title: string;
+}
 
 export interface RoutineTaskItem {
   id: string;
@@ -7,6 +12,46 @@ export interface RoutineTaskItem {
   icon?: string | null;
   priority?: TaskPriority | null;
   repeatWeekly?: boolean; // true: Her hafta tekrar eder (kalıcı şablon), false: Günü gelince aktar ve sil (tek seferlik)
+  subtasks?: RoutineSubtaskItem[];
+}
+
+export interface MonthlyRoutineItem {
+  id: string;
+  title: string;
+  dayOfMonth: number; // 1..31
+  lastDayOfMonth?: boolean; // true ise ayın son gününde (28/29/30/31) tetiklenir
+  reminder_at?: string | null;
+  icon?: string | null;
+  priority?: TaskPriority | null;
+  repeatMonthly?: boolean; // true: Her ay tekrar eder (kalıcı şablon), false: Günü gelince aktar ve sil
+  subtasks?: RoutineSubtaskItem[];
+}
+
+export function buildSubtasksFromRoutine(subtasks?: RoutineSubtaskItem[]): Subtask[] | undefined {
+  if (!subtasks || subtasks.length === 0) return undefined;
+  const valid = subtasks
+    .map((s) => s.title.trim())
+    .filter((title) => title.length > 0);
+  if (valid.length === 0) return undefined;
+  return valid.map((title, idx) => ({
+    id: `sub-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    completed: false,
+  }));
+}
+
+export function doesMonthlyRoutineMatchDate(item: MonthlyRoutineItem, isoDate: string): boolean {
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return false;
+  const [y, m, d] = parts;
+  const daysInMonth = new Date(y, m, 0).getDate();
+  if (item.lastDayOfMonth) {
+    return d === daysInMonth;
+  }
+  if (item.dayOfMonth > daysInMonth) {
+    return d === daysInMonth;
+  }
+  return item.dayOfMonth === d;
 }
 
 export interface DayRoutine {

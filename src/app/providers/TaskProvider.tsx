@@ -8,7 +8,13 @@ import { TaskService } from '../../domain/task/taskService';
 import { RolloverService } from '../../domain/rollover/rolloverService';
 import { ReminderService } from '../../domain/reminder/reminderService';
 import { RecurrenceService } from '../../domain/recurrence/recurrenceService';
-import { DayRoutine, RoutineTaskItem } from '../../types/routine';
+import {
+  buildSubtasksFromRoutine,
+  DayRoutine,
+  doesMonthlyRoutineMatchDate,
+  MonthlyRoutineItem,
+  RoutineTaskItem,
+} from '../../types/routine';
 import { RecurrenceRule } from '../../types/recurrence';
 import {
   LocalTaskRepository,
@@ -266,6 +272,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     reminder_at: t.reminder_at || null,
                     icon: t.icon || null,
                     priority: t.priority || null,
+                    subtasks: buildSubtasksFromRoutine(t.subtasks),
                   },
                   currentToday
                 );
@@ -289,6 +296,53 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } catch (routErr) {
         console.error('Haftalık rutin senkronizasyon hatası:', routErr);
+      }
+
+      // Ayın gününe ait aylık rutinleri otomatik yükle ve senkronize et
+      try {
+        const monthlyStr = typeof window !== 'undefined' ? localStorage.getItem('dali_monthly_routines') : null;
+        if (monthlyStr) {
+          const monthlyList: MonthlyRoutineItem[] = JSON.parse(monthlyStr);
+          const matchingMonthly = monthlyList.filter((m) => doesMonthlyRoutineMatchDate(m, date));
+          if (matchingMonthly.length > 0) {
+            const currentExisting = await taskService.getTasksForDate(date);
+            const existingTitles = new Set(currentExisting.map((t) => t.title.trim().toLowerCase()));
+            let monthlyModified = false;
+            const remainingMonthly: MonthlyRoutineItem[] = [];
+
+            for (const m of monthlyList) {
+              if (!doesMonthlyRoutineMatchDate(m, date)) {
+                remainingMonthly.push(m);
+                continue;
+              }
+              if (!existingTitles.has(m.title.trim().toLowerCase())) {
+                await taskService.createTask(
+                  {
+                    title: m.title,
+                    scheduled_date: date,
+                    reminder_at: m.reminder_at || null,
+                    icon: m.icon || null,
+                    priority: m.priority || null,
+                    subtasks: buildSubtasksFromRoutine(m.subtasks),
+                  },
+                  currentToday
+                );
+              }
+              if (m.repeatMonthly === false) {
+                monthlyModified = true;
+              } else {
+                remainingMonthly.push(m);
+              }
+            }
+
+            if (monthlyModified) {
+              localStorage.setItem('dali_monthly_routines', JSON.stringify(remainingMonthly));
+              window.dispatchEvent(new CustomEvent('dali:monthly-routines-changed'));
+            }
+          }
+        }
+      } catch (mErr) {
+        console.error('Aylık rutin senkronizasyon hatası:', mErr);
       }
 
       const [data, fullList] = await Promise.all([

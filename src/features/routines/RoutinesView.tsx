@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   RotateCw,
   Plus,
@@ -6,15 +6,23 @@ import {
   Clock,
   Sparkles,
   Calendar,
+  CalendarDays,
   CheckCircle2,
+  Edit2,
+  ListChecks,
+  X,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { useDialog } from '../../app/providers/DialogProvider';
 import { persistCollection } from '../../services/storageBridge';
 import {
+  buildSubtasksFromRoutine,
   DayRoutine,
   DAYS_OF_WEEK,
   DEFAULT_WEEKLY_ROUTINES,
+  doesMonthlyRoutineMatchDate,
+  MonthlyRoutineItem,
+  RoutineSubtaskItem,
   RoutineTaskItem,
 } from '../../types/routine';
 import { TaskPriority } from '../../types/task';
@@ -22,7 +30,74 @@ import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import { ModernPrioritySelect } from '../../components/ui/ModernPrioritySelect';
 import { ModernIconPicker } from '../../components/ui/ModernIconPicker';
 import { ModernTimePicker } from '../../components/ui/ModernTimePicker';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import styles from './RoutinesView.module.css';
+
+interface SubtaskDraftEditorProps {
+  subtasks: RoutineSubtaskItem[];
+  onChange: (next: RoutineSubtaskItem[]) => void;
+}
+
+const SubtaskDraftEditor: React.FC<SubtaskDraftEditorProps> = ({ subtasks, onChange }) => {
+  const [draft, setDraft] = useState('');
+
+  const handleAdd = () => {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    onChange([
+      ...subtasks,
+      { id: `rsub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title: trimmed },
+    ]);
+    setDraft('');
+  };
+
+  return (
+    <div className={styles.subtaskEditorBox}>
+      <div className={styles.subtaskEditorHeader}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <ListChecks size={12} /> Alt Görevler ({subtasks.length})
+        </span>
+      </div>
+      <div className={styles.subtaskInputRow}>
+        <input
+          type="text"
+          className={styles.subtaskInput}
+          placeholder="Alt görev adı yazıp Ekle'ye bas..."
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleAdd();
+            }
+          }}
+        />
+        <button type="button" className={styles.subtaskAddBtn} onClick={handleAdd}>
+          + Ekle
+        </button>
+      </div>
+      {subtasks.length > 0 && (
+        <div className={styles.subtaskDraftList}>
+          {subtasks.map((st, idx) => (
+            <div key={st.id} className={styles.subtaskDraftItem}>
+              <span>
+                {idx + 1}. {st.title}
+              </span>
+              <button
+                type="button"
+                className={styles.deleteBtn}
+                onClick={() => onChange(subtasks.filter((x) => x.id !== st.id))}
+                title="Alt görevi kaldır"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const RoutinesView: React.FC = () => {
   const {
@@ -34,6 +109,8 @@ export const RoutinesView: React.FC = () => {
     deleteRecurrenceRule,
   } = useTasks();
   const { confirm } = useDialog();
+
+  const [routineTab, setRoutineTab] = useState<'weekly' | 'monthly'>('weekly');
 
   // Load weekly routines
   const [routines, setRoutines] = useState<DayRoutine[]>(() => {
@@ -49,16 +126,45 @@ export const RoutinesView: React.FC = () => {
     }
   });
 
-  // Adding form state
+  // Load monthly routines
+  const [monthlyRoutines, setMonthlyRoutines] = useState<MonthlyRoutineItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('dali_monthly_routines');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Weekly form state (add or edit)
   const [addingDayNumber, setAddingDayNumber] = useState<number | null>(null);
+  const [editingWeeklyTaskId, setEditingWeeklyTaskId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newTime, setNewTime] = useState('');
   const [newIcon, setNewIcon] = useState('');
   const [newPriority, setNewPriority] = useState<TaskPriority | ''>('');
   const [newRepeatWeekly, setNewRepeatWeekly] = useState(true);
+  const [newSubtasks, setNewSubtasks] = useState<RoutineSubtaskItem[]>([]);
+
+  // Monthly form state (add or edit)
+  const [isMonthlyFormOpen, setIsMonthlyFormOpen] = useState(false);
+  const [editingMonthlyId, setEditingMonthlyId] = useState<string | null>(null);
+  const [mTitle, setMTitle] = useState('');
+  const [mDayOfMonth, setMDayOfMonth] = useState<number>(() => Number(todayStr.slice(8, 10)) || 1);
+  const [mLastDayOfMonth, setMLastDayOfMonth] = useState(false);
+  const [mTime, setMTime] = useState('');
+  const [mIcon, setMIcon] = useState('');
+  const [mPriority, setMPriority] = useState<TaskPriority | ''>('');
+  const [mRepeatMonthly, setMRepeatMonthly] = useState(true);
+  const [mSubtasks, setMSubtasks] = useState<RoutineSubtaskItem[]>([]);
+
   const [syncedToday, setSyncedToday] = useState(false);
 
-  // Sync to localStorage & SQLite
+  // Sync weekly to localStorage & SQLite
   useEffect(() => {
     try {
       persistCollection('dali_weekly_routines', routines);
@@ -66,6 +172,15 @@ export const RoutinesView: React.FC = () => {
       console.error('Haftalık rutinler kaydedilemedi:', e);
     }
   }, [routines]);
+
+  // Sync monthly to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('dali_monthly_routines', JSON.stringify(monthlyRoutines));
+    } catch (e) {
+      console.error('Aylık rutinler kaydedilemedi:', e);
+    }
+  }, [monthlyRoutines]);
 
   useEffect(() => {
     const syncHandler = () => {
@@ -75,13 +190,21 @@ export const RoutinesView: React.FC = () => {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length === 7) setRoutines(parsed);
         }
+        const mSaved = localStorage.getItem('dali_monthly_routines');
+        if (mSaved) {
+          const mParsed = JSON.parse(mSaved);
+          if (Array.isArray(mParsed)) setMonthlyRoutines(mParsed);
+        }
       } catch {}
     };
     window.addEventListener('dali:storage-synced', syncHandler);
-    return () => window.removeEventListener('dali:storage-synced', syncHandler);
+    window.addEventListener('dali:monthly-routines-changed', syncHandler);
+    return () => {
+      window.removeEventListener('dali:storage-synced', syncHandler);
+      window.removeEventListener('dali:monthly-routines-changed', syncHandler);
+    };
   }, []);
 
-  // Determine current day of week (1 = Mon, ..., 7 = Sun)
   const currentDayOfWeek = (() => {
     const d = new Date(todayStr);
     const day = d.getDay();
@@ -90,17 +213,58 @@ export const RoutinesView: React.FC = () => {
 
   const handleOpenAddForm = (dayNum: number) => {
     setAddingDayNumber(dayNum);
+    setEditingWeeklyTaskId(null);
     setNewTitle('');
     setNewTime('');
     setNewIcon('');
     setNewPriority('');
     setNewRepeatWeekly(true);
+    setNewSubtasks([]);
+  };
+
+  const handleOpenEditWeeklyForm = (dayNum: number, task: RoutineTaskItem) => {
+    setAddingDayNumber(dayNum);
+    setEditingWeeklyTaskId(task.id);
+    setNewTitle(task.title);
+    setNewTime(task.reminder_at || '');
+    setNewIcon(task.icon || '');
+    setNewPriority(task.priority || '');
+    setNewRepeatWeekly(task.repeatWeekly !== false);
+    setNewSubtasks(task.subtasks || []);
   };
 
   const handleSaveRoutineTask = async (dayNum: number, e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newTitle.trim();
     if (!trimmed) return;
+
+    if (editingWeeklyTaskId) {
+      setRoutines((prev) =>
+        prev.map((d) =>
+          d.dayNumber === dayNum
+            ? {
+                ...d,
+                tasks: d.tasks.map((t) =>
+                  t.id === editingWeeklyTaskId
+                    ? {
+                        ...t,
+                        title: trimmed,
+                        reminder_at: newTime || null,
+                        icon: newIcon || null,
+                        priority: (newPriority as TaskPriority) || null,
+                        repeatWeekly: newRepeatWeekly,
+                        subtasks: newSubtasks,
+                      }
+                    : t
+                ),
+              }
+            : d
+        )
+      );
+      setAddingDayNumber(null);
+      setEditingWeeklyTaskId(null);
+      return;
+    }
 
     const newTask: RoutineTaskItem = {
       id: `rout-${Date.now()}`,
@@ -109,15 +273,16 @@ export const RoutinesView: React.FC = () => {
       icon: newIcon || null,
       priority: (newPriority as TaskPriority) || null,
       repeatWeekly: newRepeatWeekly,
+      subtasks: newSubtasks,
     };
 
-    // Eğer tek seferlikse ve eklenen gün bugünse doğrudan bugüne ekle, şablona ekleme!
     if (!newRepeatWeekly && dayNum === currentDayOfWeek) {
       await addTask({
         title: newTask.title,
         reminder_at: newTask.reminder_at || null,
         icon: newTask.icon || null,
         priority: newTask.priority || null,
+        subtasks: buildSubtasksFromRoutine(newTask.subtasks),
       });
       setAddingDayNumber(null);
       return;
@@ -129,13 +294,13 @@ export const RoutinesView: React.FC = () => {
       )
     );
 
-    // Eğer eklenen gün bugünse ve kalıcıysa, bugünün akışına da doğrudan ekle
     if (dayNum === currentDayOfWeek) {
       await addTask({
         title: newTask.title,
         reminder_at: newTask.reminder_at || null,
         icon: newTask.icon || null,
         priority: newTask.priority || null,
+        subtasks: buildSubtasksFromRoutine(newTask.subtasks),
       });
     }
 
@@ -152,26 +317,145 @@ export const RoutinesView: React.FC = () => {
     );
   };
 
-  // Sync today's routines to the daily task list
-  const handleApplyTodayRoutines = async () => {
-    const todayRoutine = routines.find((r) => r.dayNumber === currentDayOfWeek);
-    if (!todayRoutine || todayRoutine.tasks.length === 0) {
-      setFeedback('Bugün için kayıtlı bir tekrarlanan rutin görev bulunmuyor.');
+  const handleOpenAddMonthly = () => {
+    setIsMonthlyFormOpen(true);
+    setEditingMonthlyId(null);
+    setMTitle('');
+    setMDayOfMonth(Number(todayStr.slice(8, 10)) || 1);
+    setMLastDayOfMonth(false);
+    setMTime('');
+    setMIcon('');
+    setMPriority('');
+    setMRepeatMonthly(true);
+    setMSubtasks([]);
+  };
+
+  const handleOpenEditMonthly = (item: MonthlyRoutineItem) => {
+    setIsMonthlyFormOpen(true);
+    setEditingMonthlyId(item.id);
+    setMTitle(item.title);
+    setMDayOfMonth(item.dayOfMonth || 1);
+    setMLastDayOfMonth(Boolean(item.lastDayOfMonth));
+    setMTime(item.reminder_at || '');
+    setMIcon(item.icon || '');
+    setMPriority(item.priority || '');
+    setMRepeatMonthly(item.repeatMonthly !== false);
+    setMSubtasks(item.subtasks || []);
+  };
+
+  const handleSaveMonthlyRoutine = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = mTitle.trim();
+    if (!trimmed) return;
+
+    if (editingMonthlyId) {
+      setMonthlyRoutines((prev) =>
+        prev.map((m) =>
+          m.id === editingMonthlyId
+            ? {
+                ...m,
+                title: trimmed,
+                dayOfMonth: mDayOfMonth,
+                lastDayOfMonth: mLastDayOfMonth,
+                reminder_at: mTime || null,
+                icon: mIcon || null,
+                priority: (mPriority as TaskPriority) || null,
+                repeatMonthly: mRepeatMonthly,
+                subtasks: mSubtasks,
+              }
+            : m
+        )
+      );
+      setIsMonthlyFormOpen(false);
+      setEditingMonthlyId(null);
       return;
     }
 
-    for (const t of todayRoutine.tasks) {
+    const newItem: MonthlyRoutineItem = {
+      id: `mrout-${Date.now()}`,
+      title: trimmed,
+      dayOfMonth: mDayOfMonth,
+      lastDayOfMonth: mLastDayOfMonth,
+      reminder_at: mTime || null,
+      icon: mIcon || null,
+      priority: (mPriority as TaskPriority) || null,
+      repeatMonthly: mRepeatMonthly,
+      subtasks: mSubtasks,
+    };
+
+    const matchesToday = doesMonthlyRoutineMatchDate(newItem, todayStr);
+    if (!mRepeatMonthly && matchesToday) {
+      await addTask({
+        title: newItem.title,
+        reminder_at: newItem.reminder_at || null,
+        icon: newItem.icon || null,
+        priority: newItem.priority || null,
+        subtasks: buildSubtasksFromRoutine(newItem.subtasks),
+      });
+      setIsMonthlyFormOpen(false);
+      return;
+    }
+
+    setMonthlyRoutines((prev) => [...prev, newItem]);
+
+    if (matchesToday) {
+      await addTask({
+        title: newItem.title,
+        reminder_at: newItem.reminder_at || null,
+        icon: newItem.icon || null,
+        priority: newItem.priority || null,
+        subtasks: buildSubtasksFromRoutine(newItem.subtasks),
+      });
+    }
+
+    setIsMonthlyFormOpen(false);
+  };
+
+  const handleDeleteMonthlyRoutine = (id: string) => {
+    setMonthlyRoutines((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  // Sync today's weekly & monthly routines to the daily task list
+  const handleApplyTodayRoutines = async () => {
+    const todayWeekly = routines.find((r) => r.dayNumber === currentDayOfWeek)?.tasks || [];
+    const todayMonthly = monthlyRoutines.filter((m) => doesMonthlyRoutineMatchDate(m, todayStr));
+
+    if (todayWeekly.length === 0 && todayMonthly.length === 0) {
+      setFeedback('Bugün için kayıtlı haftalık veya aylık rutin görev bulunmuyor.');
+      return;
+    }
+
+    for (const t of todayWeekly) {
       await addTask({
         title: t.title,
         reminder_at: t.reminder_at || null,
         icon: t.icon || null,
         priority: t.priority || null,
+        subtasks: buildSubtasksFromRoutine(t.subtasks),
+      });
+    }
+
+    for (const m of todayMonthly) {
+      await addTask({
+        title: m.title,
+        reminder_at: m.reminder_at || null,
+        icon: m.icon || null,
+        priority: m.priority || null,
+        subtasks: buildSubtasksFromRoutine(m.subtasks),
       });
     }
 
     setSyncedToday(true);
     setTimeout(() => setSyncedToday(false), 2500);
   };
+
+  const sortedMonthlyRoutines = useMemo(() => {
+    return [...monthlyRoutines].sort((a, b) => {
+      if (a.lastDayOfMonth && !b.lastDayOfMonth) return 1;
+      if (!a.lastDayOfMonth && b.lastDayOfMonth) return -1;
+      return (a.dayOfMonth || 1) - (b.dayOfMonth || 1);
+    });
+  }, [monthlyRoutines]);
 
   const totalWeeklyRoutinesCount = routines.reduce((acc, d) => acc + d.tasks.length, 0);
 
@@ -180,14 +464,14 @@ export const RoutinesView: React.FC = () => {
       <header className={styles.header}>
         <div className={styles.titleRow}>
           <h1 className={styles.title}>
-            <RotateCw size={24} color="var(--accent)" /> Tekrarlı Görevler & Haftalık Rutinler
+            <RotateCw size={24} color="var(--accent)" /> Tekrarlı Görevler & Rutinler
           </h1>
 
           <button
             type="button"
             className={styles.syncBtn}
             onClick={handleApplyTodayRoutines}
-            title="Bugünün gününe ait rutin görevleri bugünkü planlayıcıya aktar"
+            title="Bugünün gününe ait haftalık ve aylık rutin görevleri bugünkü planlayıcıya aktar"
           >
             {syncedToday ? (
               <>
@@ -203,167 +487,402 @@ export const RoutinesView: React.FC = () => {
           </button>
         </div>
 
-        <p className={styles.subTitle}>
-          Haftanın 7 günü için tekrarlanmasını istediğin işleri ayarla. O gün geldiğinde otomatik olarak devreye girer. (Toplam {totalWeeklyRoutinesCount} rutin görev)
-        </p>
+        <div className={styles.modeBar}>
+          <p className={styles.subTitle}>
+            Haftalık ({totalWeeklyRoutinesCount}) veya aylık ({monthlyRoutines.length}) tekrarlanmasını istediğin görevleri alt görevleriyle birlikte ayarla.
+          </p>
+
+          <SegmentedControl
+            value={routineTab}
+            onChange={setRoutineTab}
+            options={[
+              { value: 'weekly', label: `Haftalık (${totalWeeklyRoutinesCount})`, icon: <Calendar size={13} /> },
+              { value: 'monthly', label: `Aylık (${monthlyRoutines.length})`, icon: <CalendarDays size={13} /> },
+            ]}
+          />
+        </div>
       </header>
 
-      {/* 7 Günlük Rutin Listesi */}
-      <div className={styles.daysGrid}>
-        {DAYS_OF_WEEK.map((dayInfo) => {
-          const dayData = routines.find((r) => r.dayNumber === dayInfo.dayNumber) || {
-            dayNumber: dayInfo.dayNumber,
-            dayName: dayInfo.dayName,
-            tasks: [],
-          };
+      {routineTab === 'weekly' ? (
+        <div className={styles.daysGrid}>
+          {DAYS_OF_WEEK.map((dayInfo) => {
+            const dayData = routines.find((r) => r.dayNumber === dayInfo.dayNumber) || {
+              dayNumber: dayInfo.dayNumber,
+              dayName: dayInfo.dayName,
+              tasks: [],
+            };
 
-          const isToday = dayInfo.dayNumber === currentDayOfWeek;
-          const isAdding = addingDayNumber === dayInfo.dayNumber;
+            const isToday = dayInfo.dayNumber === currentDayOfWeek;
+            const isAdding = addingDayNumber === dayInfo.dayNumber;
 
-          return (
-            <div
-              key={dayInfo.dayNumber}
-              className={`${styles.dayCard} ${isToday ? styles.dayCardToday : ''}`}
-            >
-              <div className={styles.dayHeader}>
-                <div className={styles.dayTitleRow}>
-                  <Calendar size={14} color={isToday ? 'var(--accent)' : 'var(--text-tertiary)'} />
-                  <span className={styles.dayTitle}>{dayInfo.dayName}</span>
-                  {isToday && <span className={styles.todayBadge}>Bugün</span>}
-                  <span className={styles.taskCountBadge}>
-                    ({dayData.tasks.length} görev)
-                  </span>
-                </div>
-
-                {!isAdding && (
-                  <button
-                    type="button"
-                    className={styles.addTriggerBtn}
-                    onClick={() => handleOpenAddForm(dayInfo.dayNumber)}
-                  >
-                    <Plus size={11} /> Görev Ekle
-                  </button>
-                )}
-              </div>
-
-              {/* Günün Görevleri */}
-              <div className={styles.tasksList}>
-                {dayData.tasks.map((task) => (
-                  <div key={task.id} className={styles.taskRow}>
-                    <div className={styles.taskLeft}>
-                      {task.priority && (
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            flexShrink: 0,
-                            backgroundColor:
-                              task.priority === 'high'
-                                ? '#ef4444'
-                                : task.priority === 'medium'
-                                ? '#f59e0b'
-                                : '#60a5fa',
-                          }}
-                        />
-                      )}
-                      {task.icon && <DynamicIcon name={task.icon} size={13} />}
-                      <span className={styles.taskTitle}>{task.title}</span>
-                    </div>
-
-                    <div className={styles.taskMeta}>
-                      <span className={styles.repeatBadge}>
-                        {task.repeatWeekly === false ? 'Tek Seferlik' : 'Her Hafta'}
-                      </span>
-
-                      {task.reminder_at && (
-                        <span className={styles.timeTag}>
-                          <Clock size={10} />
-                          <span>{task.reminder_at}</span>
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        className={styles.deleteBtn}
-                        onClick={() => handleDeleteRoutineTask(dayInfo.dayNumber, task.id)}
-                        title="Rutin görevi sil"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-
-                {dayData.tasks.length === 0 && !isAdding && (
-                  <div className={styles.emptyState}>
-                    Bu gün için ayarlanmış tekrarlı görev bulunmuyor.
-                  </div>
-                )}
-              </div>
-
-              {/* Form: Görev Ekle */}
-              {isAdding && (
-                <form
-                  onSubmit={(e) => handleSaveRoutineTask(dayInfo.dayNumber, e)}
-                  className={styles.addForm}
-                >
-                  <input
-                    type="text"
-                    autoFocus
-                    className={styles.addInput}
-                    placeholder={`Her ${dayInfo.dayName} günü için görev adı...`}
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                  />
-
-                  <div className={styles.repeatOptionRow}>
-                    <label className={styles.repeatOptionLabel}>
-                      <input
-                        type="checkbox"
-                        checked={newRepeatWeekly}
-                        onChange={(e) => setNewRepeatWeekly(e.target.checked)}
-                        className={styles.repeatCheckbox}
-                      />
-                      <span>Her Hafta Tekrarla (Kalıcı Şablon)</span>
-                    </label>
-                    <span className={styles.repeatOptionHint}>
-                      {newRepeatWeekly
-                        ? 'Her hafta bu gün eklenir ve şablonda kalır.'
-                        : 'Günü gelince aktarılır ve buradan silinir.'}
+            return (
+              <div
+                key={dayInfo.dayNumber}
+                className={`${styles.dayCard} ${isToday ? styles.dayCardToday : ''}`}
+              >
+                <div className={styles.dayHeader}>
+                  <div className={styles.dayTitleRow}>
+                    <Calendar size={14} color={isToday ? 'var(--accent)' : 'var(--text-tertiary)'} />
+                    <span className={styles.dayTitle}>{dayInfo.dayName}</span>
+                    {isToday && <span className={styles.todayBadge}>Bugün</span>}
+                    <span className={styles.taskCountBadge}>
+                      ({dayData.tasks.length} görev)
                     </span>
                   </div>
 
-                  <div className={styles.addControlsRow}>
-                    <div className={styles.toolsGroup}>
-                      <ModernTimePicker value={newTime} onChange={setNewTime} />
-                      <ModernPrioritySelect value={newPriority} onChange={setNewPriority} />
-                      <ModernIconPicker value={newIcon} onChange={setNewIcon} />
+                  {!isAdding && (
+                    <button
+                      type="button"
+                      className={styles.addTriggerBtn}
+                      onClick={() => handleOpenAddForm(dayInfo.dayNumber)}
+                    >
+                      <Plus size={11} /> Görev Ekle
+                    </button>
+                  )}
+                </div>
+
+                <div className={styles.tasksList}>
+                  {dayData.tasks.map((task) => (
+                    <div key={task.id} style={{ display: 'flex', flexDirection: 'column' }}>
+                      <div className={styles.taskRow}>
+                        <div className={styles.taskLeft}>
+                          {task.priority && (
+                            <span
+                              style={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                                backgroundColor:
+                                  task.priority === 'high'
+                                    ? '#ef4444'
+                                    : task.priority === 'medium'
+                                    ? '#f59e0b'
+                                    : '#60a5fa',
+                              }}
+                            />
+                          )}
+                          {task.icon && <DynamicIcon name={task.icon} size={13} />}
+                          <span className={styles.taskTitle}>{task.title}</span>
+                        </div>
+
+                        <div className={styles.taskMeta}>
+                          {task.subtasks && task.subtasks.length > 0 && (
+                            <span className={styles.repeatBadge}>
+                              {task.subtasks.length} alt görev
+                            </span>
+                          )}
+                          <span className={styles.repeatBadge}>
+                            {task.repeatWeekly === false ? 'Tek Seferlik' : 'Her Hafta'}
+                          </span>
+
+                          {task.reminder_at && (
+                            <span className={styles.timeTag}>
+                              <Clock size={10} />
+                              <span>{task.reminder_at}</span>
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            className={styles.deleteBtn}
+                            onClick={() => handleOpenEditWeeklyForm(dayInfo.dayNumber, task)}
+                            title="Düzenle / Alt görev ekle"
+                          >
+                            <Edit2 size={12} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className={styles.deleteBtn}
+                            onClick={() => handleDeleteRoutineTask(dayInfo.dayNumber, task.id)}
+                            title="Rutin görevi sil"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                      {task.subtasks && task.subtasks.length > 0 && (
+                        <div className={styles.subtaskPreviewList}>
+                          {task.subtasks.map((st) => (
+                            <span key={st.id} className={styles.subtaskChip}>
+                              • {st.title}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  {dayData.tasks.length === 0 && !isAdding && (
+                    <div className={styles.emptyState}>
+                      Bu gün için ayarlanmış tekrarlı görev bulunmuyor.
+                    </div>
+                  )}
+                </div>
+
+                {isAdding && (
+                  <form
+                    onSubmit={(e) => handleSaveRoutineTask(dayInfo.dayNumber, e)}
+                    className={styles.addForm}
+                  >
+                    <input
+                      type="text"
+                      autoFocus
+                      className={styles.addInput}
+                      placeholder={`Her ${dayInfo.dayName} günü için görev adı...`}
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                    />
+
+                    <div className={styles.repeatOptionRow}>
+                      <label className={styles.repeatOptionLabel}>
+                        <input
+                          type="checkbox"
+                          checked={newRepeatWeekly}
+                          onChange={(e) => setNewRepeatWeekly(e.target.checked)}
+                          className={styles.repeatCheckbox}
+                        />
+                        <span>Her Hafta Tekrarla (Kalıcı Şablon)</span>
+                      </label>
+                      <span className={styles.repeatOptionHint}>
+                        {newRepeatWeekly
+                          ? 'Her hafta bu gün eklenir ve şablonda kalır.'
+                          : 'Günü gelince aktarılır ve buradan silinir.'}
+                      </span>
                     </div>
 
-                    <div className={styles.formActions}>
-                      <button
-                        type="button"
-                        className={styles.cancelBtn}
-                        onClick={() => setAddingDayNumber(null)}
-                      >
-                        Vazgeç
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={!newTitle.trim()}
-                        className={styles.submitBtn}
-                      >
-                        Ekle
-                      </button>
+                    <SubtaskDraftEditor subtasks={newSubtasks} onChange={setNewSubtasks} />
+
+                    <div className={styles.addControlsRow}>
+                      <div className={styles.toolsGroup}>
+                        <ModernTimePicker value={newTime} onChange={setNewTime} />
+                        <ModernPrioritySelect value={newPriority} onChange={setNewPriority} />
+                        <ModernIconPicker value={newIcon} onChange={setNewIcon} />
+                      </div>
+
+                      <div className={styles.formActions}>
+                        <button
+                          type="button"
+                          className={styles.cancelBtn}
+                          onClick={() => {
+                            setAddingDayNumber(null);
+                            setEditingWeeklyTaskId(null);
+                          }}
+                        >
+                          Vazgeç
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={!newTitle.trim()}
+                          className={styles.submitBtn}
+                        >
+                          {editingWeeklyTaskId ? 'Güncelle' : 'Ekle'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </form>
+                  </form>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className={styles.daysGrid}>
+          <div className={styles.dayCard}>
+            <div className={styles.dayHeader}>
+              <div className={styles.dayTitleRow}>
+                <CalendarDays size={15} color="var(--accent)" />
+                <span className={styles.dayTitle}>Aylık Tekrarlanan Görevler</span>
+                <span className={styles.taskCountBadge}>({monthlyRoutines.length} görev)</span>
+              </div>
+
+              {!isMonthlyFormOpen && (
+                <button
+                  type="button"
+                  className={styles.addTriggerBtn}
+                  onClick={handleOpenAddMonthly}
+                >
+                  <Plus size={11} /> Aylık Görev Ekle
+                </button>
               )}
             </div>
-          );
-        })}
-      </div>
+
+            {isMonthlyFormOpen && (
+              <form onSubmit={handleSaveMonthlyRoutine} className={styles.addForm}>
+                <input
+                  type="text"
+                  autoFocus
+                  className={styles.addInput}
+                  placeholder="Aylık tekrarlanacak görev adı (örn. KDV Beyannamesi, Kira Ödemesi)..."
+                  value={mTitle}
+                  onChange={(e) => setMTitle(e.target.value)}
+                />
+
+                <div className={styles.monthlyRowMeta}>
+                  <select
+                    className={styles.monthlyDaySelect}
+                    disabled={mLastDayOfMonth}
+                    value={mDayOfMonth}
+                    onChange={(e) => setMDayOfMonth(Number(e.target.value))}
+                    aria-label="Ayın günü"
+                  >
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
+                      <option key={day} value={day}>
+                        Her ayın {day}. günü
+                      </option>
+                    ))}
+                  </select>
+
+                  <label className={styles.repeatOptionLabel}>
+                    <input
+                      type="checkbox"
+                      checked={mLastDayOfMonth}
+                      onChange={(e) => setMLastDayOfMonth(e.target.checked)}
+                      className={styles.repeatCheckbox}
+                    />
+                    <span>Ayın Son Günü</span>
+                  </label>
+                </div>
+
+                <div className={styles.repeatOptionRow}>
+                  <label className={styles.repeatOptionLabel}>
+                    <input
+                      type="checkbox"
+                      checked={mRepeatMonthly}
+                      onChange={(e) => setMRepeatMonthly(e.target.checked)}
+                      className={styles.repeatCheckbox}
+                    />
+                    <span>Her Ay Tekrarla (Kalıcı Şablon)</span>
+                  </label>
+                  <span className={styles.repeatOptionHint}>
+                    {mRepeatMonthly
+                      ? 'Her ay seçilen gün eklenir ve şablonda kalır.'
+                      : 'Günü gelince aktarılır ve buradan silinir.'}
+                  </span>
+                </div>
+
+                <SubtaskDraftEditor subtasks={mSubtasks} onChange={setMSubtasks} />
+
+                <div className={styles.addControlsRow}>
+                  <div className={styles.toolsGroup}>
+                    <ModernTimePicker value={mTime} onChange={setMTime} />
+                    <ModernPrioritySelect value={mPriority} onChange={setMPriority} />
+                    <ModernIconPicker value={mIcon} onChange={setMIcon} />
+                  </div>
+
+                  <div className={styles.formActions}>
+                    <button
+                      type="button"
+                      className={styles.cancelBtn}
+                      onClick={() => {
+                        setIsMonthlyFormOpen(false);
+                        setEditingMonthlyId(null);
+                      }}
+                    >
+                      Vazgeç
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!mTitle.trim()}
+                      className={styles.submitBtn}
+                    >
+                      {editingMonthlyId ? 'Güncelle' : 'Ekle'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            <div className={styles.tasksList}>
+              {sortedMonthlyRoutines.map((item) => {
+                const isTodayMatch = doesMonthlyRoutineMatchDate(item, todayStr);
+                return (
+                  <div key={item.id} style={{ display: 'flex', flexDirection: 'column' }}>
+                    <div className={styles.taskRow}>
+                      <div className={styles.taskLeft}>
+                        {item.priority && (
+                          <span
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: '50%',
+                              flexShrink: 0,
+                              backgroundColor:
+                                item.priority === 'high'
+                                  ? '#ef4444'
+                                  : item.priority === 'medium'
+                                  ? '#f59e0b'
+                                  : '#60a5fa',
+                            }}
+                          />
+                        )}
+                        {item.icon && <DynamicIcon name={item.icon} size={13} />}
+                        <span className={styles.dayBadge}>
+                          {item.lastDayOfMonth ? 'Ayın Sonu' : `Ayın ${item.dayOfMonth}. Günü`}
+                        </span>
+                        {isTodayMatch && <span className={styles.todayBadge}>Bugün</span>}
+                        <span className={styles.taskTitle}>{item.title}</span>
+                      </div>
+
+                      <div className={styles.taskMeta}>
+                        {item.subtasks && item.subtasks.length > 0 && (
+                          <span className={styles.repeatBadge}>
+                            {item.subtasks.length} alt görev
+                          </span>
+                        )}
+                        <span className={styles.repeatBadge}>
+                          {item.repeatMonthly === false ? 'Tek Seferlik' : 'Her Ay'}
+                        </span>
+
+                        {item.reminder_at && (
+                          <span className={styles.timeTag}>
+                            <Clock size={10} />
+                            <span>{item.reminder_at}</span>
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          className={styles.deleteBtn}
+                          onClick={() => handleOpenEditMonthly(item)}
+                          title="Düzenle / Alt görev ekle"
+                        >
+                          <Edit2 size={12} />
+                        </button>
+
+                        <button
+                          type="button"
+                          className={styles.deleteBtn}
+                          onClick={() => handleDeleteMonthlyRoutine(item.id)}
+                          title="Aylık rutini sil"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                    {item.subtasks && item.subtasks.length > 0 && (
+                      <div className={styles.subtaskPreviewList}>
+                        {item.subtasks.map((st) => (
+                          <span key={st.id} className={styles.subtaskChip}>
+                            • {st.title}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {sortedMonthlyRoutines.length === 0 && !isMonthlyFormOpen && (
+                <div className={styles.emptyState}>
+                  Henüz aylık tekrarlanan görev eklenmemiş. Sağ üstten &ldquo;Aylık Görev Ekle&rdquo; butonuna basabilirsin.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Aktif Tekrar Kuralları Yönetimi (B5) */}
       <section className={styles.rulesSection}>
