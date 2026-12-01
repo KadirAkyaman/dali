@@ -600,15 +600,59 @@ export const SettingsView: React.FC = () => {
                   </span>
                 </button>
                 {cat.id === 'system' && (
-                  <button
-                    type="button"
-                    className={styles.quickUpdateButton}
-                    onClick={() => { setActiveCategory('system'); void handleCheckUpdate(); }}
-                    disabled={updateState.status === 'checking' || updateState.status === 'downloading'}
-                  >
-                    <RefreshCw size={12} className={updateState.status === 'checking' ? styles.quickUpdateSpin : undefined} />
-                    <span>{updateState.status === 'checking' ? 'Kontrol ediliyor…' : 'Güncellemeleri kontrol et'}</span>
-                  </button>
+                  <div className={styles.quickUpdateBox}>
+                    <button
+                      type="button"
+                      className={styles.quickUpdateButton}
+                      onClick={() => void handleCheckUpdate()}
+                      disabled={updateState.status === 'checking' || updateState.status === 'downloading'}
+                    >
+                      <RefreshCw size={13} className={updateState.status === 'checking' ? styles.quickUpdateSpin : undefined} />
+                      <span>{updateState.status === 'checking' ? 'Kontrol ediliyor…' : 'Güncellemeleri Kontrol Et'}</span>
+                    </button>
+
+                    {updateState.status === 'up-to-date' && (
+                      <div className={styles.quickUpdateStatusOk}>
+                        <CheckCircle2 size={13} />
+                        <span>En güncel sürümde (v{appVersion})</span>
+                      </div>
+                    )}
+
+                    {updateState.status === 'available' && (
+                      <div className={styles.quickUpdateAvailable}>
+                        <div className={styles.quickUpdateVersionRow}>
+                          <strong>Yeni sürüm: v{updateState.version}</strong>
+                          {updateState.notes && <small>{updateState.notes}</small>}
+                        </div>
+                        <button
+                          type="button"
+                          className={styles.quickInstallButton}
+                          onClick={handleInstallUpdate}
+                        >
+                          <Download size={12} />
+                          <span>Güncelle ve Yeniden Başlat</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {updateState.status === 'downloading' && (
+                      <div className={styles.quickUpdateDownloading}>
+                        <span>İndiriliyor… {updateState.progress ?? 0}%</span>
+                        <div className={styles.progressBarTrack}>
+                          <div
+                            className={styles.progressBarFill}
+                            style={{ width: `${updateState.progress ?? 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {updateState.status === 'error' && (
+                      <div className={styles.quickUpdateError}>
+                        {updateState.error}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             );
