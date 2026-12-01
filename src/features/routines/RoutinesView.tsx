@@ -39,10 +39,19 @@ import styles from './RoutinesView.module.css';
 interface SubtaskDraftEditorProps {
   subtasks: RoutineSubtaskItem[];
   onChange: (next: RoutineSubtaskItem[]) => void;
+  draft?: string;
+  onDraftChange?: (next: string) => void;
 }
 
-const SubtaskDraftEditor: React.FC<SubtaskDraftEditorProps> = ({ subtasks, onChange }) => {
-  const [draft, setDraft] = useState('');
+const SubtaskDraftEditor: React.FC<SubtaskDraftEditorProps> = ({
+  subtasks,
+  onChange,
+  draft: controlledDraft,
+  onDraftChange,
+}) => {
+  const [internalDraft, setInternalDraft] = useState('');
+  const draft = controlledDraft !== undefined ? controlledDraft : internalDraft;
+  const setDraft = onDraftChange || setInternalDraft;
 
   const handleAdd = () => {
     const trimmed = draft.trim();
@@ -105,7 +114,9 @@ const SubtaskDraftEditor: React.FC<SubtaskDraftEditorProps> = ({ subtasks, onCha
 export const RoutinesView: React.FC = () => {
   const {
     todayStr,
+    tasks: todayTasks,
     addTask,
+    updateTask,
     setFeedback,
     recurrenceRules,
     updateRecurrenceRule,
@@ -152,6 +163,7 @@ export const RoutinesView: React.FC = () => {
   const [newPriority, setNewPriority] = useState<TaskPriority | ''>('');
   const [newRepeatWeekly, setNewRepeatWeekly] = useState(true);
   const [newSubtasks, setNewSubtasks] = useState<RoutineSubtaskItem[]>([]);
+  const [newSubtaskDraft, setNewSubtaskDraft] = useState('');
 
   // Monthly form state (add or edit)
   const [isMonthlyFormOpen, setIsMonthlyFormOpen] = useState(false);
@@ -164,6 +176,7 @@ export const RoutinesView: React.FC = () => {
   const [mPriority, setMPriority] = useState<TaskPriority | ''>('');
   const [mRepeatMonthly, setMRepeatMonthly] = useState(true);
   const [mSubtasks, setMSubtasks] = useState<RoutineSubtaskItem[]>([]);
+  const [mSubtaskDraft, setMSubtaskDraft] = useState('');
 
   const [syncedToday, setSyncedToday] = useState(false);
 
@@ -223,6 +236,7 @@ export const RoutinesView: React.FC = () => {
     setNewPriority('');
     setNewRepeatWeekly(true);
     setNewSubtasks([]);
+    setNewSubtaskDraft('');
   };
 
   const handleOpenEditWeeklyForm = (dayNum: number, task: RoutineTaskItem) => {
@@ -234,6 +248,7 @@ export const RoutinesView: React.FC = () => {
     setNewPriority(task.priority || '');
     setNewRepeatWeekly(task.repeatWeekly !== false);
     setNewSubtasks(task.subtasks || []);
+    setNewSubtaskDraft('');
   };
 
   const handleSaveRoutineTask = async (dayNum: number, e: React.FormEvent) => {
@@ -241,7 +256,18 @@ export const RoutinesView: React.FC = () => {
     const trimmed = newTitle.trim();
     if (!trimmed) return;
 
+    const flushedSubtasks = newSubtaskDraft.trim()
+      ? [
+          ...newSubtasks,
+          { id: `rsub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title: newSubtaskDraft.trim() },
+        ]
+      : newSubtasks;
+
     if (editingWeeklyTaskId) {
+      const prevTask = routines
+        .find((d) => d.dayNumber === dayNum)
+        ?.tasks.find((t) => t.id === editingWeeklyTaskId);
+
       setRoutines((prev) =>
         prev.map((d) =>
           d.dayNumber === dayNum
@@ -256,7 +282,7 @@ export const RoutinesView: React.FC = () => {
                         icon: newIcon || null,
                         priority: (newPriority as TaskPriority) || null,
                         repeatWeekly: newRepeatWeekly,
-                        subtasks: newSubtasks,
+                        subtasks: flushedSubtasks,
                       }
                     : t
                 ),
@@ -264,8 +290,28 @@ export const RoutinesView: React.FC = () => {
             : d
         )
       );
+
+      if (dayNum === currentDayOfWeek) {
+        const matchKey = (prevTask?.title || trimmed).trim().toLowerCase();
+        const existingToday = todayTasks.find(
+          (t) =>
+            t.title.trim().toLowerCase() === matchKey ||
+            t.title.trim().toLowerCase() === trimmed.toLowerCase()
+        );
+        if (existingToday) {
+          await updateTask(existingToday.id, {
+            title: trimmed,
+            reminder_at: newTime || null,
+            icon: newIcon || null,
+            priority: (newPriority as TaskPriority) || null,
+            subtasks: buildSubtasksFromRoutine(flushedSubtasks) || [],
+          });
+        }
+      }
+
       setAddingDayNumber(null);
       setEditingWeeklyTaskId(null);
+      setNewSubtaskDraft('');
       return;
     }
 
@@ -276,7 +322,7 @@ export const RoutinesView: React.FC = () => {
       icon: newIcon || null,
       priority: (newPriority as TaskPriority) || null,
       repeatWeekly: newRepeatWeekly,
-      subtasks: newSubtasks,
+      subtasks: flushedSubtasks,
     };
 
     if (!newRepeatWeekly && dayNum === currentDayOfWeek) {
@@ -331,6 +377,7 @@ export const RoutinesView: React.FC = () => {
     setMPriority('');
     setMRepeatMonthly(true);
     setMSubtasks([]);
+    setMSubtaskDraft('');
   };
 
   const handleOpenEditMonthly = (item: MonthlyRoutineItem) => {
@@ -344,6 +391,7 @@ export const RoutinesView: React.FC = () => {
     setMPriority(item.priority || '');
     setMRepeatMonthly(item.repeatMonthly !== false);
     setMSubtasks(item.subtasks || []);
+    setMSubtaskDraft('');
   };
 
   const handleSaveMonthlyRoutine = async (e: React.FormEvent) => {
@@ -351,28 +399,54 @@ export const RoutinesView: React.FC = () => {
     const trimmed = mTitle.trim();
     if (!trimmed) return;
 
+    const flushedSubtasks = mSubtaskDraft.trim()
+      ? [
+          ...mSubtasks,
+          { id: `rsub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title: mSubtaskDraft.trim() },
+        ]
+      : mSubtasks;
+
     if (editingMonthlyId) {
+      const prevMonthly = monthlyRoutines.find((m) => m.id === editingMonthlyId);
+      const updatedItem: MonthlyRoutineItem = {
+        ...(prevMonthly || { id: editingMonthlyId, title: trimmed }),
+        title: trimmed,
+        weekOrdinal: mWeekOrdinal,
+        weekday: mWeekday,
+        dayOfMonth: undefined,
+        lastDayOfMonth: undefined,
+        reminder_at: mTime || null,
+        icon: mIcon || null,
+        priority: (mPriority as TaskPriority) || null,
+        repeatMonthly: mRepeatMonthly,
+        subtasks: flushedSubtasks,
+      };
+
       setMonthlyRoutines((prev) =>
-        prev.map((m) =>
-          m.id === editingMonthlyId
-            ? {
-                ...m,
-                title: trimmed,
-                weekOrdinal: mWeekOrdinal,
-                weekday: mWeekday,
-                dayOfMonth: undefined,
-                lastDayOfMonth: undefined,
-                reminder_at: mTime || null,
-                icon: mIcon || null,
-                priority: (mPriority as TaskPriority) || null,
-                repeatMonthly: mRepeatMonthly,
-                subtasks: mSubtasks,
-              }
-            : m
-        )
+        prev.map((m) => (m.id === editingMonthlyId ? updatedItem : m))
       );
+
+      if (doesMonthlyRoutineMatchDate(updatedItem, todayStr)) {
+        const matchKey = (prevMonthly?.title || trimmed).trim().toLowerCase();
+        const existingToday = todayTasks.find(
+          (t) =>
+            t.title.trim().toLowerCase() === matchKey ||
+            t.title.trim().toLowerCase() === trimmed.toLowerCase()
+        );
+        if (existingToday) {
+          await updateTask(existingToday.id, {
+            title: trimmed,
+            reminder_at: mTime || null,
+            icon: mIcon || null,
+            priority: (mPriority as TaskPriority) || null,
+            subtasks: buildSubtasksFromRoutine(flushedSubtasks) || [],
+          });
+        }
+      }
+
       setIsMonthlyFormOpen(false);
       setEditingMonthlyId(null);
+      setMSubtaskDraft('');
       return;
     }
 
@@ -385,7 +459,7 @@ export const RoutinesView: React.FC = () => {
       icon: mIcon || null,
       priority: (mPriority as TaskPriority) || null,
       repeatMonthly: mRepeatMonthly,
-      subtasks: mSubtasks,
+      subtasks: flushedSubtasks,
     };
 
     const matchesToday = doesMonthlyRoutineMatchDate(newItem, todayStr);
@@ -658,7 +732,12 @@ export const RoutinesView: React.FC = () => {
                       </span>
                     </div>
 
-                    <SubtaskDraftEditor subtasks={newSubtasks} onChange={setNewSubtasks} />
+                    <SubtaskDraftEditor
+                      subtasks={newSubtasks}
+                      onChange={setNewSubtasks}
+                      draft={newSubtaskDraft}
+                      onDraftChange={setNewSubtaskDraft}
+                    />
 
                     <div className={styles.addControlsRow}>
                       <div className={styles.toolsGroup}>
@@ -776,7 +855,12 @@ export const RoutinesView: React.FC = () => {
                   </span>
                 </div>
 
-                <SubtaskDraftEditor subtasks={mSubtasks} onChange={setMSubtasks} />
+                <SubtaskDraftEditor
+                  subtasks={mSubtasks}
+                  onChange={setMSubtasks}
+                  draft={mSubtaskDraft}
+                  onDraftChange={setMSubtaskDraft}
+                />
 
                 <div className={styles.addControlsRow}>
                   <div className={styles.toolsGroup}>

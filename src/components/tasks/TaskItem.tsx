@@ -92,7 +92,8 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   isDragOver,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const [showSubtasks, setShowSubtasks] = useState(false);
+  const [showSubtasks, setShowSubtasks] = useState(() => (task.subtasks?.length ?? 0) > 0);
+  const prevSubtasksLenRef = useRef(task.subtasks?.length ?? 0);
   const [editTitle, setEditTitle] = useState(task.title);
   const [editNotes, setEditNotes] = useState(task.notes || '');
   const [editTime, setEditTime] = useState(task.reminder_at || '');
@@ -104,6 +105,14 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   const [editProjectId, setEditProjectId] = useState<string | null>(task.project_id || null);
   const [showSparkles, setShowSparkles] = useState(false);
   const sparklesTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const len = task.subtasks?.length ?? 0;
+    if (prevSubtasksLenRef.current === 0 && len > 0) {
+      setShowSubtasks(true);
+    }
+    prevSubtasksLenRef.current = len;
+  }, [task.subtasks?.length]);
 
   useEffect(() => {
     return () => {

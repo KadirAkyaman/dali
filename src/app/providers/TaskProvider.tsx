@@ -259,12 +259,17 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const matchingDay = routinesList.find((r) => r.dayNumber === dayNumber);
           if (matchingDay && matchingDay.tasks.length > 0) {
             const currentExisting = await taskService.getTasksForDate(date);
-            const existingTitles = new Set(currentExisting.map((t) => t.title.trim().toLowerCase()));
+            const existingByTitle = new Map(
+              currentExisting.map((t) => [t.title.trim().toLowerCase(), t])
+            );
             let routinesModified = false;
             const remainingTasks: RoutineTaskItem[] = [];
 
             for (const t of matchingDay.tasks) {
-              if (!existingTitles.has(t.title.trim().toLowerCase())) {
+              const key = t.title.trim().toLowerCase();
+              const existingTask = existingByTitle.get(key);
+              const nextSubtasks = buildSubtasksFromRoutine(t.subtasks);
+              if (!existingTask) {
                 await taskService.createTask(
                   {
                     title: t.title,
@@ -272,8 +277,18 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     reminder_at: t.reminder_at || null,
                     icon: t.icon || null,
                     priority: t.priority || null,
-                    subtasks: buildSubtasksFromRoutine(t.subtasks),
+                    subtasks: nextSubtasks,
                   },
+                  currentToday
+                );
+              } else if (
+                nextSubtasks &&
+                nextSubtasks.length > 0 &&
+                (!existingTask.subtasks || existingTask.subtasks.length === 0)
+              ) {
+                await taskService.updateTask(
+                  existingTask.id,
+                  { subtasks: nextSubtasks },
                   currentToday
                 );
               }
@@ -306,7 +321,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const matchingMonthly = monthlyList.filter((m) => doesMonthlyRoutineMatchDate(m, date));
           if (matchingMonthly.length > 0) {
             const currentExisting = await taskService.getTasksForDate(date);
-            const existingTitles = new Set(currentExisting.map((t) => t.title.trim().toLowerCase()));
+            const existingByTitle = new Map(
+              currentExisting.map((t) => [t.title.trim().toLowerCase(), t])
+            );
             let monthlyModified = false;
             const remainingMonthly: MonthlyRoutineItem[] = [];
 
@@ -315,7 +332,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 remainingMonthly.push(m);
                 continue;
               }
-              if (!existingTitles.has(m.title.trim().toLowerCase())) {
+              const key = m.title.trim().toLowerCase();
+              const existingTask = existingByTitle.get(key);
+              const nextSubtasks = buildSubtasksFromRoutine(m.subtasks);
+              if (!existingTask) {
                 await taskService.createTask(
                   {
                     title: m.title,
@@ -323,8 +343,18 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     reminder_at: m.reminder_at || null,
                     icon: m.icon || null,
                     priority: m.priority || null,
-                    subtasks: buildSubtasksFromRoutine(m.subtasks),
+                    subtasks: nextSubtasks,
                   },
+                  currentToday
+                );
+              } else if (
+                nextSubtasks &&
+                nextSubtasks.length > 0 &&
+                (!existingTask.subtasks || existingTask.subtasks.length === 0)
+              ) {
+                await taskService.updateTask(
+                  existingTask.id,
+                  { subtasks: nextSubtasks },
                   currentToday
                 );
               }
