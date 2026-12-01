@@ -4,6 +4,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   AlertTriangle,
   CheckCircle,
+  Circle,
   CheckSquare,
   Inbox,
   List,
@@ -88,7 +89,7 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
 
   useEffect(() => {
     const refreshContents = () => {
-      setInstitutionContents(localInstitutionContentRepository.getAll().filter((item) => item.date === selectedDate));
+      setInstitutionContents(localInstitutionContentRepository.getAll().filter((item) => item.date === selectedDate).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || a.title.localeCompare(b.title, 'tr')));
       setInstitutionNames(Object.fromEntries(localClientRepository.getClients().map((client) => [client.id, client.name])));
     };
     refreshContents();
@@ -522,6 +523,13 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
             e.preventDefault();
           }}
         >
+          {institutionContents.length > 0 && <>
+            <div className={styles.taskSectionHeading}><span><FileText size={14}/>Kurum işleri</span><span className={styles.sectionCount}>{institutionContents.filter((item) => !item.completed).length} / {institutionContents.length}</span></div>
+            {institutionContents.map((item) => <article className={`${styles.institutionTaskRow} ${item.completed ? styles.institutionTaskDone : ''}`} key={item.id}>
+              <button type="button" className={styles.institutionTaskCheck} onClick={() => { localInstitutionContentRepository.toggleCompleted(item.id); setInstitutionContents(localInstitutionContentRepository.getAll().filter((entry) => entry.date === selectedDate).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || a.title.localeCompare(b.title, 'tr'))); setFeedback(item.completed ? 'Kurum işi yapılacaklara alındı.' : 'Kurum işi tamamlandı olarak işaretlendi.'); }} aria-label={item.completed ? 'Yapılmadı işaretle' : 'Yapıldı işaretle'}>{item.completed ? <CheckCircle size={17}/> : <Circle size={17}/>}</button>
+              <div className={styles.institutionTaskMain}><div className={styles.institutionTaskHeader}><div><strong>{item.title}</strong><small>{institutionNames[item.institution_id] || 'Kurum'}</small></div><button type="button" className={styles.institutionTaskCopy} onClick={async () => { try { await navigator.clipboard.writeText(item.content); setCopiedContentId(item.id); setFeedback('Kurum içeriği panoya kopyalandı.'); window.setTimeout(() => setCopiedContentId(null), 1500); } catch { setFeedback('Panoya kopyalanamadı.'); } }}><Copy size={13}/>{copiedContentId === item.id ? 'Kopyalandı' : 'Kopyala'}</button></div><p className={styles.institutionTaskContent}>{item.content}</p></div>
+            </article>)}
+          </>}
           {openTasks.length > 0 && (
             <div className={styles.taskSectionHeading}>
               <span><span className={styles.openDot} />Yapılacaklar</span>
@@ -566,14 +574,6 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
               />
             );
           })}
-
-          {institutionContents.length > 0 && <section className={styles.institutionWorkSection}>
-            <div className={styles.taskSectionHeading}><span><FileText size={14} />Kurum işleri</span><span className={styles.sectionCount}>{institutionContents.length}</span></div>
-            {institutionContents.map((item) => <article className={styles.institutionWorkCard} key={item.id}>
-              <header><div><strong>{item.title}</strong><small>{institutionNames[item.institution_id] || 'Kurum'}</small></div><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(item.content); setCopiedContentId(item.id); setFeedback('Kurum içeriği panoya kopyalandı.'); window.setTimeout(() => setCopiedContentId(null), 1500); } catch { setFeedback('Panoya kopyalanamadı.'); } }}><Copy size={13}/>{copiedContentId === item.id ? 'Kopyalandı' : 'Kopyala'}</button></header>
-              <p>{item.content}</p>
-            </article>)}
-          </section>}
 
           <TaskInput
             onAddTask={(

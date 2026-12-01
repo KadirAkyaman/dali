@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, CalendarDays, Check, ChevronDown, Copy, FileText, Pencil, Plus, Search, Trash2, Upload, Download } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Building2, CalendarDays, Check, CheckCircle2, ChevronDown, Circle, Copy, Download, FileText, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Client, getInstitutionColor } from '../../types/client';
 import { InstitutionContent } from '../../types/institutionContent';
 import { localClientRepository } from '../../repositories/localClientRepository';
@@ -10,7 +10,9 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { useTasks } from '../../app/providers/TaskProvider';
 import styles from './InstitutionContentView.module.css';
 
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+type StatusFilter = 'all' | 'open' | 'completed';
+const currentDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const currentMonth = () => currentDate().slice(0, 7);
 const dateLabel = (value: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' }).format(new Date(`${value}T12:00:00`));
 
 function parseCsv(text: string): string[][] {
@@ -29,31 +31,76 @@ function parseCsv(text: string): string[][] {
   row.push(cell.trim()); if (row.some(Boolean)) rows.push(row);
   return rows;
 }
-function csvDate(value: string): string { const normalized = value.trim(); const iso = /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : (() => { const match = normalized.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/); return match ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}` : ''; })(); if (!iso) return ''; const [year, month, day] = iso.split('-').map(Number); const check = new Date(Date.UTC(year, month - 1, day)); return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day ? iso : ''; }
+
+function csvDate(value: string): string {
+  const normalized = value.trim();
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : (() => {
+    const match = normalized.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
+    return match ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}` : '';
+  })();
+  if (!iso) return '';
+  const [year, month, day] = iso.split('-').map(Number);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day ? iso : '';
+}
 
 export const InstitutionContentView: React.FC = () => {
   const { setFeedback } = useTasks();
   const [clients, setClients] = useState<Client[]>([]);
   const [items, setItems] = useState<InstitutionContent[]>([]);
-  const [institutionId, setInstitutionId] = useState('');
-  const [date, setDate] = useState(today());
+  const [selectedInstitutionId, setSelectedInstitutionId] = useState('');
+  const [date, setDate] = useState(currentDate());
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [filterInstitution, setFilterInstitution] = useState('all');
+  const [monthFilter, setMonthFilter] = useState(currentMonth());
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [csvMessage, setCsvMessage] = useState('');
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
-  const refresh = useCallback(() => { const nextClients = localClientRepository.getClients(); setClients(nextClients); setItems(localInstitutionContentRepository.getAll()); setInstitutionId((prev) => nextClients.some((client) => client.id === prev) ? prev : nextClients[0]?.id || ''); }, []);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const refresh = useCallback(() => {
+    const nextClients = localClientRepository.getClients();
+    setClients(nextClients);
+    setItems(localInstitutionContentRepository.getAll());
+    setSelectedInstitutionId((prev) => nextClients.some((client) => client.id === prev) ? prev : '');
+  }, []);
   useEffect(() => { refresh(); window.addEventListener('dali:collection-persisted', refresh); return () => window.removeEventListener('dali:collection-persisted', refresh); }, [refresh]);
 
-  const filtered = useMemo(() => items.filter((item) => (filterInstitution === 'all' || item.institution_id === filterInstitution) && `${item.title} ${item.content} ${clients.find((c) => c.id === item.institution_id)?.name || ''}`.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr'))).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'tr')), [items, filterInstitution, query, clients]);
+  const selectedClient = clients.find((client) => client.id === selectedInstitutionId) ?? null;
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of items) if (!item.completed && item.date >= currentDate()) map.set(item.institution_id, (map.get(item.institution_id) || 0) + 1);
+    return map;
+  }, [items]);
+  const filtered = useMemo(() => items.filter((item) => {
+    if (item.institution_id !== selectedInstitutionId) return false;
+    if (monthFilter && !item.date.startsWith(monthFilter)) return false;
+    if (statusFilter === 'open' && item.completed) return false;
+    if (statusFilter === 'completed' && !item.completed) return false;
+    const clientName = clients.find((client) => client.id === item.institution_id)?.name || '';
+    return `${item.title} ${item.content} ${clientName}`.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr'));
+  }).sort((a, b) => a.date.localeCompare(b.date) || Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || a.title.localeCompare(b.title, 'tr')), [items, selectedInstitutionId, monthFilter, statusFilter, query, clients]);
   const grouped = useMemo(() => filtered.reduce<Record<string, InstitutionContent[]>>((acc, item) => { (acc[item.date] ||= []).push(item); return acc; }, {}), [filtered]);
 
-  const clearForm = () => { setEditingId(null); setDate(today()); setTitle(''); setContent(''); };
-  const institutionCounts = useMemo(() => { const counts = new Map<string, number>(); for (const item of items) if (item.date >= today()) counts.set(item.institution_id, (counts.get(item.institution_id) || 0) + 1); return counts; }, [items]);
-  const downloadCsvExample = () => { const blob = new Blob(['\uFEFFKurum,Tarih,Başlık,Prompt\r\n"Samsun Hasta Bakıcım",2026-12-01,"Samsun Hasta Bakıcım - Gönderi","Görsel üretim promptunuzu buraya yazın"\r\n'], { type: 'text/csv;charset=utf-8' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'dali-kurum-icerik-ornek.csv'; link.click(); URL.revokeObjectURL(url); };
+  const clearForm = () => { setEditingId(null); setDate(currentDate()); setTitle(''); setContent(''); };
+  const save = (event: React.FormEvent) => {
+    event.preventDefault(); if (!selectedInstitutionId || !date || !title.trim() || !content.trim()) return;
+    const input = { institution_id: selectedInstitutionId, date, title: title.trim(), content: content.trim() };
+    if (editingId) { localInstitutionContentRepository.update(editingId, input); setFeedback('Kurum içeriği güncellendi.'); }
+    else { localInstitutionContentRepository.create({ ...input, completed: false }); setFeedback('Tarihli kurum içeriği eklendi.'); }
+    clearForm(); refresh();
+  };
+  const edit = (item: InstitutionContent) => { setEditingId(item.id); setDate(item.date); setTitle(item.title); setContent(item.content); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const toggleCompleted = (item: InstitutionContent) => { localInstitutionContentRepository.toggleCompleted(item.id); refresh(); setFeedback(item.completed ? 'İçerik yapılacaklara alındı.' : 'İçerik tamamlandı olarak işaretlendi.'); };
+  const remove = (item: InstitutionContent) => { if (!window.confirm(`“${item.title}” içeriği silinsin mi?`)) return; localInstitutionContentRepository.delete(item.id); refresh(); setFeedback('İçerik silindi.'); };
+  const copy = async (item: InstitutionContent) => { try { await navigator.clipboard.writeText(item.content); setCopiedId(item.id); setFeedback('Prompt/içerik panoya kopyalandı.'); window.setTimeout(() => setCopiedId(null), 1800); } catch { setFeedback('Panoya kopyalanamadı.'); } };
+
+  const downloadCsvExample = () => {
+    const blob = new Blob(['\uFEFFKurum,Tarih,Başlık,Prompt,Durum\r\n"Samsun Hasta Bakıcım",2026-12-01,"Samsun Hasta Bakıcım - Gönderi","Görsel üretim promptunuzu buraya yazın",Yapılacak\r\n'], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'dali-kurum-icerik-ornek.csv'; link.click(); URL.revokeObjectURL(url);
+  };
   const importCsv = async (file?: File) => {
     if (!file) return;
     setCsvMessage('');
@@ -63,19 +110,18 @@ export const InstitutionContentView: React.FC = () => {
       const normalize = (value: string) => value.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
       const headers = rows[0].map(normalize);
       const findIndex = (...names: string[]) => headers.findIndex((head) => names.some((name) => head === normalize(name)));
-      const institutionIndex = findIndex('kurum', 'institution', 'client');
-      const dateIndex = findIndex('tarih', 'date');
-      const titleIndex = findIndex('başlık', 'baslik', 'title');
-      const contentIndex = findIndex('prompt', 'içerik', 'icerik', 'content', 'metin', 'not');
+      const institutionIndex = findIndex('kurum', 'institution', 'client'); const dateIndex = findIndex('tarih', 'date');
+      const titleIndex = findIndex('başlık', 'baslik', 'title'); const contentIndex = findIndex('prompt', 'içerik', 'icerik', 'content', 'metin', 'not');
+      const statusIndex = findIndex('durum', 'status', 'yapıldı', 'yapildi');
       if (dateIndex < 0 || titleIndex < 0 || contentIndex < 0) { setCsvMessage('Başlık satırında Tarih, Başlık ve Prompt sütunları bulunmalı.'); return; }
-      const valid: Array<Omit<InstitutionContent, 'id' | 'created_at' | 'updated_at'>> = [];
-      let invalid = 0;
+      const valid: Array<Omit<InstitutionContent, 'id' | 'created_at' | 'updated_at'>> = []; let invalid = 0;
       for (const row of rows.slice(1)) {
         const dateValue = csvDate(row[dateIndex] || ''); const titleValue = row[titleIndex]?.trim(); const contentValue = row[contentIndex]?.trim();
         const institutionName = institutionIndex >= 0 ? row[institutionIndex]?.trim() : '';
-        const institution = institutionName ? clients.find((client) => client.name.toLocaleLowerCase('tr') === institutionName.toLocaleLowerCase('tr')) : clients.find((client) => client.id === (filterInstitution !== 'all' ? filterInstitution : institutionId));
-        if (!institution || !/^\d{4}-\d{2}-\d{2}$/.test(dateValue) || !titleValue || !contentValue) { invalid += 1; continue; }
-        valid.push({ institution_id: institution.id, date: dateValue, title: titleValue, content: contentValue });
+        const institution = institutionName ? clients.find((client) => client.name.toLocaleLowerCase('tr') === institutionName.toLocaleLowerCase('tr')) : selectedClient;
+        const status = normalize(row[statusIndex] || ''); const completed = ['yapildi', 'tamamlandi', 'completed', 'done', 'evet', 'true', '1'].includes(status);
+        if (!institution || !dateValue || !titleValue || !contentValue) { invalid += 1; continue; }
+        valid.push({ institution_id: institution.id, date: dateValue, title: titleValue, content: contentValue, completed });
       }
       if (valid.length) { localInstitutionContentRepository.createMany(valid); refresh(); }
       setCsvMessage(`${valid.length} içerik eklendi${invalid ? ` · ${invalid} satır atlandı (kurum/tarih/alan kontrolü)` : ''}.`);
@@ -83,25 +129,24 @@ export const InstitutionContentView: React.FC = () => {
     } catch { setCsvMessage('CSV dosyası okunamadı. UTF-8 CSV biçimini kontrol edin.'); }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
-  const save = (event: React.FormEvent) => {
-    event.preventDefault(); if (!institutionId || !date || !title.trim() || !content.trim()) return;
-    const input = { institution_id: institutionId, date, title: title.trim(), content: content.trim() };
-    if (editingId) { localInstitutionContentRepository.update(editingId, input); setFeedback('Kurum içeriği güncellendi.'); }
-    else { localInstitutionContentRepository.create(input); setFeedback('Tarihli kurum içeriği eklendi.'); }
-    clearForm(); refresh();
-  };
-  const edit = (item: InstitutionContent) => { setEditingId(item.id); setInstitutionId(item.institution_id); setDate(item.date); setTitle(item.title); setContent(item.content); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const remove = (item: InstitutionContent) => { if (!window.confirm(`“${item.title}” içeriği silinsin mi?`)) return; localInstitutionContentRepository.delete(item.id); refresh(); setFeedback('İçerik silindi.'); };
-  const copy = async (item: InstitutionContent) => { try { await navigator.clipboard.writeText(item.content); setCopiedId(item.id); setFeedback('Prompt/içerik panoya kopyalandı.'); window.setTimeout(() => setCopiedId(null), 1800); } catch { setFeedback('Panoya kopyalanamadı.'); } };
 
   return <main className={styles.page}>
-    <PageHeader eyebrow="KURUM ÜRETİM PLANI" title="Kurum İçerikleri" subtitle="Her kurum için gün gün gönderi, video, tasarım notu ve üretim promptlarını planlayın." icon={<CalendarDays size={20} />} />
+    <PageHeader eyebrow="KURUM ÜRETİM PLANI" title="Kurum İçerikleri" subtitle="Her kurumun içerik üretimini gün gün planlayın ve takibini yapın." icon={<CalendarDays size={20} />} />
     {clients.length === 0 ? <EmptyState icon={<Building2 size={24} />} title="Önce kurum ekleyin" description="İçerik takvimi oluşturmak için Kurumlar bölümünden en az bir kurum ekleyin." /> : <>
-      <section className={styles.institutionSection}><div className={styles.institutionHeading}><div><h2>Kurumlar</h2><p>Planlanan içerik yoğunluğuna göre renk kodlanır · karta tıklayarak kurum seç</p></div><span className={styles.legend}><i className={styles.greenDot}/>3+ <i className={styles.yellowDot}/>1–2 <i className={styles.redDot}/>0</span></div><div className={styles.institutionGrid}>{clients.map((client) => { const count = institutionCounts.get(client.id) || 0; const tone = count === 0 ? 'red' : count < 3 ? 'yellow' : 'green'; const selected = filterInstitution === client.id; return <button type="button" key={client.id} className={`${styles.institutionCard} ${styles[`institution${tone}`]} ${selected ? styles.institutionSelected : ''}`} style={{ '--institution-color': getInstitutionColor(client.id) } as React.CSSProperties} onClick={() => { setFilterInstitution(selected ? 'all' : client.id); setInstitutionId(client.id); }}><span className={styles.institutionGlyph}><Building2 size={16}/></span><span className={styles.institutionName}>{client.name}</span><span className={styles.contentCount}>{count}<small>{count === 1 ? 'içerik' : 'içerik'}</small></span></button>; })}</div></section>
-      <section className={styles.csvPanel}><div><strong>Toplu içerik ekle</strong><small>CSV ile başlık, tarih ve promptları kuruma göre içe aktar.</small>{csvMessage && <span className={styles.csvMessage}>{csvMessage}</span>}</div><div className={styles.csvActions}><Button type="button" variant="secondary" size="sm" icon={<Download size={14}/>} onClick={downloadCsvExample}>CSV örneği</Button><input ref={fileInputRef} type="file" accept=".csv,text/csv" className={styles.fileInput} onChange={(e) => void importCsv(e.target.files?.[0])}/><Button type="button" variant="secondary" size="sm" icon={<Upload size={14}/>} onClick={() => fileInputRef.current?.click()}>CSV yükle</Button></div><details className={styles.csvFormat}><summary>CSV formatını gör</summary><code>Kurum,Tarih,Başlık,Prompt</code><span>Her satır bir içerik kaydıdır. Tarih: YYYY-AA-GG veya GG.AA.YYYY. Kurum sütunu boş bırakılırsa seçili kuruma eklenir.</span></details></section>
-      <form className={styles.editor} onSubmit={save}><div className={styles.editorHeading}><span className={styles.editorIcon}><Plus size={17} /></span><div><h2>{editingId ? 'İçeriği düzenle' : 'Takvime içerik ekle'}</h2><p>Planlanan gün, başlık ve üretimde kullanacağınız tüm detaylar.</p></div></div><div className={styles.fields}><label>Kurum<select value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} required>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><label>Yayın / çalışma günü<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label><label className={styles.full}>Başlık<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Örn. Samsun Hasta Bakıcım - Gönderi" required /></label><label className={styles.full}>Prompt veya çalışma notu<textarea rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Görsel/video promptu, metin taslağı, çekim planı veya o gün yapılacak diğer işler…" required /></label></div><div className={styles.editorActions}>{editingId && <Button type="button" variant="ghost" onClick={clearForm}>Vazgeç</Button>}<Button type="submit" variant="primary" icon={<Plus size={15} />}>{editingId ? 'Değişiklikleri kaydet' : 'Takvime ekle'}</Button></div></form>
-      <section className={styles.toolbar}><div><h2>Üretim takvimi</h2><p>{filtered.length} kayıt · Tarihe göre sıralı</p></div><div className={styles.filters}><label className={styles.search}><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Başlık, prompt veya kurum ara" /></label><select value={filterInstitution} onChange={(e) => setFilterInstitution(e.target.value)}><option value="all">Tüm kurumlar</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></div></section>
-      {Object.keys(grouped).length === 0 ? <EmptyState icon={<FileText size={24} />} title="Henüz planlanmış içerik yok" description="Bir tarih seçip ilk gönderi, video veya üretim promptunu ekleyin." /> : <div className={styles.timeline}>{Object.entries(grouped).map(([day, dayItems]) => <section className={styles.day} key={day}><div className={styles.dateRail}><span className={styles.dateDot} /><time dateTime={day}>{dateLabel(day)}</time><span>{dayItems.length} içerik</span></div><div className={styles.dayItems}>{dayItems.map((item) => <article className={styles.item} key={item.id}><details><summary><span className={styles.documentIcon}><FileText size={17} /></span><span className={styles.itemTitle}><strong>{item.title}</strong><small>{clients.find((c) => c.id === item.institution_id)?.name || 'Silinmiş kurum'}</small></span><ChevronDown size={17} className={styles.chevron} /></summary><div className={styles.body}><pre>{item.content}</pre><footer><Button size="sm" variant="secondary" icon={copiedId === item.id ? <Check size={14} /> : <Copy size={14} />} onClick={() => void copy(item)}>{copiedId === item.id ? 'Kopyalandı' : 'Promptu kopyala'}</Button><Button size="sm" variant="ghost" icon={<Pencil size={14} />} onClick={() => edit(item)}>Düzenle</Button><Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => remove(item)}>Sil</Button></footer></div></details></article>)}</div></section>)}</div>}
+      <section className={styles.institutionSection}>
+        <div className={styles.institutionHeading}><div><h2>Kurum seç</h2><p>Planı açmak ve içerik eklemek için kuruma tıkla.</p></div><span className={styles.legend}><i className={styles.greenDot}/>3+ kalan <i className={styles.yellowDot}/>1–2 kalan <i className={styles.redDot}/>İçerik yok</span></div>
+        <div className={styles.institutionGrid}>{clients.map((client) => { const count = counts.get(client.id) || 0; const tone = count === 0 ? 'red' : count < 3 ? 'yellow' : 'green'; const selected = selectedInstitutionId === client.id; return <button type="button" key={client.id} className={`${styles.institutionCard} ${styles[`institution${tone}`]} ${selected ? styles.institutionSelected : ''}`} style={{ '--institution-color': getInstitutionColor(client.id) } as React.CSSProperties} onClick={() => { setSelectedInstitutionId(client.id); clearForm(); setCsvMessage(''); }}><span className={styles.institutionGlyph}><Building2 size={16}/></span><span className={styles.institutionName}>{client.name}</span><span className={styles.contentCount}>{count}<small>kalan</small></span></button>; })}</div>
+      </section>
+      {!selectedClient ? <div className={styles.selectPrompt}><Building2 size={17}/>İçerik planını görüntülemek için bir kurum seç.</div> : <>
+        <section className={styles.workspaceHeader} style={{ '--institution-color': getInstitutionColor(selectedClient.id) } as React.CSSProperties}><span className={styles.workspaceIcon}><Building2 size={18}/></span><div><small>SEÇİLİ KURUM</small><h2>{selectedClient.name}</h2></div><span className={styles.workspaceCount}>{counts.get(selectedClient.id) || 0} içerik kaldı</span></section>
+        <section className={styles.csvPanel}><div><strong>İçerikleri CSV ile yükle</strong><small>Seçili kuruma veya CSV’de adı verilen farklı kurumlara toplu kayıt ekle.</small>{csvMessage && <span className={styles.csvMessage}>{csvMessage}</span>}</div><div className={styles.csvActions}><Button type="button" variant="secondary" size="sm" icon={<Download size={14}/>} onClick={downloadCsvExample}>Örnek CSV</Button><input ref={fileInputRef} type="file" accept=".csv,text/csv" className={styles.fileInput} onChange={(e) => void importCsv(e.target.files?.[0])}/><Button type="button" variant="secondary" size="sm" icon={<Upload size={14}/>} onClick={() => fileInputRef.current?.click()}>CSV yükle</Button></div><details className={styles.csvFormat}><summary>CSV sütun formatı</summary><code>Kurum,Tarih,Başlık,Prompt,Durum</code><span>Durum sütunu isteğe bağlıdır. Tarih YYYY-AA-GG veya GG.AA.YYYY olabilir; Kurum boşsa seçili kuruma eklenir.</span></details></section>
+        <form className={styles.editor} onSubmit={save}><div className={styles.editorHeading}><span className={styles.editorIcon}><Plus size={17} /></span><div><h2>{editingId ? 'İçeriği düzenle' : 'İçerik planına ekle'}</h2><p>{selectedClient.name} için tarihli gönderi, video, prompt veya çalışma notu.</p></div></div><div className={styles.fields}><label>Yayın / çalışma günü<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label><label className={styles.full}>Başlık<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Örn. Samsun Hasta Bakıcım - Gönderi" required /></label><label className={styles.full}>Prompt veya çalışma notu<textarea rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Görsel/video promptu, metin taslağı, çekim planı veya o gün yapılacak işler…" required /></label></div><div className={styles.editorActions}>{editingId && <Button type="button" variant="ghost" onClick={clearForm}>Vazgeç</Button>}<Button type="submit" variant="primary" icon={<Plus size={15} />}>{editingId ? 'Değişiklikleri kaydet' : 'İçerik ekle'}</Button></div></form>
+        <section className={styles.productionSection}>
+          <div className={styles.productionToolbar}><div><h2>Üretim takvimi</h2><p>{filtered.length} içerik · {monthFilter || 'Tüm aylar'}</p></div><div className={styles.filters}><label className={styles.search}><Search size={15}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Başlık veya prompt ara"/></label><label className={styles.monthFilter}><CalendarDays size={14}/><input type="month" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)}/></label><Button size="sm" variant={monthFilter ? 'ghost' : 'secondary'} onClick={() => setMonthFilter('')}>Tüm aylar</Button></div></div>
+          <div className={styles.statusFilters} aria-label="İçerik durumu filtresi">{([['all','Hepsi'],['open','Yapılacak'],['completed','Yapıldı']] as Array<[StatusFilter,string]>).map(([value,label]) => <button type="button" key={value} className={`${styles.statusFilter} ${statusFilter === value ? styles.statusFilterActive : ''}`} onClick={() => setStatusFilter(value)}>{label}<span>{value === 'all' ? items.filter((item) => item.institution_id === selectedInstitutionId && (!monthFilter || item.date.startsWith(monthFilter))).length : items.filter((item) => item.institution_id === selectedInstitutionId && Boolean(item.completed) === (value === 'completed') && (!monthFilter || item.date.startsWith(monthFilter))).length}</span></button>)}</div>
+          {Object.keys(grouped).length === 0 ? <EmptyState icon={<FileText size={24}/>} title="Bu filtrede içerik yok" description="Tarihli içerik ekleyebilir veya filtreleri değiştirebilirsin."/> : <div className={styles.timeline}>{Object.entries(grouped).map(([day, dayItems]) => <section className={styles.day} key={day}><div className={styles.dateRail}><time dateTime={day}>{dateLabel(day)}</time><span>{dayItems.length} içerik</span></div><div className={styles.dayItems}>{dayItems.map((item) => <article className={`${styles.item} ${item.completed ? styles.itemCompleted : styles.itemOpen}`} key={item.id}><details><summary><button type="button" className={styles.doneToggle} onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleCompleted(item); }} aria-label={item.completed ? 'Yapılmadı işaretle' : 'Yapıldı işaretle'}>{item.completed ? <CheckCircle2 size={19}/> : <Circle size={19}/>}</button><span className={styles.itemTitle}><strong>{item.title}</strong><small>{item.completed ? 'Yapıldı' : 'Yapılacak'}</small></span><ChevronDown size={17} className={styles.chevron}/></summary><div className={styles.body}><pre>{item.content}</pre><footer><Button size="sm" variant="secondary" icon={copiedId === item.id ? <Check size={14}/> : <Copy size={14}/>} onClick={() => void copy(item)}>{copiedId === item.id ? 'Kopyalandı' : 'Promptu kopyala'}</Button><Button size="sm" variant="ghost" icon={<Pencil size={14}/>} onClick={() => edit(item)}>Düzenle</Button><Button size="sm" variant="ghost" icon={<Trash2 size={14}/>} onClick={() => remove(item)}>Sil</Button></footer></div></details></article>)}</div></section>)}</div>}
+        </section>
+      </>}
     </>}
   </main>;
 };

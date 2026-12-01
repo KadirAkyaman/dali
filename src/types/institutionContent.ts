@@ -4,6 +4,7 @@ export interface InstitutionContent {
   date: string;
   title: string;
   content: string;
+  completed?: boolean;
   created_at: string;
   updated_at: string;
 }

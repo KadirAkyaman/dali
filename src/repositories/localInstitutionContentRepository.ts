@@ -35,6 +35,12 @@ export class LocalInstitutionContentRepository {
   }
 
   delete(id: string): void { this.saveAll(this.getAll().filter((item) => item.id !== id)); }
+
+  toggleCompleted(id: string): void {
+    this.saveAll(this.getAll().map((item) => item.id === id
+      ? { ...item, completed: !item.completed, updated_at: new Date().toISOString() }
+      : item));
+  }
 }
 
 export const localInstitutionContentRepository = new LocalInstitutionContentRepository();
