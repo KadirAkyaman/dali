@@ -140,6 +140,52 @@ fn prettify_app_name(exe_name: &str) -> String {
     }
 }
 
+fn is_browser_exe(exe_name: &str) -> bool {
+    let base = exe_name
+        .strip_suffix(".exe")
+        .or_else(|| exe_name.strip_suffix(".EXE"))
+        .unwrap_or(exe_name)
+        .to_lowercase();
+    matches!(
+        base.as_str(),
+        "chrome"
+            | "msedge"
+            | "firefox"
+            | "brave"
+            | "opera"
+            | "opera_gx"
+            | "vivaldi"
+            | "chromium"
+            | "zen"
+            | "waterfox"
+            | "librewolf"
+            | "browser"
+            | "yandex"
+            | "arc"
+            | "thorium"
+    )
+}
+
+fn is_private_browser_window(exe_name: &str, title: &str) -> bool {
+    if !is_browser_exe(exe_name) {
+        return false;
+    }
+    let lower = title.to_lowercase();
+    lower.contains("(gizli)")
+        || lower.contains("(incognito)")
+        || lower.contains("[inprivate]")
+        || lower.contains("(private browsing)")
+        || lower.contains("(gizli gezinti)")
+        || lower.contains("gizli gezinti")
+        || lower.contains("gizli pencere")
+        || lower.contains("gizli mod")
+        || lower.contains("private browsing")
+        || lower.contains("inprivate")
+        || lower.ends_with(" gizli")
+        || lower.ends_with(" incognito")
+        || lower.ends_with("(private)")
+}
+
 #[cfg(target_os = "windows")]
 fn sample_active_window() -> Option<(String, String)> {
     use std::ffi::c_void;
@@ -248,6 +294,10 @@ pub fn start_activity_tracker(app: AppHandle) {
             let Some((exe_name, title)) = sample_active_window() else {
                 continue;
             };
+
+            if is_private_browser_window(&exe_name, &title) {
+                continue;
+            }
 
             let now = Local::now();
             let today = now.format("%Y-%m-%d").to_string();
