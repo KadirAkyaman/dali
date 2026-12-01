@@ -332,6 +332,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
                           </span>
                         )}
                       </div>
+
+                      {subtasks.length > 0 && (
+                        <ul className={styles.subtaskPreviewList}>
+                          {subtasks.map((st) => (
+                            <li
+                              key={st.id}
+                              className={`${styles.subtaskPreviewItem} ${
+                                st.completed ? styles.subtaskPreviewDone : ''
+                              }`}
+                            >
+                              {st.completed ? '✓' : '•'} {st.title}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
 
                     <div className={styles.taskActions}>

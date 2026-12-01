@@ -523,10 +523,10 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
             e.preventDefault();
           }}
         >
-          {institutionContents.length > 0 && <>
+          {institutionContents.some((item) => !item.completed) && <>
             <div className={styles.taskSectionHeading}><span><FileText size={14}/>Kurum işleri</span><span className={styles.sectionCount}>{institutionContents.filter((item) => !item.completed).length} / {institutionContents.length}</span></div>
-            {institutionContents.map((item) => <article className={`${styles.institutionTaskRow} ${item.completed ? styles.institutionTaskDone : ''}`} key={item.id}>
-              <button type="button" className={styles.institutionTaskCheck} onClick={() => { localInstitutionContentRepository.toggleCompleted(item.id); setInstitutionContents(localInstitutionContentRepository.getAll().filter((entry) => entry.date === selectedDate).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || a.title.localeCompare(b.title, 'tr'))); setFeedback(item.completed ? 'Kurum işi yapılacaklara alındı.' : 'Kurum işi tamamlandı olarak işaretlendi.'); }} aria-label={item.completed ? 'Yapılmadı işaretle' : 'Yapıldı işaretle'}>{item.completed ? <CheckCircle size={17}/> : <Circle size={17}/>}</button>
+            {institutionContents.filter((item) => !item.completed).map((item) => <article className={styles.institutionTaskRow} key={item.id}>
+              <button type="button" className={styles.institutionTaskCheck} onClick={() => { localInstitutionContentRepository.toggleCompleted(item.id); setInstitutionContents(localInstitutionContentRepository.getAll().filter((entry) => entry.date === selectedDate).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || a.title.localeCompare(b.title, 'tr'))); setFeedback('Kurum işi tamamlandı olarak işaretlendi.'); }} aria-label="Yapıldı işaretle"><Circle size={17}/></button>
               <div className={styles.institutionTaskMain}><div className={styles.institutionTaskHeader}><div><strong>{item.title}</strong><small>{institutionNames[item.institution_id] || 'Kurum'}</small></div><button type="button" className={styles.institutionTaskCopy} onClick={async () => { try { await navigator.clipboard.writeText(item.content); setCopiedContentId(item.id); setFeedback('Kurum içeriği panoya kopyalandı.'); window.setTimeout(() => setCopiedContentId(null), 1500); } catch { setFeedback('Panoya kopyalanamadı.'); } }}><Copy size={13}/>{copiedContentId === item.id ? 'Kopyalandı' : 'Kopyala'}</button></div><p className={styles.institutionTaskContent}>{item.content}</p></div>
             </article>)}
           </>}
@@ -622,12 +622,20 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
             </div>
           )}
 
-          {completedTasks.length > 0 && (
+          {(completedTasks.length > 0 || institutionContents.some((item) => item.completed)) && (
             <>
               <div className={`${styles.taskSectionHeading} ${styles.completedHeading}`}>
                 <span><CheckCircle size={15} />Tamamlananlar</span>
-                <span className={styles.sectionCount}>{completedTasks.length}</span>
+                <span className={styles.sectionCount}>
+                  {completedTasks.length + institutionContents.filter((item) => item.completed).length}
+                </span>
               </div>
+              {institutionContents.filter((item) => item.completed).map((item) => (
+                <article className={`${styles.institutionTaskRow} ${styles.institutionTaskDone}`} key={item.id}>
+                  <button type="button" className={styles.institutionTaskCheck} onClick={() => { localInstitutionContentRepository.toggleCompleted(item.id); setInstitutionContents(localInstitutionContentRepository.getAll().filter((entry) => entry.date === selectedDate).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || a.title.localeCompare(b.title, 'tr'))); setFeedback('Kurum işi yapılacaklara alındı.'); }} aria-label="Yapılmadı işaretle"><CheckCircle size={17}/></button>
+                  <div className={styles.institutionTaskMain}><div className={styles.institutionTaskHeader}><div><strong>{item.title}</strong><small>{institutionNames[item.institution_id] || 'Kurum'}</small></div><button type="button" className={styles.institutionTaskCopy} onClick={async () => { try { await navigator.clipboard.writeText(item.content); setCopiedContentId(item.id); setFeedback('Kurum içeriği panoya kopyalandı.'); window.setTimeout(() => setCopiedContentId(null), 1500); } catch { setFeedback('Panoya kopyalanamadı.'); } }}><Copy size={13}/>{copiedContentId === item.id ? 'Kopyalandı' : 'Kopyala'}</button></div><p className={styles.institutionTaskContent}>{item.content}</p></div>
+                </article>
+              ))}
               {completedTasks.map((task) => {
                 const index = displayedTasks.indexOf(task);
                 return (

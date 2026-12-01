@@ -648,7 +648,7 @@ export const ClientsView: React.FC = () => {
                   interactive
                   onClick={() => setSelectedId(client.id)}
                   className={`${styles.clientCard} ${isSelected ? styles.clientCardActive : ''} ${overdue ? styles.clientOverdue : partial ? styles.clientPartial : ''}`}
-                  style={{ '--institution-color': getInstitutionColor(client.id) } as React.CSSProperties}
+                  style={{ '--institution-color': getInstitutionColor(client.id, client.color) } as React.CSSProperties}
                 >
                   <div className={styles.clientCardTop}>
                     <div>

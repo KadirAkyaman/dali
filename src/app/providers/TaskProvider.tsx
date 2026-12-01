@@ -122,6 +122,14 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setFeedbackState({ message, onUndo, actionLabel });
   };
 
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => {
+      setFeedbackState(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
   const refreshProjects = useCallback(() => {
     setProjects(localProjectRepository.getProjects());
   }, []);

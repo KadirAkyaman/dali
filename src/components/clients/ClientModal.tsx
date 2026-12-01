@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, Clock, FileText, Mail, Phone, User, X } from 'lucide-react';
-import { Client, CURRENCY_SYMBOLS, CurrencyCode } from '../../types/client';
+import { Client, CURRENCY_SYMBOLS, CurrencyCode, getInstitutionColor, INSTITUTION_PALETTE } from '../../types/client';
 import styles from './ClientModal.module.css';
 
 interface ClientModalProps {
@@ -29,6 +29,7 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
   const [phone, setPhone] = useState(client?.phone || '');
   const [email, setEmail] = useState(client?.email || '');
   const [status, setStatus] = useState<Client['status']>(client?.status || 'active');
+  const [color, setColor] = useState<string>(client?.color || '');
   const [notes, setNotes] = useState(client?.notes || '');
   const [error, setError] = useState('');
 
@@ -77,6 +78,7 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
       billing_start_day: sDay,
       billing_end_day: eDay,
       status,
+      color: color || null,
       notes: notes.trim() || null,
     });
   };
@@ -309,6 +311,49 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
                 <option value="paused">Durduruldu</option>
                 <option value="archived">Arşivlendi</option>
               </select>
+            </div>
+          </div>
+
+          <div className={styles.formGroup}>
+            <label>Kurum Kart Rengi (Gradient)</label>
+            <div className={styles.colorPickerRow}>
+              <div className={styles.colorSwatches}>
+                {INSTITUTION_PALETTE.map((swatch) => {
+                  const active = (color || getInstitutionColor(client?.id || name || 'dali')) === swatch;
+                  return (
+                    <button
+                      key={swatch}
+                      type="button"
+                      className={`${styles.colorSwatch} ${active ? styles.colorSwatchActive : ''}`}
+                      style={{
+                        background: `linear-gradient(145deg, color-mix(in srgb, ${swatch} 91%, white), color-mix(in srgb, ${swatch} 75%, #182536))`,
+                      }}
+                      onClick={() => setColor(swatch)}
+                      aria-label={`Renk ${swatch}`}
+                      title={swatch}
+                    />
+                  );
+                })}
+              </div>
+              <label className={styles.customColorLabel} title="Özel renk seç">
+                <input
+                  type="color"
+                  value={color || getInstitutionColor(client?.id || name || 'dali')}
+                  onChange={(e) => setColor(e.target.value)}
+                  className={styles.customColorInput}
+                  aria-label="Özel kurum rengi"
+                />
+                <span>Özel</span>
+              </label>
+              {color && (
+                <button
+                  type="button"
+                  className={styles.resetColorBtn}
+                  onClick={() => setColor('')}
+                >
+                  Otomatik
+                </button>
+              )}
             </div>
           </div>
 

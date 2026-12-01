@@ -7,8 +7,23 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   GBP: '£',
 };
 
-const INSTITUTION_PALETTE = ['#4f73d9', '#a855f7', '#079669', '#dc7041', '#cf4a78', '#0e8caa', '#967319', '#596579'];
-export function getInstitutionColor(id: string): string {
+export const INSTITUTION_PALETTE = [
+  '#4f73d9',
+  '#a855f7',
+  '#079669',
+  '#dc7041',
+  '#cf4a78',
+  '#0e8caa',
+  '#967319',
+  '#596579',
+  '#e11d48',
+  '#2563eb',
+];
+
+export function getInstitutionColor(id: string, customColor?: string | null): string {
+  if (customColor && /^#[0-9a-fA-F]{6}$/.test(customColor.trim())) {
+    return customColor.trim();
+  }
   let hash = 0;
   for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) | 0;
   return INSTITUTION_PALETTE[Math.abs(hash) % INSTITUTION_PALETTE.length];
@@ -48,6 +63,7 @@ export interface Client {
   billing_start_day: number; // Ödeme başlangıç günü (örn: 1)
   billing_end_day: number; // Ödeme son günü (örn: 10)
   status: 'active' | 'paused' | 'archived';
+  color?: string | null;
   notes?: string | null;
   created_at: string;
   hourly_rate?: number | null;
