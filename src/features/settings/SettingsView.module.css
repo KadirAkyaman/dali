@@ -26,6 +26,27 @@
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-specular), var(--shadow-subtle);
 }
+.navItemGroup { display: grid; gap: 3px; }
+.quickUpdateButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  margin: 0 8px 5px 42px;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  font: inherit;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.quickUpdateButton:hover:not(:disabled) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--accent-soft); }
+.quickUpdateButton:disabled { opacity: .7; cursor: wait; }
+.quickUpdateSpin { animation: settingsUpdateSpin 1s linear infinite; }
+@keyframes settingsUpdateSpin { to { transform: rotate(360deg); } }
 
 .navItem {
   display: flex;

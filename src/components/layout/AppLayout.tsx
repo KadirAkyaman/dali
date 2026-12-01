@@ -4,6 +4,7 @@ import { Sidebar, ActiveTab } from './Sidebar';
 import { Titlebar } from './Titlebar';
 import { SpecialDayGlobalBanner } from '../specialDays/SpecialDayGlobalBanner';
 import { useTasks } from '../../app/providers/TaskProvider';
+import daliIcon from '../../assets/brand/dali-icon.png';
 import styles from './AppLayout.module.css';
 
 interface AppLayoutProps {
@@ -98,6 +99,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             </div>
             <div className={styles.bottomSpacer} />
           </div>
+          {!immersive && activeTab !== 'assistant' && (
+            <button
+              type="button"
+              className={styles.daliAssistantButton}
+              onClick={() => handleTabChange('assistant')}
+              aria-label="Dali Yardımcısını aç"
+              title="Dali Yardımcısı"
+            >
+              <img src={daliIcon} alt="" />
+              <span>Dali'ye sor</span>
+            </button>
+          )}
           {feedback && (
             <div className={styles.toast} role="status">
               <span className={styles.toastMessage}>{feedback.message}</span>

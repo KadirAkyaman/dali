@@ -24,7 +24,6 @@ import {
   Inbox,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { OptionalModuleKey } from '../../types/settings';
@@ -114,10 +113,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const groups: { title: string; items: NavEntry[] }[] = [
     {
-      title: 'Asistan',
-      items: [{ id: 'assistant', label: 'Dali Yardımcı', icon: Sparkles }],
-    },
-    {
       title: 'Planlama',
       items: [
         {
@@ -146,6 +141,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           badgeTone: 'accent',
         },
         { id: 'routines', label: 'Tekrarlananlar', icon: RotateCw, moduleKey: 'routines' },
+        { id: 'completed', label: 'Tamamlananlar', icon: CheckCircle2 },
       ],
     },
     {
@@ -176,7 +172,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           badgeTone: 'danger',
         },
         { id: 'analytics', label: 'İstatistikler', icon: BarChart3, moduleKey: 'analytics' },
-        { id: 'completed', label: 'Tamamlananlar', icon: CheckCircle2 },
       ],
     },
   ];

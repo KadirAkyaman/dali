@@ -585,20 +585,32 @@ export const SettingsView: React.FC = () => {
             const Icon = cat.icon;
             const isActive = activeCategory === cat.id;
             return (
-              <button
-                key={cat.id}
-                type="button"
-                className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
-                onClick={() => setActiveCategory(cat.id)}
-              >
-                <span className={styles.navIcon}>
-                  <Icon size={15} />
-                </span>
-                <span className={styles.navText}>
-                  <span>{cat.label}</span>
-                  <span className={styles.navSub}>{cat.sub}</span>
-                </span>
-              </button>
+              <div className={styles.navItemGroup} key={cat.id}>
+                <button
+                  type="button"
+                  className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
+                  onClick={() => setActiveCategory(cat.id)}
+                >
+                  <span className={styles.navIcon}>
+                    <Icon size={15} />
+                  </span>
+                  <span className={styles.navText}>
+                    <span>{cat.label}</span>
+                    <span className={styles.navSub}>{cat.sub}</span>
+                  </span>
+                </button>
+                {cat.id === 'system' && (
+                  <button
+                    type="button"
+                    className={styles.quickUpdateButton}
+                    onClick={() => { setActiveCategory('system'); void handleCheckUpdate(); }}
+                    disabled={updateState.status === 'checking' || updateState.status === 'downloading'}
+                  >
+                    <RefreshCw size={12} className={updateState.status === 'checking' ? styles.quickUpdateSpin : undefined} />
+                    <span>{updateState.status === 'checking' ? 'Kontrol ediliyor…' : 'Güncellemeleri kontrol et'}</span>
+                  </button>
+                )}
+              </div>
             );
           })}
         </nav>
