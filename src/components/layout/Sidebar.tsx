@@ -51,6 +51,7 @@ export type ActiveTab =
   | 'clipboard'
   | 'captures'
   | 'pdf_tools'
+  | 'image_tools'
   | 'time_tracker'
   | 'analytics'
   | 'completed'

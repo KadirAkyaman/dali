@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, Download, FilePlus2, Wrench } from 'lucide-react';
+import { ChevronDown, Download, FilePlus2, ImageDown, Wrench } from 'lucide-react';
 import { OptionalModuleKey } from '../../types/settings';
 import type { ActiveTab } from './Sidebar';
 import styles from './Sidebar.module.css';
@@ -14,6 +14,7 @@ interface SojiToolItem {
 const SOJI_TOOLS: SojiToolItem[] = [
   { id: 'pdf_tools', label: 'PDF Stüdyo', icon: FilePlus2, moduleKey: 'pdf_tools' },
   { id: 'media', label: 'Medya İndirici', icon: Download, moduleKey: 'media' },
+  { id: 'image_tools', label: 'Görsel Dönüştürücü', icon: ImageDown, moduleKey: 'image_tools' },
 ];
 
 interface SojiToolsMenuProps {
@@ -57,13 +58,13 @@ export const SojiToolsMenu: React.FC<SojiToolsMenuProps> = ({
           }
         }}
         aria-expanded={!collapsed ? isOpen : undefined}
-        aria-label="SojiTools"
-        title={collapsed ? 'SojiTools' : undefined}
+        aria-label="Araçlar"
+        title={collapsed ? 'Araçlar' : undefined}
       >
         <Wrench className={styles.navItemIcon} />
         {!collapsed && (
           <>
-            <span className={styles.navLabel}>SojiTools</span>
+            <span className={styles.navLabel}>Araçlar</span>
             <ChevronDown
               size={13}
               className={`${styles.sojiChevron} ${isOpen ? styles.sojiChevronOpen : ''}`}
@@ -73,7 +74,7 @@ export const SojiToolsMenu: React.FC<SojiToolsMenuProps> = ({
       </button>
 
       {!collapsed && isOpen && (
-        <div className={styles.sojiSubmenu} role="group" aria-label="SojiTools araçları">
+        <div className={styles.sojiSubmenu} role="group" aria-label="Araçlar listesi">
           {visibleTools.map((tool) => {
             const Icon = tool.icon;
             const isActive = activeTab === tool.id;

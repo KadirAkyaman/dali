@@ -38,6 +38,7 @@ const ClipboardView = lazy(() => import('../features/clipboard/ClipboardView').t
 const CapturesView = lazy(() => import('../features/captures/CapturesView').then(({ CapturesView: view }) => ({ default: view })));
 const ScreenCaptureEditor = lazy(() => import('../features/captures/ScreenCaptureEditor').then(({ ScreenCaptureEditor: view }) => ({ default: view })));
 const PdfToolsView = lazy(() => import('../features/pdf/PdfToolsView').then(({ PdfToolsView: view }) => ({ default: view })));
+const ImageToolsView = lazy(() => import('../features/imageTools/ImageToolsView').then(({ ImageToolsView: view }) => ({ default: view })));
 const ActivityTrackerView = lazy(() => import('../features/activity/ActivityTrackerView').then(({ ActivityTrackerView: view }) => ({ default: view })));
 const CompanionWidget = lazy(() => import('../features/widget/CompanionWidget').then(({ CompanionWidget: view }) => ({ default: view })));
 const QuickCaptureModal = lazy(() => import('../components/capture/QuickCaptureModal').then(({ QuickCaptureModal: view }) => ({ default: view })));
@@ -474,6 +475,7 @@ const DaliApp: React.FC = () => {
         activeTab === 'clipboard' ||
         activeTab === 'captures' ||
         activeTab === 'pdf_tools' ||
+        activeTab === 'image_tools' ||
         activeTab === 'time_tracker' ||
         activeTab === 'assistant' ||
         activeTab === 'settings'
@@ -519,6 +521,7 @@ const DaliApp: React.FC = () => {
       {activeTab === 'clipboard' && <ClipboardView openEntryId={assistantArchiveSource?.type === 'clipboard' ? assistantArchiveSource.id : null} onEntryOpened={() => setAssistantArchiveSource(null)} />}
       {activeTab === 'captures' && <CapturesView openCaptureId={assistantArchiveSource?.type === 'captures' ? assistantArchiveSource.id : null} onCaptureOpened={() => setAssistantArchiveSource(null)} />}
       {activeTab === 'pdf_tools' && <PdfToolsView />}
+      {activeTab === 'image_tools' && <ImageToolsView />}
       {activeTab === 'time_tracker' && <ActivityTrackerView />}
       {activeTab === 'projects' && <ProjectsView />}
       {activeTab === 'clients' && <ClientsView />}

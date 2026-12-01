@@ -1621,6 +1621,8 @@ pub fn run() {
             pdf_ocr::images_to_pdf,
             pdf_ocr::merge_pdfs,
             pdf_ocr::run_windows_ocr,
+            pdf_ocr::get_image_file_info,
+            pdf_ocr::save_converted_image,
             activity_tracker::get_activity_summary,
             activity_tracker::get_activity_dates,
             activity_tracker::clear_activity_day,

@@ -31,6 +31,7 @@ export type OptionalModuleKey =
   | 'clipboard'
   | 'captures'
   | 'pdf_tools'
+  | 'image_tools'
   | 'time_tracker';
 
 export type EnabledModules = Record<OptionalModuleKey, boolean>;
@@ -52,6 +53,7 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   clipboard: true,
   captures: true,
   pdf_tools: true,
+  image_tools: true,
   time_tracker: true,
 };
 

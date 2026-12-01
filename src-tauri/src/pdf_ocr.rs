@@ -595,3 +595,95 @@ pub async fn run_windows_ocr(app: AppHandle, request: OcrRequest) -> Result<OcrR
         res
     }
 }
+
+#[derive(Debug, Serialize)]
+pub struct ImageFileInfo {
+    pub size_bytes: u64,
+    pub data_url: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ConvertedImageSaveResult {
+    pub file_path: String,
+    pub size_bytes: u64,
+}
+
+#[tauri::command]
+pub fn get_image_file_info(path: String) -> Result<ImageFileInfo, String> {
+    let p = PathBuf::from(&path);
+    let bytes = std::fs::read(&p).map_err(|e| format!("Görsel okunamadı: {}", e))?;
+    let size_bytes = bytes.len() as u64;
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png")
+        .to_lowercase();
+    let mime = match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "avif" => "image/avif",
+        _ => "image/png",
+    };
+    let encoded = BASE64.encode(&bytes);
+    Ok(ImageFileInfo {
+        size_bytes,
+        data_url: format!("data:{};base64,{}", mime, encoded),
+    })
+}
+
+#[tauri::command]
+pub fn save_converted_image(
+    app: AppHandle,
+    output_dir: String,
+    file_name: String,
+    base64_data: String,
+) -> Result<ConvertedImageSaveResult, String> {
+    let dir = if output_dir.trim().is_empty() {
+        default_output_dir(&app)
+    } else {
+        PathBuf::from(output_dir.trim())
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Klasör oluşturulamadı: {}", e))?;
+
+    let b64 = base64_data
+        .split_once(',')
+        .map(|(_, rest)| rest)
+        .unwrap_or(&base64_data);
+    let bytes = BASE64
+        .decode(b64.trim())
+        .map_err(|e| format!("Görsel verisi çözümlenemedi: {}", e))?;
+
+    let safe_name = file_name
+        .trim()
+        .replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "-");
+    let target_base = PathBuf::from(if safe_name.is_empty() {
+        "gorsel.webp".to_string()
+    } else {
+        safe_name
+    });
+    let stem = target_base
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("gorsel")
+        .to_string();
+    let ext = target_base
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("webp")
+        .to_string();
+
+    let mut out_path = dir.join(format!("{}.{}", stem, ext));
+    let mut counter = 1u32;
+    while out_path.exists() {
+        out_path = dir.join(format!("{}-{}.{}", stem, counter, ext));
+        counter += 1;
+    }
+
+    std::fs::write(&out_path, &bytes).map_err(|e| format!("Dosya kaydedilemedi: {}", e))?;
+    Ok(ConvertedImageSaveResult {
+        file_path: out_path.to_string_lossy().to_string(),
+        size_bytes: bytes.len() as u64,
+    })
+}
