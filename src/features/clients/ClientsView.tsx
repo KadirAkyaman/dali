@@ -52,7 +52,6 @@ import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { ClientModal } from '../../components/clients/ClientModal';
 import { ExpenseModal } from '../../components/clients/ExpenseModal';
 import { OneTimeIncomeModal } from '../../components/clients/OneTimeIncomeModal';
 import { PaymentRecordModal } from '../../components/clients/PaymentRecordModal';
@@ -83,8 +82,6 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [paymentMonth, setPaymentMonth] = useState<string | null>(null);
 
-  const [clientModalOpen, setClientModalOpen] = useState(false);
-  const [editingClient, setEditingClient] = useState<Client | null>(null);
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -280,34 +277,6 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   );
 
   // CRUD işleyicileri
-  const handleSaveClient = (data: Omit<Client, 'id' | 'created_at' | 'records'>) => {
-    if (editingClient) {
-      localClientRepository.updateClient(editingClient.id, data);
-      setFeedback('Kurum bilgileri güncellendi.');
-    } else {
-      const created = localClientRepository.createClient(data);
-      setSelectedId(created.id);
-      setFeedback('Yeni kurum eklendi.');
-    }
-    setClientModalOpen(false);
-    setEditingClient(null);
-    refresh();
-  };
-
-  const handleDeleteClient = async (client: Client) => {
-    const ok = await confirm({
-      title: 'Kurumu Sil',
-      message: `${client.name} kurumunu ve geçmiş tahsilat kayıtlarını silmek istiyor musunuz?`,
-      confirmLabel: 'Sil',
-      cancelLabel: 'Vazgeç',
-      tone: 'danger',
-    });
-    if (!ok) return;
-    localClientRepository.deleteClient(client.id);
-    setFeedback('Kurum silindi.');
-    refresh();
-  };
-
   const handleSaveExpense = (data: Omit<Expense, 'id' | 'created_at'>) => {
     if (editingExpense) {
       localExpenseRepository.updateExpense(editingExpense.id, data);
@@ -446,17 +415,6 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
               }}
             >
               Gider ekle
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus size={15} />}
-              onClick={() => {
-                setEditingClient(null);
-                setClientModalOpen(true);
-              }}
-            >
-              Kurum ekle
             </Button>
           </div>
         }
@@ -669,21 +627,7 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         <EmptyState
           icon={<Building2 size={24} />}
           title={query ? 'Eşleşen kurum bulunamadı' : 'Henüz kurum eklenmemiş'}
-          description="Hizmet verdiğiniz kurumları ekleyin; ödeme dönemlerini, fatura numaralarını ve saatlik eforları burada takip edin."
-          action={
-            !query ? (
-              <Button
-                variant="primary"
-                icon={<Plus size={16} />}
-                onClick={() => {
-                  setEditingClient(null);
-                  setClientModalOpen(true);
-                }}
-              >
-                İlk kurumu ekle
-              </Button>
-            ) : undefined
-          }
+          description="Kurumlar bölümünde oluşturduğunuz portföy burada görünür; tahsilatları, fatura numaralarını ve saatlik eforları buradan takip edebilirsiniz."
         />
       ) : (
         <>
@@ -759,27 +703,6 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
                   <h3 className={styles.detailTitle}>
                     {selectedClient.name} · {year}
                   </h3>
-                </div>
-                <div className={styles.detailActions}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={<Edit2 size={14} />}
-                    onClick={() => {
-                      setEditingClient(selectedClient);
-                      setClientModalOpen(true);
-                    }}
-                  >
-                    Düzenle
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    icon={<Trash2 size={14} />}
-                    onClick={() => handleDeleteClient(selectedClient)}
-                  >
-                    Sil
-                  </Button>
                 </div>
               </div>
 
@@ -1088,17 +1011,6 @@ export const ClientsView: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
           </div>
         )}
       </Card>
-
-      {clientModalOpen && (
-        <ClientModal
-          client={editingClient}
-          onClose={() => {
-            setClientModalOpen(false);
-            setEditingClient(null);
-          }}
-          onSave={handleSaveClient}
-        />
-      )}
 
       {expenseModalOpen && (
         <ExpenseModal

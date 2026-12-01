@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Briefcase,
+  Building2,
   CalendarCheck2,
   CalendarDays,
   CalendarHeart,
@@ -160,11 +161,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {
               id: 'nav-clients',
               group: 'Sayfalar' as const,
-              title: 'Finans & Kurumlar',
+              title: 'Finans',
               icon: <CircleDollarSign size={15} />,
               run: () => onNavigate('clients'),
             },
           ]
+        : []),
+      ...(enabled?.institutions !== false
+        ? [{ id: 'nav-institutions', group: 'Sayfalar' as const, title: 'Kurumlar', icon: <Building2 size={15} />, run: () => onNavigate('institutions') }]
+        : []),
+      ...(enabled?.institution_content !== false
+        ? [{ id: 'nav-institution-content', group: 'Sayfalar' as const, title: 'Kurum İçerikleri', icon: <Briefcase size={15} />, run: () => onNavigate('institution_content') }]
         : []),
       ...(enabled?.habits !== false
         ? [

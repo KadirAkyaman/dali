@@ -219,9 +219,11 @@ export class LocalSettingsRepository implements ISettingsRepository {
         ? savedAiSettings.index_scopes as string[]
         : DEFAULT_AI_SETTINGS.index_scopes || [];
       const memoryScopeConfigured = savedAiSettings.memory_scope_configured === true;
-      const normalizedAiScopes = memoryScopeConfigured || savedAiScopes.includes('memories')
-        ? savedAiScopes
-        : [...savedAiScopes, 'memories'];
+      const normalizedAiScopes = [
+        ...savedAiScopes,
+        ...(!memoryScopeConfigured && !savedAiScopes.includes('memories') ? ['memories'] : []),
+        ...(!savedAiScopes.includes('institution_content') ? ['institution_content'] : []),
+      ];
       return {
         ...DEFAULT_APP_SETTINGS,
         ...parsed,

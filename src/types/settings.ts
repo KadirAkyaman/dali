@@ -19,6 +19,8 @@ export type OptionalModuleKey =
   | 'weekly'
   | 'projects'
   | 'clients'
+  | 'institutions'
+  | 'institution_content'
   | 'focus'
   | 'habits'
   | 'notes'
@@ -38,6 +40,8 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   weekly: true,
   projects: true,
   clients: true,
+  institutions: true,
+  institution_content: true,
   focus: true,
   habits: true,
   notes: true,
@@ -86,7 +90,7 @@ export const DEFAULT_AI_SETTINGS: AiAssistantSettings = {
   embedding_model: 'bge-m3',
   auto_index_enabled: true,
   index_retention_days: 0,
-  index_scopes: ['tasks', 'projects', 'calendar', 'notes', 'habits', 'routines', 'focus', 'finance', 'clipboard', 'captures', 'activity', 'memories'],
+  index_scopes: ['tasks', 'projects', 'calendar', 'institution_content', 'notes', 'habits', 'routines', 'focus', 'finance', 'clipboard', 'captures', 'activity', 'memories'],
   memory_scope_configured: true,
   work_coach_enabled: true,
   daily_focus_goal_minutes: 120,

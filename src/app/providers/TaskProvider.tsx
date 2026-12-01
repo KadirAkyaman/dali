@@ -207,9 +207,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       'dali_notes_collection', 'dali_habits', 'dali_weekly_routines',
       'dali_focus_session_records', 'dali_clients', 'dali_expenses',
       'dali_one_time_incomes', 'dali_receivables',
+      'dali_institution_contents',
       'tasks', 'projects', 'special_days', 'recurrence_rules', 'notes',
       'habits', 'weekly_routines', 'focus_sessions', 'clients', 'expenses',
       'one_time_incomes', 'receivables', 'all',
+      'institution_contents',
     ]);
     const onCollectionPersisted = (event: Event) => {
       const storageKey = (event as CustomEvent<{ storageKey?: string }>).detail?.storageKey;
@@ -830,6 +832,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       events: readJsonArray('dali_task_events'),
       settings: exportedSettings,
       clients: readJsonArray('dali_clients'),
+      institution_contents: readJsonArray('dali_institution_contents'),
       projects: readJsonArray('dali_projects'),
       expenses: readJsonArray('dali_expenses'),
       incomes: readJsonArray('dali_one_time_incomes'),
@@ -867,6 +870,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         tasks: 'dali_tasks',
         events: 'dali_task_events',
         clients: 'dali_clients',
+        institution_contents: 'dali_institution_contents',
         projects: 'dali_projects',
         expenses: 'dali_expenses',
         incomes: 'dali_one_time_incomes',

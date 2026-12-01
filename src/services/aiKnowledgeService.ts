@@ -153,6 +153,21 @@ export async function reindexDaliData(
     }
   }
 
+  if (scopes.includes('institution_content')) {
+    for (const item of readArray('dali_institution_contents')) {
+      const id = field(item, 'id');
+      const institutionId = field(item, 'institution_id');
+      const institutionName = clientById.get(institutionId) || 'Kurum';
+      const title = field(item, 'title');
+      documents.push(...doc('institution_content', id, `${institutionName} · ${title}`, [
+        `Kurum: ${institutionName}`,
+        `Tarih: ${field(item, 'date')}`,
+        `Başlık: ${title}`,
+        `İçerik/prompt:\n${field(item, 'content')}`,
+      ].join('\n'), field(item, 'updated_at')));
+    }
+  }
+
   if (scopes.includes('notes')) {
     for (const item of readArray('dali_notes_collection')) {
       const title = field(item, 'title');

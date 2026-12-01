@@ -24,11 +24,16 @@ import {
   Plus,
   ExternalLink,
   ListTree,
+  FileText,
+  Copy,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { Task } from '../../types/task';
 import { formatMonthYear, isPastDate, formatDisplayDate } from '../../domain/date/dateService';
 import { LocalTaskRepository } from '../../repositories/localRepository';
+import { localInstitutionContentRepository } from '../../repositories/localInstitutionContentRepository';
+import { localClientRepository } from '../../repositories/localClientRepository';
+import { InstitutionContent } from '../../types/institutionContent';
 import styles from './CalendarView.module.css';
 
 const weekdaysMondayFirst = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -46,6 +51,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
   const [newTaskTitle, setNewTaskTitle] = useState<string>('');
   const [currentMonth, setCurrentMonth] = useState<Date>(parseISO(todayStr));
   const [monthCounts, setMonthCounts] = useState<Record<string, { total: number; completed: number }>>({});
+  const [institutionContents, setInstitutionContents] = useState<InstitutionContent[]>([]);
+  const [clientNames, setClientNames] = useState<Record<string, string>>({});
+  const [copiedContentId, setCopiedContentId] = useState<string | null>(null);
+  const [contentDates, setContentDates] = useState<Set<string>>(new Set());
 
   const monthKey = format(currentMonth, 'yyyy-MM');
 
@@ -56,9 +65,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
     setMonthCounts(counts);
   }, [inspectedDate, monthKey]);
 
+  const refreshInstitutionContents = useCallback(() => {
+    const allContents = localInstitutionContentRepository.getAll();
+    setInstitutionContents(allContents.filter((item) => item.date === inspectedDate));
+    setContentDates(new Set(allContents.filter((item) => item.date.startsWith(monthKey)).map((item) => item.date)));
+    setClientNames(Object.fromEntries(localClientRepository.getClients().map((client) => [client.id, client.name])));
+  }, [inspectedDate, monthKey]);
+
   useEffect(() => {
     refreshInspectedTasks();
   }, [refreshInspectedTasks, tasks]);
+
+  useEffect(() => {
+    refreshInstitutionContents();
+    window.addEventListener('dali:collection-persisted', refreshInstitutionContents);
+    return () => window.removeEventListener('dali:collection-persisted', refreshInstitutionContents);
+  }, [refreshInstitutionContents]);
 
   const weekStartsOn = settings.week_starts_on ?? 1;
   const turkishWeekdays = weekStartsOn === 0 ? weekdaysSundayFirst : weekdaysMondayFirst;
@@ -187,6 +209,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
                   }`}
                 />
               )}
+              {contentDates.has(dateStr) && <span className={styles.institutionContentIndicator} title="Kurum içeriği planlandı" />}
             </button>
           );
         })}
@@ -194,6 +217,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
       <div className={styles.monthSummary}>
         <span><i className={styles.summaryDot} />{monthTaskTotal} planlı görev</span>
         <span><i className={`${styles.summaryDot} ${styles.summaryDotDone}`} />{monthCompletedTotal} tamamlandı</span>
+        <span><i className={styles.institutionContentSummaryDot} />Kurum içerikleri</span>
       </div>
       </section>
 
@@ -203,9 +227,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
           <div className={styles.headerLeftInfo}>
             <CalendarCheck size={18} className={styles.headerIcon} />
             <span className={styles.headerDateText}>{formatDisplayDate(inspectedDate)}</span>
-            <span className={styles.taskCountBadge}>
-              {inspectedTasks.length} görev
-            </span>
+            <span className={styles.taskCountBadge}>{inspectedTasks.length} görev · {institutionContents.length} kurum içeriği</span>
           </div>
 
           {onOpenDayInTodayView && (
@@ -324,6 +346,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
             })}
           </div>
         )}
+
+        {institutionContents.length > 0 && <section className={styles.institutionContentPanel}>
+          <header><FileText size={16} /><strong>Kurum içerikleri</strong><span>{institutionContents.length}</span></header>
+          <div className={styles.institutionContentList}>{institutionContents.map((item) => <details key={item.id}>
+            <summary><span><strong>{item.title}</strong><small>{clientNames[item.institution_id] || 'Kurum'}</small></span><ChevronRight size={15} /></summary>
+            <pre>{item.content}</pre>
+            <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(item.content); setCopiedContentId(item.id); window.setTimeout(() => setCopiedContentId(null), 1600); } catch { /* Clipboard access is optional in restricted contexts. */ } }}><Copy size={13} />{copiedContentId === item.id ? 'Kopyalandı' : 'Promptu kopyala'}</button>
+          </details>)}</div>
+        </section>}
       </div>
     </div>
   );

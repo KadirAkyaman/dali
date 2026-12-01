@@ -355,6 +355,8 @@ pub struct DbFullState {
     pub focus_sessions: Vec<FocusSessionRecord>,
     #[serde(default)]
     pub special_days: Vec<SpecialDayRecord>,
+    #[serde(default)]
+    pub institution_contents: Vec<Value>,
     pub settings: Option<Value>,
 }
 
@@ -384,6 +386,8 @@ pub struct MigrationPayload {
     pub focus_sessions: Option<Vec<FocusSessionRecord>>,
     #[serde(default)]
     pub special_days: Option<Vec<SpecialDayRecord>>,
+    #[serde(default)]
+    pub institution_contents: Option<Vec<Value>>,
     #[serde(default)]
     pub settings: Option<Value>,
 }
@@ -1037,6 +1041,10 @@ pub fn save_collection(
                 serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
             replace_special_days(&tx, &items)?;
         }
+        "institution_contents" | "dali_institution_contents" => {
+            let items: Vec<Value> = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
+            upsert_setting(&tx, "institution_contents", &serde_json::to_string(&items).map_err(|e| e.to_string())?)?;
+        }
         "settings" | "dali_settings" => {
             let _: Value = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
             upsert_setting(&tx, "app_settings", payload_json)?;
@@ -1104,6 +1112,9 @@ pub fn migrate_legacy_json(
     if let Some(special_days) = &payload.special_days {
         replace_special_days(&tx, special_days)?;
     }
+    if let Some(institution_contents) = &payload.institution_contents {
+        upsert_setting(&tx, "institution_contents", &serde_json::to_string(institution_contents).map_err(|e| e.to_string())?)?;
+    }
     if let Some(settings) = &payload.settings {
         let serialized = serde_json::to_string(settings).map_err(|e| e.to_string())?;
         upsert_setting(&tx, "app_settings", &serialized)?;
@@ -1132,6 +1143,11 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         )
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok());
+    let institution_contents: Vec<Value> = conn
+        .query_row("SELECT value FROM app_settings WHERE key = 'institution_contents'", [], |row| row.get::<_, String>(0))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
 
     let mut stmt = conn
         .prepare(
@@ -1556,6 +1572,7 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         routines,
         focus_sessions,
         special_days,
+        institution_contents,
         settings,
     })
 }

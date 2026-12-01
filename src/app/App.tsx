@@ -28,6 +28,8 @@ const CompletedView = lazy(() => import('../features/completed/CompletedView').t
 const SettingsView = lazy(() => import('../features/settings/SettingsView').then(({ SettingsView: view }) => ({ default: view })));
 const ProjectsView = lazy(() => import('../features/projects/ProjectsView').then(({ ProjectsView: view }) => ({ default: view })));
 const ClientsView = lazy(() => import('../features/clients/ClientsView').then(({ ClientsView: view }) => ({ default: view })));
+const InstitutionsView = lazy(() => import('../features/institutions/InstitutionsView').then(({ InstitutionsView: view }) => ({ default: view })));
+const InstitutionContentView = lazy(() => import('../features/institutionContent/InstitutionContentView').then(({ InstitutionContentView: view }) => ({ default: view })));
 const BacklogView = lazy(() => import('../features/backlog/BacklogView').then(({ BacklogView: view }) => ({ default: view })));
 const WeeklyPlannerView = lazy(() => import('../features/weekly/WeeklyPlannerView').then(({ WeeklyPlannerView: view }) => ({ default: view })));
 const SpecialDaysView = lazy(() => import('../features/specialDays/SpecialDaysView').then(({ SpecialDaysView: view }) => ({ default: view })));
@@ -463,6 +465,8 @@ const DaliApp: React.FC = () => {
         activeTab === 'backlog' ||
         activeTab === 'calendar' ||
         activeTab === 'projects' ||
+        activeTab === 'institutions' ||
+        activeTab === 'institution_content' ||
         activeTab === 'notes' ||
         activeTab === 'analytics' ||
         activeTab === 'special_days' ||
@@ -518,6 +522,8 @@ const DaliApp: React.FC = () => {
       {activeTab === 'time_tracker' && <ActivityTrackerView />}
       {activeTab === 'projects' && <ProjectsView />}
       {activeTab === 'clients' && <ClientsView onBack={() => setActiveTab('today')} />}
+      {activeTab === 'institutions' && <InstitutionsView />}
+      {activeTab === 'institution_content' && <InstitutionContentView />}
       {activeTab === 'focus' && <FocusView />}
       {activeTab === 'habits' && <HabitsView />}
       {activeTab === 'notes' && <NotesView />}

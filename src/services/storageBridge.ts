@@ -8,6 +8,7 @@ export type StorageCollectionKey =
   | 'dali_recurrence_rules'
   | 'dali_projects'
   | 'dali_clients'
+  | 'dali_institution_contents'
   | 'dali_expenses'
   | 'dali_one_time_incomes'
   | 'dali_notes_collection'
@@ -23,6 +24,7 @@ const COLLECTION_NAME_MAP: Record<StorageCollectionKey, string> = {
   dali_recurrence_rules: 'recurrence_rules',
   dali_projects: 'projects',
   dali_clients: 'clients',
+  dali_institution_contents: 'institution_contents',
   dali_expenses: 'expenses',
   dali_one_time_incomes: 'incomes',
   dali_notes_collection: 'notes',
@@ -40,6 +42,7 @@ export interface DbFullState {
   recurrence_rules: unknown[];
   projects: unknown[];
   clients: unknown[];
+  institution_contents?: unknown[];
   expenses: unknown[];
   incomes: unknown[];
   notes: unknown[];
@@ -112,6 +115,7 @@ export function buildLegacyMigrationPayload(): Record<string, unknown> {
     recurrence_rules: safeReadJsonArray('dali_recurrence_rules'),
     projects: safeReadJsonArray('dali_projects'),
     clients: safeReadJsonArray('dali_clients'),
+    institution_contents: safeReadJsonArray('dali_institution_contents'),
     expenses: safeReadJsonArray('dali_expenses'),
     incomes: safeReadJsonArray('dali_one_time_incomes'),
     notes: safeReadJsonArray('dali_notes_collection'),
@@ -132,6 +136,7 @@ export function hydrateFromFullState(state: DbFullState): void {
     localStorage.setItem('dali_recurrence_rules', JSON.stringify(state.recurrence_rules || []));
     localStorage.setItem('dali_projects', JSON.stringify(state.projects || []));
     localStorage.setItem('dali_clients', JSON.stringify(state.clients || []));
+    localStorage.setItem('dali_institution_contents', JSON.stringify(state.institution_contents || []));
     localStorage.setItem('dali_expenses', JSON.stringify(state.expenses || []));
     localStorage.setItem('dali_one_time_incomes', JSON.stringify(state.incomes || []));
     localStorage.setItem('dali_notes_collection', JSON.stringify(state.notes || []));

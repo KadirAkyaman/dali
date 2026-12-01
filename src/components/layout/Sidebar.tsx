@@ -9,6 +9,7 @@ import {
   FileText,
   RotateCw,
   BarChart3,
+  Building2,
   CalendarDays,
   CalendarRange,
   Camera,
@@ -42,6 +43,8 @@ export type ActiveTab =
   | 'special_days'
   | 'projects'
   | 'clients'
+  | 'institutions'
+  | 'institution_content'
   | 'focus'
   | 'habits'
   | 'notes'
@@ -162,6 +165,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'Takip & Finans',
       items: [
         { id: 'habits', label: 'Alışkanlıklar', icon: Flame, moduleKey: 'habits' },
+        { id: 'institutions', label: 'Kurumlar', icon: Building2, moduleKey: 'institutions' },
+        { id: 'institution_content', label: 'Kurum İçerikleri', icon: FileText, moduleKey: 'institution_content' },
         {
           id: 'clients',
           label: 'Finans',
