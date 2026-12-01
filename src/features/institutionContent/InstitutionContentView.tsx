@@ -98,7 +98,7 @@ export const InstitutionContentView: React.FC = () => {
   const copy = async (item: InstitutionContent) => { try { await navigator.clipboard.writeText(item.content); setCopiedId(item.id); setFeedback('Prompt/içerik panoya kopyalandı.'); window.setTimeout(() => setCopiedId(null), 1800); } catch { setFeedback('Panoya kopyalanamadı.'); } };
 
   const downloadCsvExample = () => {
-    const blob = new Blob(['\uFEFFKurum,Tarih,Başlık,Prompt,Durum\r\n"Samsun Hasta Bakıcım",2026-12-01,"Samsun Hasta Bakıcım - Gönderi","Görsel üretim promptunuzu buraya yazın",Yapılacak\r\n'], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob(['\uFEFFTarih,Başlık,Prompt,Durum\r\n2026-12-01,"Samsun Hasta Bakıcım - Gönderi","Görsel üretim promptunuzu buraya yazın",Yapılacak\r\n'], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'dali-kurum-icerik-ornek.csv'; link.click(); URL.revokeObjectURL(url);
   };
   const importCsv = async (file?: File) => {
@@ -110,18 +110,16 @@ export const InstitutionContentView: React.FC = () => {
       const normalize = (value: string) => value.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
       const headers = rows[0].map(normalize);
       const findIndex = (...names: string[]) => headers.findIndex((head) => names.some((name) => head === normalize(name)));
-      const institutionIndex = findIndex('kurum', 'institution', 'client'); const dateIndex = findIndex('tarih', 'date');
+      const dateIndex = findIndex('tarih', 'date');
       const titleIndex = findIndex('başlık', 'baslik', 'title'); const contentIndex = findIndex('prompt', 'içerik', 'icerik', 'content', 'metin', 'not');
       const statusIndex = findIndex('durum', 'status', 'yapıldı', 'yapildi');
       if (dateIndex < 0 || titleIndex < 0 || contentIndex < 0) { setCsvMessage('Başlık satırında Tarih, Başlık ve Prompt sütunları bulunmalı.'); return; }
       const valid: Array<Omit<InstitutionContent, 'id' | 'created_at' | 'updated_at'>> = []; let invalid = 0;
       for (const row of rows.slice(1)) {
         const dateValue = csvDate(row[dateIndex] || ''); const titleValue = row[titleIndex]?.trim(); const contentValue = row[contentIndex]?.trim();
-        const institutionName = institutionIndex >= 0 ? row[institutionIndex]?.trim() : '';
-        const institution = institutionName ? clients.find((client) => client.name.toLocaleLowerCase('tr') === institutionName.toLocaleLowerCase('tr')) : selectedClient;
         const status = normalize(row[statusIndex] || ''); const completed = ['yapildi', 'tamamlandi', 'completed', 'done', 'evet', 'true', '1'].includes(status);
-        if (!institution || !dateValue || !titleValue || !contentValue) { invalid += 1; continue; }
-        valid.push({ institution_id: institution.id, date: dateValue, title: titleValue, content: contentValue, completed });
+        if (!selectedClient || !dateValue || !titleValue || !contentValue) { invalid += 1; continue; }
+        valid.push({ institution_id: selectedClient.id, date: dateValue, title: titleValue, content: contentValue, completed });
       }
       if (valid.length) { localInstitutionContentRepository.createMany(valid); refresh(); }
       setCsvMessage(`${valid.length} içerik eklendi${invalid ? ` · ${invalid} satır atlandı (kurum/tarih/alan kontrolü)` : ''}.`);
@@ -139,7 +137,7 @@ export const InstitutionContentView: React.FC = () => {
       </section>
       {!selectedClient ? <div className={styles.selectPrompt}><Building2 size={17}/>İçerik planını görüntülemek için bir kurum seç.</div> : <>
         <section className={styles.workspaceHeader} style={{ '--institution-color': getInstitutionColor(selectedClient.id) } as React.CSSProperties}><span className={styles.workspaceIcon}><Building2 size={18}/></span><div><small>SEÇİLİ KURUM</small><h2>{selectedClient.name}</h2></div><span className={styles.workspaceCount}>{counts.get(selectedClient.id) || 0} içerik kaldı</span></section>
-        <section className={styles.csvPanel}><div><strong>İçerikleri CSV ile yükle</strong><small>Seçili kuruma veya CSV’de adı verilen farklı kurumlara toplu kayıt ekle.</small>{csvMessage && <span className={styles.csvMessage}>{csvMessage}</span>}</div><div className={styles.csvActions}><Button type="button" variant="secondary" size="sm" icon={<Download size={14}/>} onClick={downloadCsvExample}>Örnek CSV</Button><input ref={fileInputRef} type="file" accept=".csv,text/csv" className={styles.fileInput} onChange={(e) => void importCsv(e.target.files?.[0])}/><Button type="button" variant="secondary" size="sm" icon={<Upload size={14}/>} onClick={() => fileInputRef.current?.click()}>CSV yükle</Button></div><details className={styles.csvFormat}><summary>CSV sütun formatı</summary><code>Kurum,Tarih,Başlık,Prompt,Durum</code><span>Durum sütunu isteğe bağlıdır. Tarih YYYY-AA-GG veya GG.AA.YYYY olabilir; Kurum boşsa seçili kuruma eklenir.</span></details></section>
+        <section className={styles.csvPanel}><div><strong>İçerikleri CSV ile yükle · {selectedClient.name}</strong><small>Dosyadaki tüm satırlar doğrudan seçili kuruma eklenir.</small>{csvMessage && <span className={styles.csvMessage}>{csvMessage}</span>}</div><div className={styles.csvActions}><Button type="button" variant="secondary" size="sm" icon={<Download size={14}/>} onClick={downloadCsvExample}>Örnek CSV</Button><input ref={fileInputRef} type="file" accept=".csv,text/csv" className={styles.fileInput} onChange={(e) => void importCsv(e.target.files?.[0])}/><Button type="button" variant="secondary" size="sm" icon={<Upload size={14}/>} onClick={() => fileInputRef.current?.click()}>CSV yükle</Button></div><details className={styles.csvFormat}><summary>CSV sütun formatı</summary><code>Tarih,Başlık,Prompt,Durum</code><span>Durum sütunu isteğe bağlıdır. Tarih YYYY-AA-GG veya GG.AA.YYYY biçiminde olmalıdır; kurum seçili kuruma göre belirlenir.</span></details></section>
         <form className={styles.editor} onSubmit={save}><div className={styles.editorHeading}><span className={styles.editorIcon}><Plus size={17} /></span><div><h2>{editingId ? 'İçeriği düzenle' : 'İçerik planına ekle'}</h2><p>{selectedClient.name} için tarihli gönderi, video, prompt veya çalışma notu.</p></div></div><div className={styles.fields}><label>Yayın / çalışma günü<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label><label className={styles.full}>Başlık<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Örn. Samsun Hasta Bakıcım - Gönderi" required /></label><label className={styles.full}>Prompt veya çalışma notu<textarea rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Görsel/video promptu, metin taslağı, çekim planı veya o gün yapılacak işler…" required /></label></div><div className={styles.editorActions}>{editingId && <Button type="button" variant="ghost" onClick={clearForm}>Vazgeç</Button>}<Button type="submit" variant="primary" icon={<Plus size={15} />}>{editingId ? 'Değişiklikleri kaydet' : 'İçerik ekle'}</Button></div></form>
         <section className={styles.productionSection}>
           <div className={styles.productionToolbar}><div><h2>Üretim takvimi</h2><p>{filtered.length} içerik · {monthFilter || 'Tüm aylar'}</p></div><div className={styles.filters}><label className={styles.search}><Search size={15}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Başlık veya prompt ara"/></label><label className={styles.monthFilter}><CalendarDays size={14}/><input type="month" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)}/></label><Button size="sm" variant={monthFilter ? 'ghost' : 'secondary'} onClick={() => setMonthFilter('')}>Tüm aylar</Button></div></div>
