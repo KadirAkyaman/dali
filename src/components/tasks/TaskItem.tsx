@@ -7,6 +7,7 @@ import {
   GripVertical,
   RotateCw,
   CalendarArrowDown,
+  CalendarDays,
   ChevronUp,
   ChevronDown,
   Timer,
@@ -54,6 +55,8 @@ interface TaskItemProps {
   ) => void;
   onDelete: (id: string) => void;
   onSnooze?: (id: string) => void;
+  onMoveToDate?: (id: string, targetDate: string | null) => Promise<void> | void;
+  todayStr?: string;
   onSnoozeReminder?: (id: string) => void;
   onStartFocus?: (task: Task) => void;
   onMoveUp?: (index: number) => void;
@@ -79,6 +82,8 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   onUpdate,
   onDelete,
   onSnooze,
+  onMoveToDate,
+  todayStr,
   onSnoozeReminder,
   onStartFocus,
   onMoveUp,
@@ -93,6 +98,10 @@ export const TaskItem: React.FC<TaskItemProps> = ({
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [showSubtasks, setShowSubtasks] = useState(() => (task.subtasks?.length ?? 0) > 0);
+  const [isMovePickerOpen, setIsMovePickerOpen] = useState(false);
+  const [moveDateDraft, setMoveDateDraft] = useState<string>(
+    () => task.scheduled_date || todayStr || new Date().toISOString().slice(0, 10)
+  );
   const prevSubtasksLenRef = useRef(task.subtasks?.length ?? 0);
   const [editTitle, setEditTitle] = useState(task.title);
   const [editNotes, setEditNotes] = useState(task.notes || '');
@@ -569,6 +578,21 @@ export const TaskItem: React.FC<TaskItemProps> = ({
               </button>
             )}
 
+            {onMoveToDate && task.status === 'open' && (
+              <button
+                type="button"
+                className={`${styles.actionButton} ${styles.actionButtonSnooze}`}
+                onClick={() => {
+                  setMoveDateDraft(task.scheduled_date || todayStr || new Date().toISOString().slice(0, 10));
+                  setIsMovePickerOpen((prev) => !prev);
+                }}
+                aria-label="Başka tarihe taşı"
+                title="Başka tarihe taşı"
+              >
+                <CalendarDays size={13} />
+              </button>
+            )}
+
             <button
               type="button"
               className={styles.actionButton}
@@ -590,6 +614,39 @@ export const TaskItem: React.FC<TaskItemProps> = ({
           </div>
         )}
       </div>
+
+      {/* Başka Tarihe Taşıma Çubuğu */}
+      {isMovePickerOpen && !isEditing && onMoveToDate && (
+        <form
+          className={styles.moveDateBar}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!moveDateDraft) return;
+            await onMoveToDate(task.id, moveDateDraft);
+            setIsMovePickerOpen(false);
+          }}
+        >
+          <span className={styles.moveDateLabel}>Tarihe taşı:</span>
+          <input
+            type="date"
+            className={styles.moveDateInput}
+            min={todayStr}
+            value={moveDateDraft}
+            onChange={(e) => setMoveDateDraft(e.target.value)}
+            aria-label="Hedef tarih"
+          />
+          <button type="submit" className={styles.moveDateConfirmBtn} disabled={!moveDateDraft}>
+            Taşı
+          </button>
+          <button
+            type="button"
+            className={styles.moveDateCancelBtn}
+            onClick={() => setIsMovePickerOpen(false)}
+          >
+            İptal
+          </button>
+        </form>
+      )}
 
       {/* Alt Görevler Bölümü */}
       {showSubtasks && !isEditing && (

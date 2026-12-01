@@ -449,6 +449,86 @@
   color: var(--danger);
 }
 
+.taskRowWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.taskActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.actionTaskBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+  color: var(--text-tertiary);
+  display: grid;
+  place-items: center;
+}
+
+.actionTaskBtn:hover {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.moveDateBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.moveDateLabel {
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+  color: var(--text-secondary);
+}
+
+.moveDateInput {
+  height: 26px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+}
+
+.moveDateConfirmBtn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.moveDateConfirmBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.moveDateCancelBtn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
 @media (max-width: 620px) {
   .grid { padding: 10px; gap: 3px; }
   .dayCell { min-height: 50px; padding: 7px; }

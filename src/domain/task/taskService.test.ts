@@ -151,4 +151,24 @@ describe('TaskService & Past-Day Read-Only Rules', () => {
     expect(await taskRepo.findById(t1.id)).toBeNull();
     expect(await taskRepo.findById(t2.id)).toBeNull();
   });
+
+  it('preserves subtasks when moving a task to another future date', async () => {
+    const task = await taskService.createTask(
+      {
+        title: 'Taşınacak Görev',
+        scheduled_date: today,
+        subtasks: [
+          { id: 's1', title: 'Alt 1', completed: false },
+          { id: 's2', title: 'Alt 2', completed: true },
+        ],
+      },
+      today
+    );
+
+    const moved = await taskService.moveTask(task.id, '2027-04-10', today);
+    expect(moved.scheduled_date).toBe('2027-04-10');
+    expect(moved.subtasks).toHaveLength(2);
+    expect(moved.subtasks?.[0]).toMatchObject({ title: 'Alt 1', completed: false });
+    expect(moved.subtasks?.[1]).toMatchObject({ title: 'Alt 2', completed: true });
+  });
 });

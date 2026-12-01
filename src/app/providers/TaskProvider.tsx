@@ -799,10 +799,29 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const moveTaskToDate = async (id: string, targetDate: string | null) => {
     try {
+      const task = await taskRepo.findById(id);
+      if (!task) return;
+
+      const originalDate = task.scheduled_date;
       await taskService.moveTask(id, targetDate, todayStr);
       await loadTasksForDate(selectedDate);
+
+      const label = targetDate
+        ? `"${task.title}" ${targetDate} tarihine taşındı.`
+        : `"${task.title}" Bekleme Havuzuna alındı.`;
+
+      setFeedback(label, async () => {
+        await taskService.moveTask(id, originalDate, todayStr);
+        await loadTasksForDate(selectedDate);
+        setFeedback('Tarih değişikliği geri alındı.');
+      });
     } catch (err: any) {
-      setFeedback(err.message);
+      const msg = err?.message?.includes('past date')
+        ? 'Görev geçmiş bir tarihe taşınamaz.'
+        : err?.message?.includes('Past days are read-only')
+        ? 'Geçmiş günlere ait görevler taşınamaz.'
+        : err.message;
+      setFeedback(msg);
       throw err;
     }
   };

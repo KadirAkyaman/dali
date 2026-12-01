@@ -557,6 +557,8 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                 onUpdate={(id, updates) => updateTask(id, updates)}
                 onDelete={deleteTask}
                 onSnooze={snoozeTaskToTomorrow}
+                onMoveToDate={moveTaskToDate}
+                todayStr={todayStr}
                 onSnoozeReminder={(id) => snoozeTaskReminder(id, 15)}
                 onStartFocus={(t) => {
                   setFocusTask(t);
@@ -639,6 +641,8 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
                     onUpdate={(id, updates) => updateTask(id, updates)}
                     onDelete={deleteTask}
                     onSnooze={snoozeTaskToTomorrow}
+                    onMoveToDate={moveTaskToDate}
+                    todayStr={todayStr}
                     onStartFocus={(t) => { setFocusTask(t); setIsFocusModalOpen(true); }}
                     onMoveUp={handleMoveUp}
                     onMoveDown={handleMoveDown}

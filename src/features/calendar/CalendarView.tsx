@@ -17,6 +17,7 @@ import {
   ChevronRight,
   CalendarDays,
   CalendarCheck,
+  CalendarArrowDown,
   CheckCircle2,
   Circle,
   Trash2,
@@ -45,10 +46,12 @@ interface CalendarViewProps {
 }
 
 export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView }) => {
-  const { todayStr, addTask, toggleTask, deleteTask, tasks, settings } = useTasks();
+  const { todayStr, addTask, toggleTask, deleteTask, moveTaskToDate, snoozeTaskToTomorrow, tasks, settings } = useTasks();
   const [inspectedDate, setInspectedDate] = useState<string>(todayStr);
   const [inspectedTasks, setInspectedTasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState<string>('');
+  const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
+  const [moveTargetDate, setMoveTargetDate] = useState<string>(todayStr);
   const [currentMonth, setCurrentMonth] = useState<Date>(parseISO(todayStr));
   const [monthCounts, setMonthCounts] = useState<Record<string, { total: number; completed: number }>>({});
   const [institutionContents, setInstitutionContents] = useState<InstitutionContent[]>([]);
@@ -276,71 +279,139 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenDayInTodayView
               const completedSubtasks = subtasks.filter((s) => s.completed).length;
 
               return (
-                <div
-                  key={t.id}
-                  className={`${styles.taskRow} ${isDone ? styles.taskRowDone : ''}`}
-                >
-                  <button
-                    type="button"
-                    className={`${styles.taskCheckbox} ${isDone ? styles.taskCheckboxDone : ''}`}
-                    onClick={() => handleToggle(t.id)}
-                    aria-label={isDone ? 'Tamamlanmadı yap' : 'Tamamla'}
-                  >
-                    {isDone ? (
-                      <CheckCircle2 size={16} />
-                    ) : (
-                      <Circle size={16} />
-                    )}
-                  </button>
-
-                  <div className={styles.taskTitleGroup}>
-                    <span className={`${styles.taskTitle} ${isDone ? styles.taskTitleDone : ''}`}>
-                      {t.title}
-                    </span>
-
-                    <div className={styles.taskMetaRow}>
-                      {t.reminder_at && (
-                        <span className={styles.taskMetaTag}>
-                          <Clock size={11} />
-                          {t.reminder_at}
-                        </span>
+                <div key={t.id} className={styles.taskRowWrapper}>
+                  <div className={`${styles.taskRow} ${isDone ? styles.taskRowDone : ''}`}>
+                    <button
+                      type="button"
+                      className={`${styles.taskCheckbox} ${isDone ? styles.taskCheckboxDone : ''}`}
+                      onClick={() => handleToggle(t.id)}
+                      aria-label={isDone ? 'Tamamlanmadı yap' : 'Tamamla'}
+                    >
+                      {isDone ? (
+                        <CheckCircle2 size={16} />
+                      ) : (
+                        <Circle size={16} />
                       )}
+                    </button>
 
-                      {subtasks.length > 0 && (
-                        <span className={styles.taskMetaTag}>
-                          <ListTree size={11} />
-                          {completedSubtasks}/{subtasks.length}
-                        </span>
-                      )}
+                    <div className={styles.taskTitleGroup}>
+                      <span className={`${styles.taskTitle} ${isDone ? styles.taskTitleDone : ''}`}>
+                        {t.title}
+                      </span>
 
-                      {t.priority && (
-                        <span
-                          className={`${styles.taskMetaTag} ${
-                            t.priority === 'high'
-                              ? styles.priorityHigh
+                      <div className={styles.taskMetaRow}>
+                        {t.reminder_at && (
+                          <span className={styles.taskMetaTag}>
+                            <Clock size={11} />
+                            {t.reminder_at}
+                          </span>
+                        )}
+
+                        {subtasks.length > 0 && (
+                          <span className={styles.taskMetaTag}>
+                            <ListTree size={11} />
+                            {completedSubtasks}/{subtasks.length}
+                          </span>
+                        )}
+
+                        {t.priority && (
+                          <span
+                            className={`${styles.taskMetaTag} ${
+                              t.priority === 'high'
+                                ? styles.priorityHigh
+                                : t.priority === 'medium'
+                                ? styles.priorityMedium
+                                : styles.priorityLow
+                            }`}
+                          >
+                            {t.priority === 'high'
+                              ? 'Yüksek'
                               : t.priority === 'medium'
-                              ? styles.priorityMedium
-                              : styles.priorityLow
-                          }`}
-                        >
-                          {t.priority === 'high'
-                            ? 'Yüksek'
-                            : t.priority === 'medium'
-                            ? 'Orta'
-                            : 'Düşük'}
-                        </span>
+                              ? 'Orta'
+                              : 'Düşük'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className={styles.taskActions}>
+                      {!isPastDate(inspectedDate, todayStr) && !isDone && (
+                        <>
+                          <button
+                            type="button"
+                            className={styles.actionTaskBtn}
+                            onClick={async () => {
+                              await snoozeTaskToTomorrow(t.id);
+                              await refreshInspectedTasks();
+                            }}
+                            aria-label="Yarına ertele"
+                            title="Yarına ertele"
+                          >
+                            <CalendarArrowDown size={13} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className={styles.actionTaskBtn}
+                            onClick={() => {
+                              setMoveTargetDate(t.scheduled_date || todayStr);
+                              setMovingTaskId((prev) => (prev === t.id ? null : t.id));
+                            }}
+                            aria-label="Başka tarihe taşı"
+                            title="Başka tarihe taşı"
+                          >
+                            <CalendarDays size={13} />
+                          </button>
+                        </>
                       )}
+
+                      <button
+                        type="button"
+                        className={styles.deleteTaskBtn}
+                        onClick={() => handleDelete(t.id)}
+                        title="Görevi sil"
+                      >
+                        <Trash2 size={13} />
+                      </button>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className={styles.deleteTaskBtn}
-                    onClick={() => handleDelete(t.id)}
-                    title="Görevi sil"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  {movingTaskId === t.id && (
+                    <form
+                      className={styles.moveDateBar}
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!moveTargetDate) return;
+                        await moveTaskToDate(t.id, moveTargetDate);
+                        setMovingTaskId(null);
+                        await refreshInspectedTasks();
+                      }}
+                    >
+                      <span className={styles.moveDateLabel}>Tarihe taşı:</span>
+                      <input
+                        type="date"
+                        className={styles.moveDateInput}
+                        min={todayStr}
+                        value={moveTargetDate}
+                        onChange={(e) => setMoveTargetDate(e.target.value)}
+                        aria-label="Hedef tarih"
+                      />
+                      <button
+                        type="submit"
+                        className={styles.moveDateConfirmBtn}
+                        disabled={!moveTargetDate}
+                      >
+                        Taşı
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.moveDateCancelBtn}
+                        onClick={() => setMovingTaskId(null)}
+                      >
+                        İptal
+                      </button>
+                    </form>
+                  )}
                 </div>
               );
             })}
