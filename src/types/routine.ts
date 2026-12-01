@@ -15,11 +15,23 @@ export interface RoutineTaskItem {
   subtasks?: RoutineSubtaskItem[];
 }
 
+export type MonthlyWeekOrdinal = 1 | 2 | 3 | 4 | -1; // 1: İlk, 2: İkinci, 3: Üçüncü, 4: Dördüncü, -1: Son
+
+export const MONTHLY_WEEK_ORDINALS: { value: MonthlyWeekOrdinal; label: string }[] = [
+  { value: 1, label: 'İlk' },
+  { value: 2, label: 'İkinci' },
+  { value: 3, label: 'Üçüncü' },
+  { value: 4, label: 'Dördüncü' },
+  { value: -1, label: 'Son' },
+];
+
 export interface MonthlyRoutineItem {
   id: string;
   title: string;
-  dayOfMonth: number; // 1..31
-  lastDayOfMonth?: boolean; // true ise ayın son gününde (28/29/30/31) tetiklenir
+  weekOrdinal?: MonthlyWeekOrdinal; // 1..4 veya -1 (Son)
+  weekday?: number; // 1 = Pazartesi, ..., 7 = Pazar
+  dayOfMonth?: number; // Eski kayıtlar için geriye dönük uyumluluk
+  lastDayOfMonth?: boolean; // Eski kayıtlar için geriye dönük uyumluluk
   reminder_at?: string | null;
   icon?: string | null;
   priority?: TaskPriority | null;
@@ -45,13 +57,39 @@ export function doesMonthlyRoutineMatchDate(item: MonthlyRoutineItem, isoDate: s
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return false;
   const [y, m, d] = parts;
   const daysInMonth = new Date(y, m, 0).getDate();
+
+  if (item.weekOrdinal !== undefined && item.weekday !== undefined) {
+    const jsDay = new Date(y, m - 1, d).getDay();
+    const targetWeekday = jsDay === 0 ? 7 : jsDay;
+    if (targetWeekday !== item.weekday) return false;
+    if (item.weekOrdinal === -1) {
+      return d + 7 > daysInMonth;
+    }
+    return Math.ceil(d / 7) === item.weekOrdinal;
+  }
+
   if (item.lastDayOfMonth) {
     return d === daysInMonth;
   }
-  if (item.dayOfMonth > daysInMonth) {
-    return d === daysInMonth;
+  if (item.dayOfMonth !== undefined) {
+    if (item.dayOfMonth > daysInMonth) {
+      return d === daysInMonth;
+    }
+    return item.dayOfMonth === d;
   }
-  return item.dayOfMonth === d;
+  return false;
+}
+
+export function formatMonthlyScheduleLabel(item: MonthlyRoutineItem): string {
+  if (item.weekOrdinal !== undefined && item.weekday !== undefined) {
+    const ordLabel =
+      MONTHLY_WEEK_ORDINALS.find((o) => o.value === item.weekOrdinal)?.label ?? `${item.weekOrdinal}.`;
+    const dayLabel =
+      DAYS_OF_WEEK.find((d) => d.dayNumber === item.weekday)?.dayName ?? '';
+    return `${ordLabel} ${dayLabel}`.trim();
+  }
+  if (item.lastDayOfMonth) return 'Ayın Sonu';
+  return `Ayın ${item.dayOfMonth ?? 1}. Günü`;
 }
 
 export interface DayRoutine {

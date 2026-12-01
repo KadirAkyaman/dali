@@ -3,6 +3,7 @@ import {
   DAYS_OF_WEEK,
   DEFAULT_WEEKLY_ROUTINES,
   doesMonthlyRoutineMatchDate,
+  formatMonthlyScheduleLabel,
   buildSubtasksFromRoutine,
   type MonthlyRoutineItem,
 } from './routine';
@@ -23,32 +24,46 @@ describe('Weekly Routines Module', () => {
 describe('Monthly Routines & Subtasks Helpers', () => {
   const baseMonthly = (overrides: Partial<MonthlyRoutineItem> = {}): MonthlyRoutineItem => ({
     id: 'm1',
-    title: 'Fatura Ödeme',
-    dayOfMonth: 15,
+    title: 'Aylık Kontrol',
+    weekOrdinal: 1,
+    weekday: 6, // Cumartesi
     repeatMonthly: true,
     ...overrides,
   });
 
-  it('belirli bir ay gününde eşleşir', () => {
-    const item = baseMonthly({ dayOfMonth: 15 });
-    expect(doesMonthlyRoutineMatchDate(item, '2026-04-15')).toBe(true);
-    expect(doesMonthlyRoutineMatchDate(item, '2026-04-14')).toBe(false);
+  it('her ayın ilk cumartesi ve ikinci pazarı doğru eşleşir', () => {
+    // 2026-12: 1 Aralık 2026 Salı -> İlk Cumartesi: 5 Aralık, İkinci Pazar: 13 Aralık
+    const firstSat = baseMonthly({ weekOrdinal: 1, weekday: 6 });
+    expect(doesMonthlyRoutineMatchDate(firstSat, '2026-12-05')).toBe(true);
+    expect(doesMonthlyRoutineMatchDate(firstSat, '2026-12-12')).toBe(false);
+
+    const secondSun = baseMonthly({ weekOrdinal: 2, weekday: 7 });
+    expect(doesMonthlyRoutineMatchDate(secondSun, '2026-12-06')).toBe(false);
+    expect(doesMonthlyRoutineMatchDate(secondSun, '2026-12-13')).toBe(true);
   });
 
-  it('lastDayOfMonth seçiliyken yalnızca ayın son gününde eşleşir', () => {
-    const item = baseMonthly({ dayOfMonth: 1, lastDayOfMonth: true });
-    expect(doesMonthlyRoutineMatchDate(item, '2026-02-28')).toBe(true);
-    expect(doesMonthlyRoutineMatchDate(item, '2024-02-29')).toBe(true);
-    expect(doesMonthlyRoutineMatchDate(item, '2024-02-28')).toBe(false);
-    expect(doesMonthlyRoutineMatchDate(item, '2026-04-30')).toBe(true);
+  it('her ayın ilk perşembesi ve son cuması doğru eşleşir', () => {
+    // 2026-12: İlk Perşembe: 3 Aralık; 2026-12-25 Cuma son cuma (25 + 7 = 32 > 31)
+    const firstThu = baseMonthly({ weekOrdinal: 1, weekday: 4 });
+    expect(doesMonthlyRoutineMatchDate(firstThu, '2026-12-03')).toBe(true);
+    expect(doesMonthlyRoutineMatchDate(firstThu, '2026-12-10')).toBe(false);
+
+    const lastFri = baseMonthly({ weekOrdinal: -1, weekday: 5 });
+    expect(doesMonthlyRoutineMatchDate(lastFri, '2026-12-18')).toBe(false);
+    expect(doesMonthlyRoutineMatchDate(lastFri, '2026-12-25')).toBe(true);
   });
 
-  it('31. gün kısa aylarda ayın son gününe denk gelir', () => {
-    const item = baseMonthly({ dayOfMonth: 31 });
-    expect(doesMonthlyRoutineMatchDate(item, '2026-02-28')).toBe(true);
-    expect(doesMonthlyRoutineMatchDate(item, '2026-04-30')).toBe(true);
-    expect(doesMonthlyRoutineMatchDate(item, '2026-05-30')).toBe(false);
-    expect(doesMonthlyRoutineMatchDate(item, '2026-05-31')).toBe(true);
+  it('formatMonthlyScheduleLabel Türkçe etiket üretir', () => {
+    expect(formatMonthlyScheduleLabel(baseMonthly({ weekOrdinal: 1, weekday: 6 }))).toBe('İlk Cumartesi');
+    expect(formatMonthlyScheduleLabel(baseMonthly({ weekOrdinal: 2, weekday: 7 }))).toBe('İkinci Pazar');
+    expect(formatMonthlyScheduleLabel(baseMonthly({ weekOrdinal: -1, weekday: 5 }))).toBe('Son Cuma');
+  });
+
+  it('eski dayOfMonth ve lastDayOfMonth kayıtlarıyla geriye dönük uyumludur', () => {
+    const legacy = { id: 'old1', title: 'Eski', dayOfMonth: 31, repeatMonthly: true };
+    expect(doesMonthlyRoutineMatchDate(legacy, '2026-02-28')).toBe(true);
+    expect(doesMonthlyRoutineMatchDate(legacy, '2026-04-30')).toBe(true);
+    expect(doesMonthlyRoutineMatchDate(legacy, '2026-05-31')).toBe(true);
   });
 
   it('buildSubtasksFromRoutine alt görevleri completed: false ile dönüştürür', () => {

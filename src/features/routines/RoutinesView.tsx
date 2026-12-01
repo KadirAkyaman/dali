@@ -21,7 +21,10 @@ import {
   DAYS_OF_WEEK,
   DEFAULT_WEEKLY_ROUTINES,
   doesMonthlyRoutineMatchDate,
+  formatMonthlyScheduleLabel,
+  MONTHLY_WEEK_ORDINALS,
   MonthlyRoutineItem,
+  MonthlyWeekOrdinal,
   RoutineSubtaskItem,
   RoutineTaskItem,
 } from '../../types/routine';
@@ -154,8 +157,8 @@ export const RoutinesView: React.FC = () => {
   const [isMonthlyFormOpen, setIsMonthlyFormOpen] = useState(false);
   const [editingMonthlyId, setEditingMonthlyId] = useState<string | null>(null);
   const [mTitle, setMTitle] = useState('');
-  const [mDayOfMonth, setMDayOfMonth] = useState<number>(() => Number(todayStr.slice(8, 10)) || 1);
-  const [mLastDayOfMonth, setMLastDayOfMonth] = useState(false);
+  const [mWeekOrdinal, setMWeekOrdinal] = useState<MonthlyWeekOrdinal>(1);
+  const [mWeekday, setMWeekday] = useState<number>(6);
   const [mTime, setMTime] = useState('');
   const [mIcon, setMIcon] = useState('');
   const [mPriority, setMPriority] = useState<TaskPriority | ''>('');
@@ -321,8 +324,8 @@ export const RoutinesView: React.FC = () => {
     setIsMonthlyFormOpen(true);
     setEditingMonthlyId(null);
     setMTitle('');
-    setMDayOfMonth(Number(todayStr.slice(8, 10)) || 1);
-    setMLastDayOfMonth(false);
+    setMWeekOrdinal(1);
+    setMWeekday(currentDayOfWeek);
     setMTime('');
     setMIcon('');
     setMPriority('');
@@ -334,8 +337,8 @@ export const RoutinesView: React.FC = () => {
     setIsMonthlyFormOpen(true);
     setEditingMonthlyId(item.id);
     setMTitle(item.title);
-    setMDayOfMonth(item.dayOfMonth || 1);
-    setMLastDayOfMonth(Boolean(item.lastDayOfMonth));
+    setMWeekOrdinal(item.weekOrdinal ?? 1);
+    setMWeekday(item.weekday ?? currentDayOfWeek);
     setMTime(item.reminder_at || '');
     setMIcon(item.icon || '');
     setMPriority(item.priority || '');
@@ -355,8 +358,10 @@ export const RoutinesView: React.FC = () => {
             ? {
                 ...m,
                 title: trimmed,
-                dayOfMonth: mDayOfMonth,
-                lastDayOfMonth: mLastDayOfMonth,
+                weekOrdinal: mWeekOrdinal,
+                weekday: mWeekday,
+                dayOfMonth: undefined,
+                lastDayOfMonth: undefined,
                 reminder_at: mTime || null,
                 icon: mIcon || null,
                 priority: (mPriority as TaskPriority) || null,
@@ -374,8 +379,8 @@ export const RoutinesView: React.FC = () => {
     const newItem: MonthlyRoutineItem = {
       id: `mrout-${Date.now()}`,
       title: trimmed,
-      dayOfMonth: mDayOfMonth,
-      lastDayOfMonth: mLastDayOfMonth,
+      weekOrdinal: mWeekOrdinal,
+      weekday: mWeekday,
       reminder_at: mTime || null,
       icon: mIcon || null,
       priority: (mPriority as TaskPriority) || null,
@@ -450,10 +455,11 @@ export const RoutinesView: React.FC = () => {
   };
 
   const sortedMonthlyRoutines = useMemo(() => {
+    const ordWeight = (ord?: MonthlyWeekOrdinal) => (ord === -1 ? 5 : ord ?? 99);
     return [...monthlyRoutines].sort((a, b) => {
-      if (a.lastDayOfMonth && !b.lastDayOfMonth) return 1;
-      if (!a.lastDayOfMonth && b.lastDayOfMonth) return -1;
-      return (a.dayOfMonth || 1) - (b.dayOfMonth || 1);
+      const diffOrd = ordWeight(a.weekOrdinal) - ordWeight(b.weekOrdinal);
+      if (diffOrd !== 0) return diffOrd;
+      return (a.weekday ?? 99) - (b.weekday ?? 99);
     });
   }, [monthlyRoutines]);
 
@@ -720,29 +726,37 @@ export const RoutinesView: React.FC = () => {
                 />
 
                 <div className={styles.monthlyRowMeta}>
+                  <span className={styles.repeatOptionHint} style={{ fontSize: 12, fontWeight: 600 }}>
+                    Her ayın
+                  </span>
                   <select
                     className={styles.monthlyDaySelect}
-                    disabled={mLastDayOfMonth}
-                    value={mDayOfMonth}
-                    onChange={(e) => setMDayOfMonth(Number(e.target.value))}
-                    aria-label="Ayın günü"
+                    value={mWeekOrdinal}
+                    onChange={(e) => setMWeekOrdinal(Number(e.target.value) as MonthlyWeekOrdinal)}
+                    aria-label="Hafta sırası"
                   >
-                    {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
-                      <option key={day} value={day}>
-                        Her ayın {day}. günü
+                    {MONTHLY_WEEK_ORDINALS.map((ord) => (
+                      <option key={ord.value} value={ord.value}>
+                        {ord.label}
                       </option>
                     ))}
                   </select>
 
-                  <label className={styles.repeatOptionLabel}>
-                    <input
-                      type="checkbox"
-                      checked={mLastDayOfMonth}
-                      onChange={(e) => setMLastDayOfMonth(e.target.checked)}
-                      className={styles.repeatCheckbox}
-                    />
-                    <span>Ayın Son Günü</span>
-                  </label>
+                  <select
+                    className={styles.monthlyDaySelect}
+                    value={mWeekday}
+                    onChange={(e) => setMWeekday(Number(e.target.value))}
+                    aria-label="Haftanın günü"
+                  >
+                    {DAYS_OF_WEEK.map((d) => (
+                      <option key={d.dayNumber} value={d.dayNumber}>
+                        {d.dayName}
+                      </option>
+                    ))}
+                  </select>
+                  <span className={styles.repeatOptionHint} style={{ fontSize: 12 }}>
+                    günü
+                  </span>
                 </div>
 
                 <div className={styles.repeatOptionRow}>
@@ -819,7 +833,7 @@ export const RoutinesView: React.FC = () => {
                         )}
                         {item.icon && <DynamicIcon name={item.icon} size={13} />}
                         <span className={styles.dayBadge}>
-                          {item.lastDayOfMonth ? 'Ayın Sonu' : `Ayın ${item.dayOfMonth}. Günü`}
+                          {formatMonthlyScheduleLabel(item)}
                         </span>
                         {isTodayMatch && <span className={styles.todayBadge}>Bugün</span>}
                         <span className={styles.taskTitle}>{item.title}</span>
