@@ -16,6 +16,7 @@ export interface RoutineTaskItem {
 }
 
 export type MonthlyWeekOrdinal = 1 | 2 | 3 | 4 | -1; // 1: İlk, 2: İkinci, 3: Üçüncü, 4: Dördüncü, -1: Son
+export type MonthlyScheduleMode = 'weekday_of_month' | 'day_of_month';
 
 export const MONTHLY_WEEK_ORDINALS: { value: MonthlyWeekOrdinal; label: string }[] = [
   { value: 1, label: 'İlk' },
@@ -28,10 +29,11 @@ export const MONTHLY_WEEK_ORDINALS: { value: MonthlyWeekOrdinal; label: string }
 export interface MonthlyRoutineItem {
   id: string;
   title: string;
+  scheduleMode?: MonthlyScheduleMode;
   weekOrdinal?: MonthlyWeekOrdinal; // 1..4 veya -1 (Son)
   weekday?: number; // 1 = Pazartesi, ..., 7 = Pazar
-  dayOfMonth?: number; // Eski kayıtlar için geriye dönük uyumluluk
-  lastDayOfMonth?: boolean; // Eski kayıtlar için geriye dönük uyumluluk
+  dayOfMonth?: number; // 1..31
+  lastDayOfMonth?: boolean; // true ise ayın son gününde (28/29/30/31) tetiklenir
   reminder_at?: string | null;
   icon?: string | null;
   priority?: TaskPriority | null;
@@ -88,8 +90,27 @@ export function formatMonthlyScheduleLabel(item: MonthlyRoutineItem): string {
       DAYS_OF_WEEK.find((d) => d.dayNumber === item.weekday)?.dayName ?? '';
     return `${ordLabel} ${dayLabel}`.trim();
   }
-  if (item.lastDayOfMonth) return 'Ayın Sonu';
+  if (item.lastDayOfMonth) return 'Ayın Son Günü';
   return `Ayın ${item.dayOfMonth ?? 1}. Günü`;
+}
+
+export function getNextMonthlyOccurrence(
+  item: MonthlyRoutineItem,
+  fromIsoDate: string
+): { date: string; daysAway: number } | null {
+  const parts = fromIsoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const [y, m, d] = parts;
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  for (let offset = 0; offset <= 90; offset += 1) {
+    const dt = new Date(y, m - 1, d + offset);
+    const candidate = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+    if (doesMonthlyRoutineMatchDate(item, candidate)) {
+      return { date: candidate, daysAway: offset };
+    }
+  }
+  return null;
 }
 
 export interface DayRoutine {

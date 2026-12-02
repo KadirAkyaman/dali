@@ -4,6 +4,7 @@ import {
   DEFAULT_WEEKLY_ROUTINES,
   doesMonthlyRoutineMatchDate,
   formatMonthlyScheduleLabel,
+  getNextMonthlyOccurrence,
   buildSubtasksFromRoutine,
   type MonthlyRoutineItem,
 } from './routine';
@@ -64,6 +65,28 @@ describe('Monthly Routines & Subtasks Helpers', () => {
     expect(doesMonthlyRoutineMatchDate(legacy, '2026-02-28')).toBe(true);
     expect(doesMonthlyRoutineMatchDate(legacy, '2026-04-30')).toBe(true);
     expect(doesMonthlyRoutineMatchDate(legacy, '2026-05-31')).toBe(true);
+  });
+
+  it('getNextMonthlyOccurrence hem ayın günü hem hafta sırası için bir sonraki tarihi bulur', () => {
+    // 2026-12-02 Çarşamba
+    const day8 = { id: 'd8', title: 'Kira', dayOfMonth: 8, repeatMonthly: true };
+    expect(getNextMonthlyOccurrence(day8, '2026-12-02')).toEqual({
+      date: '2026-12-08',
+      daysAway: 6,
+    });
+
+    // 2026-12 İlk Cumartesi = 2026-12-05
+    const firstSat = baseMonthly({ weekOrdinal: 1, weekday: 6 });
+    expect(getNextMonthlyOccurrence(firstSat, '2026-12-02')).toEqual({
+      date: '2026-12-05',
+      daysAway: 3,
+    });
+
+    // Bugün eşleşirse daysAway = 0
+    expect(getNextMonthlyOccurrence(firstSat, '2026-12-05')).toEqual({
+      date: '2026-12-05',
+      daysAway: 0,
+    });
   });
 
   it('buildSubtasksFromRoutine alt görevleri completed: false ile dönüştürür', () => {
