@@ -46,7 +46,7 @@
   box-shadow: var(--shadow-popover);
   padding: 8px;
   width: 200px;
-  z-index: 1000;
+  z-index: 100060;
   animation: slideDown 120ms ease;
 }
 
