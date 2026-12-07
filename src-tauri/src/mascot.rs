@@ -1,9 +1,22 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    window::Color, AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Size, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
+};
 
 pub const MASCOT_WINDOW_LABEL: &str = "mascot";
 pub const MASCOT_LOGICAL_WIDTH: f64 = 200.0;
 pub const MASCOT_LOGICAL_HEIGHT: f64 = 200.0;
+
+static MASCOT_CREATING: AtomicBool = AtomicBool::new(false);
+
+struct CreatingGuard;
+impl Drop for CreatingGuard {
+    fn drop(&mut self) {
+        MASCOT_CREATING.store(false, Ordering::SeqCst);
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MascotEnv {
@@ -96,17 +109,24 @@ fn query_win32_env() -> (i32, i32, i32, i32, i32, i32, u64) {
 }
 
 #[tauri::command]
-pub fn get_mascot_env(app: AppHandle) -> MascotEnv {
+pub async fn get_mascot_env(app: AppHandle) -> MascotEnv {
     let (wl, wt, wr, wb, cx, cy, idle_ms) = query_win32_env();
     let (scale_factor, win_x, win_y) = if let Some(win) = app.get_webview_window(MASCOT_WINDOW_LABEL) {
         let scale = win.scale_factor().unwrap_or(1.0);
         let pos = win
             .outer_position()
             .map(|p| (p.x as f64 / scale, p.y as f64 / scale))
-            .unwrap_or(((wr as f64 / scale) - MASCOT_LOGICAL_WIDTH - 48.0, (wb as f64 / scale) - MASCOT_LOGICAL_HEIGHT));
+            .unwrap_or((
+                (wr as f64 / scale) - MASCOT_LOGICAL_WIDTH - 48.0,
+                (wb as f64 / scale) - MASCOT_LOGICAL_HEIGHT,
+            ));
         (scale, pos.0, pos.1)
     } else {
-        (1.0, (wr as f64) - MASCOT_LOGICAL_WIDTH - 48.0, (wb as f64) - MASCOT_LOGICAL_HEIGHT)
+        (
+            1.0,
+            (wr as f64) - MASCOT_LOGICAL_WIDTH - 48.0,
+            (wb as f64) - MASCOT_LOGICAL_HEIGHT,
+        )
     };
 
     MascotEnv {
@@ -124,7 +144,7 @@ pub fn get_mascot_env(app: AppHandle) -> MascotEnv {
 }
 
 #[tauri::command]
-pub fn set_mascot_position(app: AppHandle, x: f64, y: f64) -> Result<(), String> {
+pub async fn set_mascot_position(app: AppHandle, x: f64, y: f64) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(MASCOT_WINDOW_LABEL) {
         let scale = win.scale_factor().unwrap_or(1.0);
         let px = (x * scale).round() as i32;
@@ -136,7 +156,21 @@ pub fn set_mascot_position(app: AppHandle, x: f64, y: f64) -> Result<(), String>
 }
 
 #[tauri::command]
-pub fn show_mascot_window(app: AppHandle) -> Result<(), String> {
+pub async fn show_mascot_window(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window(MASCOT_WINDOW_LABEL) {
+        let _ = win.set_always_on_top(true);
+        let _ = win.show();
+        return Ok(());
+    }
+
+    if MASCOT_CREATING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Ok(());
+    }
+    let _guard = CreatingGuard;
+
     if let Some(win) = app.get_webview_window(MASCOT_WINDOW_LABEL) {
         let _ = win.set_always_on_top(true);
         let _ = win.show();
@@ -153,10 +187,12 @@ pub fn show_mascot_window(app: AppHandle) -> Result<(), String> {
     .inner_size(MASCOT_LOGICAL_WIDTH, MASCOT_LOGICAL_HEIGHT)
     .decorations(false)
     .transparent(true)
+    .background_color(Color(0, 0, 0, 0))
     .shadow(false)
     .resizable(false)
     .skip_taskbar(true)
     .always_on_top(true)
+    .focused(false)
     .visible(false)
     .build()
     .map_err(|e| format!("Maskot penceresi oluşturulamadı: {}", e))?;
@@ -175,14 +211,14 @@ pub fn show_mascot_window(app: AppHandle) -> Result<(), String> {
         MASCOT_LOGICAL_HEIGHT,
     )));
     let start_x = ((wr as f64) - (MASCOT_LOGICAL_WIDTH * scale) - (42.0 * scale)).max(0.0) as i32;
-    let start_y = ((wb as f64) - (MASCOT_LOGICAL_HEIGHT * scale) + (16.0 * scale)).max(0.0) as i32;
+    let start_y = ((wb as f64) - (MASCOT_LOGICAL_HEIGHT * scale) + (18.0 * scale)).max(0.0) as i32;
     let _ = built.set_position(PhysicalPosition::new(start_x, start_y));
     let _ = built.show();
     Ok(())
 }
 
 #[tauri::command]
-pub fn hide_mascot_window(app: AppHandle) -> Result<(), String> {
+pub async fn hide_mascot_window(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(MASCOT_WINDOW_LABEL) {
         let _ = win.hide();
     }
@@ -190,7 +226,7 @@ pub fn hide_mascot_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn set_mascot_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(), String> {
+pub async fn set_mascot_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(MASCOT_WINDOW_LABEL) {
         let _ = win.set_ignore_cursor_events(ignore);
     }
@@ -198,7 +234,7 @@ pub fn set_mascot_ignore_cursor(app: AppHandle, ignore: bool) -> Result<(), Stri
 }
 
 #[tauri::command]
-pub fn notify_mascot_hidden_by_user(app: AppHandle) -> Result<(), String> {
+pub async fn notify_mascot_hidden_by_user(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(MASCOT_WINDOW_LABEL) {
         let _ = win.hide();
     }
@@ -207,7 +243,7 @@ pub fn notify_mascot_hidden_by_user(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn emit_mascot_event(
+pub async fn emit_mascot_event(
     app: AppHandle,
     event_type: String,
     payload: Option<String>,
@@ -221,7 +257,7 @@ pub fn emit_mascot_event(
 }
 
 #[tauri::command]
-pub fn emit_mascot_config(
+pub async fn emit_mascot_config(
     app: AppHandle,
     roam: bool,
     bubbles: bool,

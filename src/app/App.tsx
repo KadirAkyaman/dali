@@ -145,13 +145,16 @@ const DaliApp: React.FC = () => {
   const isPinLocked = Boolean(settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked);
 
   useEffect(() => {
-    if (windowMode !== 'main' || !isTauri()) return;
-    void syncMascotWindow({
-      enabled: settings.mascot_enabled ?? true,
-      roam: settings.mascot_roam ?? true,
-      bubbles: settings.mascot_bubbles ?? true,
-    });
-  }, [windowMode, settings.mascot_enabled, settings.mascot_roam, settings.mascot_bubbles]);
+    if (windowMode !== 'main' || !isTauri() || isLoading) return;
+    const timer = window.setTimeout(() => {
+      void syncMascotWindow({
+        enabled: settings.mascot_enabled ?? true,
+        roam: settings.mascot_roam ?? true,
+        bubbles: settings.mascot_bubbles ?? true,
+      });
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [windowMode, isLoading, settings.mascot_enabled, settings.mascot_roam, settings.mascot_bubbles]);
 
   useEffect(() => {
     if (windowMode !== 'main' || !isTauri()) return;

@@ -129,6 +129,8 @@ export const MascotWindow: React.FC = () => {
   const roamTargetRef = useRef<number | null>(null);
   const nextRoamAtRef = useRef<number>(Date.now() + 5500);
   const lastSentPosRef = useRef({ x: -9999, y: -9999 });
+  const posInFlightRef = useRef(false);
+  const queuedPosRef = useRef<{ x: number; y: number } | null>(null);
   const lastIgnoreCursorRef = useRef<boolean | null>(null);
   const menuOpenRef = useRef(false);
 
@@ -175,9 +177,26 @@ export const MascotWindow: React.FC = () => {
       return;
     }
     lastSentPosRef.current = { x: rx, y: ry };
-    if (isTauri()) {
-      void invoke('set_mascot_position', { x: rx, y: ry }).catch(() => {});
+    if (!isTauri()) return;
+    if (posInFlightRef.current) {
+      queuedPosRef.current = { x: rx, y: ry };
+      return;
     }
+    const send = (tx: number, ty: number) => {
+      posInFlightRef.current = true;
+      void invoke('set_mascot_position', { x: tx, y: ty })
+        .catch(() => {})
+        .finally(() => {
+          const next = queuedPosRef.current;
+          queuedPosRef.current = null;
+          if (next) {
+            send(next.x, next.y);
+          } else {
+            posInFlightRef.current = false;
+          }
+        });
+    };
+    send(rx, ry);
   }, []);
 
   const setClickThrough = useCallback((ignore: boolean) => {
@@ -471,7 +490,7 @@ export const MascotWindow: React.FC = () => {
     void pollEnv();
     const timer = window.setInterval(() => {
       void pollEnv();
-    }, 24);
+    }, 33);
 
     return () => {
       alive = false;
