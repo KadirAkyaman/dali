@@ -27,6 +27,7 @@ export interface IRecurrenceRepository {
 export interface ITaskEventRepository {
   create(event: Omit<TaskEvent, 'id'> & { id: string }): Promise<TaskEvent>;
   findByTaskId(taskId: string): Promise<TaskEvent[]>;
+  findAll(): Promise<TaskEvent[]>;
 }
 
 export interface ISettingsRepository {

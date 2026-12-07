@@ -207,6 +207,10 @@ export class LocalTaskEventRepository implements ITaskEventRepository {
     const events = this.getEvents();
     return events.filter((e) => e.task_id === taskId);
   }
+
+  async findAll(): Promise<TaskEvent[]> {
+    return this.getEvents();
+  }
 }
 
 export class LocalSettingsRepository implements ISettingsRepository {

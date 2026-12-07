@@ -6,6 +6,7 @@ import { Task, CreateTaskDTO, UpdateTaskDTO } from '../../types/task';
 import { Project } from '../../types/project';
 import { AppSettings, DEFAULT_APP_SETTINGS } from '../../types/settings';
 import { TaskService } from '../../domain/task/taskService';
+import { buildOccurrenceMetadata, getOccurrenceIdentity, isOccurrenceSkipped, readOccurrenceMetadata } from '../../domain/task/occurrenceMetadata';
 import { RolloverService } from '../../domain/rollover/rolloverService';
 import { ReminderService } from '../../domain/reminder/reminderService';
 import { RecurrenceService } from '../../domain/recurrence/recurrenceService';
@@ -268,6 +269,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const matchingDay = routinesList.find((r) => r.dayNumber === dayNumber);
           if (matchingDay && matchingDay.tasks.length > 0) {
             const currentExisting = await taskService.getTasksForDate(date);
+            const taskEvents = await eventRepo.findAll();
             const existingByRoutineId = new Map(
               currentExisting
                 .filter((t) => t.source_routine_id)
@@ -282,8 +284,12 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             for (const t of matchingDay.tasks) {
               const key = t.title.trim().toLowerCase();
               const existingTask = existingByRoutineId.get(t.id) ?? existingByTitle.get(key);
+              const occurrenceIdentity = getOccurrenceIdentity({ source_routine_id: t.id, recurrence_rule_id: null }, date);
+              const skipped = occurrenceIdentity
+                ? isOccurrenceSkipped(taskEvents, occurrenceIdentity, date)
+                : false;
               const nextSubtasks = buildSubtasksFromRoutine(t.subtasks);
-              if (!existingTask) {
+              if (!existingTask && !skipped) {
                 await taskService.createTask(
                   {
                     title: t.title,
@@ -297,6 +303,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   currentToday
                 );
               } else if (
+                existingTask &&
                 nextSubtasks &&
                 nextSubtasks.length > 0 &&
                 (!existingTask.subtasks || existingTask.subtasks.length === 0)
@@ -333,6 +340,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const monthlyStr = typeof window !== 'undefined' ? localStorage.getItem('dali_monthly_routines') : null;
         if (monthlyStr) {
           const monthlyList: MonthlyRoutineItem[] = JSON.parse(monthlyStr);
+          const taskEvents = await eventRepo.findAll();
           const matchingMonthly = monthlyList.filter((m) => doesMonthlyRoutineMatchDate(m, date));
           if (matchingMonthly.length > 0) {
             const currentExisting = await taskService.getTasksForDate(date);
@@ -354,8 +362,12 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
               const key = m.title.trim().toLowerCase();
               const existingTask = existingByRoutineId.get(m.id) ?? existingByTitle.get(key);
+              const occurrenceIdentity = getOccurrenceIdentity({ source_routine_id: m.id, recurrence_rule_id: null }, date);
+              const skipped = occurrenceIdentity
+                ? isOccurrenceSkipped(taskEvents, occurrenceIdentity, date)
+                : false;
               const nextSubtasks = buildSubtasksFromRoutine(m.subtasks);
-              if (!existingTask) {
+              if (!existingTask && !skipped) {
                 await taskService.createTask(
                   {
                     title: m.title,
@@ -369,6 +381,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   currentToday
                 );
               } else if (
+                existingTask &&
                 nextSubtasks &&
                 nextSubtasks.length > 0 &&
                 (!existingTask.subtasks || existingTask.subtasks.length === 0)
@@ -795,6 +808,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           reminder_at: taskToDelete.reminder_at,
           remind_before_minutes: taskToDelete.remind_before_minutes,
           recurrence_rule_id: taskToDelete.recurrence_rule_id,
+          source_routine_id: taskToDelete.source_routine_id,
           sort_order: taskToDelete.sort_order,
           created_at: taskToDelete.created_at,
           updated_at: new Date().toISOString(),
@@ -804,6 +818,21 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           project_id: taskToDelete.project_id,
           estimated_minutes: taskToDelete.estimated_minutes,
           board_stage: taskToDelete.board_stage,
+        });
+        const taskEvents = await eventRepo.findByTaskId(taskToDelete.id);
+        const deletedOccurrence = readOccurrenceMetadata(taskEvents[taskEvents.length - 1]?.metadata ?? null);
+        await eventRepo.create({
+          id: crypto.randomUUID(),
+          task_id: taskToDelete.id,
+          event_type: 'created',
+          from_date: null,
+          to_date: taskToDelete.scheduled_date,
+          created_at: new Date().toISOString(),
+          metadata: buildOccurrenceMetadata(
+            deletedOccurrence?.occurrence_identity ?? getOccurrenceIdentity(taskToDelete, taskToDelete.scheduled_date),
+            deletedOccurrence?.occurrence_origin_date ?? taskToDelete.scheduled_date,
+            'created'
+          ),
         });
         if (taskToDelete.status === 'completed' || (taskToDelete.actual_minutes || 0) > 0) {
           await taskRepo.update(taskToDelete.id, {

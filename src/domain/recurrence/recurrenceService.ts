@@ -3,6 +3,7 @@ import { ITaskRepository, IRecurrenceRepository, ITaskEventRepository } from '..
 import { RecurrenceRule, CreateRecurrenceRuleDTO } from '../../types/recurrence';
 import { Task } from '../../types/task';
 import { getTodayDateString, isPastDate } from '../date/dateService';
+import { buildOccurrenceMetadata, isOccurrenceSkipped } from '../task/occurrenceMetadata';
 
 export class RecurrenceService {
   constructor(
@@ -97,7 +98,7 @@ export class RecurrenceService {
         from_date: null,
         to_date: dto.start_date,
         created_at: nowIso,
-        metadata: JSON.stringify({ recurrence_rule_id: rule.id }),
+        metadata: buildOccurrenceMetadata(`recurrence:${rule.id}:${dto.start_date}`, dto.start_date, 'created'),
       });
     }
 
@@ -129,7 +130,9 @@ export class RecurrenceService {
           targetDateStr
         );
 
-        if (!existingTask) {
+        const occurrenceIdentity = `recurrence:${rule.id}:${targetDateStr}`;
+        const skipped = isOccurrenceSkipped(await this.eventRepo.findAll(), occurrenceIdentity, targetDateStr);
+        if (!existingTask && !skipped) {
           const newTask = await this.taskRepo.create({
             id: crypto.randomUUID(),
             title: rule.title,
@@ -152,7 +155,7 @@ export class RecurrenceService {
             from_date: null,
             to_date: targetDateStr,
             created_at: nowIso,
-            metadata: JSON.stringify({ recurrence_rule_id: rule.id }),
+            metadata: buildOccurrenceMetadata(occurrenceIdentity, targetDateStr, 'created'),
           });
 
           createdTasks.push(newTask);

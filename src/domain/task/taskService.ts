@@ -1,6 +1,7 @@
 import { ITaskRepository, ITaskEventRepository } from '../../repositories/interfaces';
 import { Task, CreateTaskDTO, UpdateTaskDTO } from '../../types/task';
 import { isPastDate, getTodayDateString } from '../date/dateService';
+import { buildOccurrenceMetadata, findOccurrenceIdentity } from './occurrenceMetadata';
 
 export class TaskService {
   constructor(
@@ -44,7 +45,15 @@ export class TaskService {
       from_date: null,
       to_date: dto.scheduled_date,
       created_at: nowIso,
-      metadata: null,
+      metadata: buildOccurrenceMetadata(
+        dto.recurrence_rule_id
+          ? `recurrence:${dto.recurrence_rule_id}:${dto.scheduled_date ?? ''}`
+          : dto.source_routine_id
+            ? `routine:${dto.source_routine_id}:${dto.scheduled_date ?? ''}`
+            : null,
+        dto.scheduled_date ?? null,
+        'created'
+      ),
     });
 
     return createdTask;
@@ -119,6 +128,7 @@ export class TaskService {
 
     const deleted = await this.taskRepo.delete(id);
     if (deleted) {
+      const occurrence = findOccurrenceIdentity(task, await this.eventRepo.findByTaskId(id));
       await this.eventRepo.create({
         id: crypto.randomUUID(),
         task_id: id,
@@ -126,7 +136,7 @@ export class TaskService {
         from_date: task.scheduled_date,
         to_date: null,
         created_at: new Date().toISOString(),
-        metadata: null,
+        metadata: buildOccurrenceMetadata(occurrence.identity, occurrence.originDate, 'deleted'),
       });
     }
 
@@ -153,6 +163,7 @@ export class TaskService {
 
     const fromDate = task.scheduled_date;
     const nowIso = new Date().toISOString();
+    const occurrence = findOccurrenceIdentity(task, await this.eventRepo.findByTaskId(id));
 
     const updated = await this.taskRepo.update(id, {
       scheduled_date: targetDate,
@@ -165,7 +176,7 @@ export class TaskService {
       from_date: fromDate,
       to_date: targetDate,
       created_at: nowIso,
-      metadata: null,
+      metadata: buildOccurrenceMetadata(occurrence.identity, occurrence.originDate, 'moved'),
     });
 
     return updated;
