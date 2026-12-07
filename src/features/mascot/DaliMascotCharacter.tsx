@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { clampMascotScale, MascotOutfit } from './mascotEngine';
 import styles from './MascotWindow.module.css';
 
 export type MascotMood =
@@ -10,130 +11,289 @@ export type MascotMood =
   | 'petted'
   | 'excited'
   | 'celebrating'
-  | 'bored'
-  | 'painting';
+  | 'painting'
+  | 'climbing'
+  | 'privacy'
+  | 'coffee'
+  | 'music'
+  | 'reading'
+  | 'juggling'
+  | 'sleeping'
+  | 'focus_cheer';
 
 export interface DaliMascotCharacterProps {
   mood: MascotMood;
-  eyeOffset: { dx: number; dy: number };
   facing: 1 | -1;
   squash: { sx: number; sy: number };
   tiltDeg: number;
   isBlinking: boolean;
   isAirborne: boolean;
   artworkIndex: number;
+  scale?: number;
+  outfit?: MascotOutfit;
+  ropeSnapped?: boolean;
+  onRopeCut?: () => void;
 }
 
 const MiniEaselCanvas: React.FC<{ artworkIndex: number }> = ({ artworkIndex }) => {
   const art = artworkIndex % 4;
-
   return (
     <g className={styles.easelEnter}>
-      {/* Easel legs */}
-      <line x1="158" y1="108" x2="145" y2="167" stroke="#8C5324" strokeWidth="4" strokeLinecap="round" />
-      <line x1="168" y1="108" x2="181" y2="167" stroke="#8C5324" strokeWidth="4" strokeLinecap="round" />
-      <line x1="163" y1="106" x2="164" y2="163" stroke="#6E3F18" strokeWidth="3" strokeLinecap="round" />
-      {/* Tray */}
-      <rect x="139" y="146" width="48" height="4.5" rx="2" fill="#A6652E" stroke="#6E3F18" strokeWidth="1" />
-      {/* Canvas frame */}
-      <rect
-        x="141"
-        y="108"
-        width="44"
-        height="38"
-        rx="3.5"
-        fill="#FFFBF2"
-        stroke="#C48B52"
-        strokeWidth="2.5"
-      />
+      <line x1="168" y1="190" x2="155" y2="249" stroke="#8C5324" strokeWidth="4" strokeLinecap="round" />
+      <line x1="178" y1="190" x2="191" y2="249" stroke="#8C5324" strokeWidth="4" strokeLinecap="round" />
+      <line x1="173" y1="188" x2="174" y2="245" stroke="#6E3F18" strokeWidth="3" strokeLinecap="round" />
+      <rect x="149" y="228" width="48" height="4.5" rx="2" fill="#A6652E" stroke="#6E3F18" strokeWidth="1" />
+      <rect x="151" y="190" width="44" height="38" rx="3.5" fill="#FFFBF2" stroke="#C48B52" strokeWidth="2.5" />
 
-      {/* Surreal artwork inside canvas */}
       {art === 0 && (
         <g>
-          {/* Surreal Melting Clock */}
-          <rect x="143" y="110" width="40" height="34" rx="2" fill="#E0F2FE" />
-          <path d="M143 134 Q163 128 183 135 L183 144 L143 144 Z" fill="#FDBA74" />
+          <rect x="153" y="192" width="40" height="34" rx="2" fill="#E0F2FE" />
+          <path d="M153 216 Q173 210 193 217 L193 226 L153 226 Z" fill="#FDBA74" />
           <path
-            d="M153 122 C153 114, 173 114, 173 122 C173 130, 169 139, 161 139 C155 139, 153 131, 153 122 Z"
+            d="M163 204 C163 196, 183 196, 183 204 C183 212, 179 221, 171 221 C165 221, 163 213, 163 204 Z"
             fill="#FFFFFF"
             stroke="#334155"
             strokeWidth="1.8"
             className={styles.artStroke1}
           />
-          <path d="M163 123 L163 118 M163 123 L168 126" stroke="#EA580C" strokeWidth="1.8" strokeLinecap="round" className={styles.artStroke2} />
+          <path d="M173 205 L173 200 M173 205 L178 208" stroke="#EA580C" strokeWidth="1.8" strokeLinecap="round" className={styles.artStroke2} />
         </g>
       )}
-
       {art === 1 && (
         <g>
-          {/* Surreal Orange Sunset */}
-          <rect x="143" y="110" width="40" height="34" rx="2" fill="#FEF3C7" />
-          <circle cx="163" cy="123" r="8" fill="#FB923C" className={styles.artStroke1} />
-          <path d="M143 133 Q155 125 166 132 T183 131" fill="none" stroke="#EA580C" strokeWidth="2.4" className={styles.artStroke2} />
-          <path d="M143 139 Q160 135 183 139" fill="none" stroke="#7C2D12" strokeWidth="2" className={styles.artStroke3} />
+          <rect x="153" y="192" width="40" height="34" rx="2" fill="#FEF3C7" />
+          <circle cx="173" cy="205" r="8" fill="#FB923C" className={styles.artStroke1} />
+          <path d="M153 215 Q165 207 176 214 T193 213" fill="none" stroke="#EA580C" strokeWidth="2.4" className={styles.artStroke2} />
+          <path d="M153 221 Q170 217 193 221" fill="none" stroke="#7C2D12" strokeWidth="2" className={styles.artStroke3} />
         </g>
       )}
-
       {art === 2 && (
         <g>
-          {/* Starry Night Swirl */}
-          <rect x="143" y="110" width="40" height="34" rx="2" fill="#1E3A8A" />
+          <rect x="153" y="192" width="40" height="34" rx="2" fill="#1E3A8A" />
           <path
-            d="M146 123 C152 115, 162 116, 164 123 C166 129, 175 129, 180 120"
+            d="M156 205 C162 197, 172 198, 174 205 C176 211, 185 211, 190 202"
             fill="none"
             stroke="#93C5FD"
             strokeWidth="2.2"
             strokeLinecap="round"
             className={styles.artStroke1}
           />
-          <circle cx="174" cy="116" r="3.4" fill="#FDE047" className={styles.artStroke2} />
-          <circle cx="151" cy="116" r="2" fill="#FEF08A" />
-          <path d="M143 144 L152 132 L160 144 Z" fill="#0F172A" />
+          <circle cx="184" cy="198" r="3.4" fill="#FDE047" className={styles.artStroke2} />
+          <circle cx="161" cy="198" r="2" fill="#FEF08A" />
+          <path d="M153 226 L162 214 L170 226 Z" fill="#0F172A" />
         </g>
       )}
-
       {art === 3 && (
         <g>
-          {/* Mini Tangerine Self-Portrait */}
-          <rect x="143" y="110" width="40" height="34" rx="2" fill="#FFF7ED" />
-          <circle cx="163" cy="129" r="9.5" fill="#FB923C" className={styles.artStroke1} />
-          <ellipse cx="161" cy="120" rx="8.5" ry="3.2" fill="#1E293B" transform="rotate(-10 161 120)" className={styles.artStroke2} />
-          <path d="M154 131 Q159 133 163 130 Q167 133 172 131" fill="none" stroke="#1C1917" strokeWidth="1.6" strokeLinecap="round" className={styles.artStroke3} />
+          <rect x="153" y="192" width="40" height="34" rx="2" fill="#FFF7ED" />
+          <circle cx="173" cy="211" r="9.5" fill="#FB923C" className={styles.artStroke1} />
+          <ellipse cx="171" cy="202" rx="8.5" ry="3.2" fill="#1E293B" transform="rotate(-10 171 202)" className={styles.artStroke2} />
+          <path d="M162 213 Q168 215 173 212 Q178 215 184 213" fill="none" stroke="#1C1917" strokeWidth="1.6" strokeLinecap="round" className={styles.artStroke3} />
         </g>
       )}
 
-      {/* Tiny paint pots on easel tray */}
-      <circle cx="147" cy="144.5" r="2.2" fill="#EF4444" />
-      <circle cx="153" cy="144.5" r="2.2" fill="#3B82F6" />
-      <circle cx="159" cy="144.5" r="2.2" fill="#FACC15" />
+      <circle cx="157" cy="226.5" r="2.2" fill="#EF4444" />
+      <circle cx="163" cy="226.5" r="2.2" fill="#3B82F6" />
+      <circle cx="169" cy="226.5" r="2.2" fill="#FACC15" />
     </g>
   );
 };
 
+const OutfitNeckwear: React.FC<{ outfit: MascotOutfit }> = ({ outfit }) => {
+  switch (outfit) {
+    case 'artist':
+      return (
+        <g>
+          {/* Chic red French artist scarf */}
+          <path d="M84 233 Q110 241 136 233 Q133 241 110 243 Q87 241 84 233 Z" fill="#DC2626" stroke="#7F1D1D" strokeWidth="1.2" />
+          <path d="M122 237 L131 247 L123 248 L117 239 Z" fill="#EF4444" stroke="#7F1D1D" strokeWidth="1.1" strokeLinejoin="round" />
+        </g>
+      );
+    case 'explorer':
+      return (
+        <g>
+          {/* Green explorer neckerchief */}
+          <path d="M85 233 Q110 242 135 233 L110 247 Z" fill="#15803D" stroke="#14532D" strokeWidth="1.2" strokeLinejoin="round" />
+          <circle cx="110" cy="239" r="2.6" fill="#FBBF24" stroke="#92400E" strokeWidth="1" />
+        </g>
+      );
+    case 'wizard':
+      return (
+        <g>
+          {/* Starry wizard cape collar */}
+          <path d="M80 231 Q110 243 140 231 L136 242 Q110 250 84 242 Z" fill="#1E1B4B" stroke="#F59E0B" strokeWidth="1.3" />
+          <circle cx="110" cy="239" r="3" fill="#FACC15" stroke="#92400E" strokeWidth="1" />
+        </g>
+      );
+    case 'chef':
+      return (
+        <g>
+          {/* Red chef kerchief knot */}
+          <path d="M86 233 Q110 240 134 233 L130 240 Q110 244 90 240 Z" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.1" />
+          <path d="M104 237 L116 237 L110 245 Z" fill="#E11D48" />
+        </g>
+      );
+    case 'gentleman':
+      return (
+        <g>
+          {/* Crisp burgundy bowtie */}
+          <path d="M100 235 L110 239 L100 243 Z" fill="#9F1239" stroke="#4C0519" strokeWidth="1.1" strokeLinejoin="round" />
+          <path d="M120 235 L110 239 L120 243 Z" fill="#9F1239" stroke="#4C0519" strokeWidth="1.1" strokeLinejoin="round" />
+          <circle cx="110" cy="239" r="2.4" fill="#E11D48" stroke="#4C0519" strokeWidth="1" />
+        </g>
+      );
+    case 'cyber':
+      return (
+        <g>
+          {/* Neon tech collar */}
+          <path d="M84 233 Q110 241 136 233" fill="none" stroke="#0F172A" strokeWidth="4.6" strokeLinecap="round" />
+          <path d="M88 234.2 Q110 240.5 132 234.2" fill="none" stroke="#22D3EE" strokeWidth="1.7" strokeLinecap="round" />
+        </g>
+      );
+  }
+};
+
+const OutfitHeadwear: React.FC<{ outfit: MascotOutfit; mood: MascotMood }> = ({ outfit, mood }) => {
+  if (mood === 'music') {
+    return (
+      <g>
+        {/* Sleek over-ear studio headphones */}
+        <path d="M71 198 C71 158, 149 158, 149 198" fill="none" stroke="#1E293B" strokeWidth="5.2" strokeLinecap="round" />
+        <path d="M74 195 C75 162, 145 162, 146 195" fill="none" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
+        <rect x="64" y="191" width="11" height="22" rx="5.5" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.6" />
+        <rect x="145" y="191" width="11" height="22" rx="5.5" fill="#1E293B" stroke="#F59E0B" strokeWidth="1.6" />
+      </g>
+    );
+  }
+
+  if (mood === 'focus_cheer') {
+    return (
+      <g>
+        {/* Determined focus headband */}
+        <path d="M75 186 Q110 179 145 186 L144 194 Q110 187 76 194 Z" fill="#FFF7ED" stroke="#EA580C" strokeWidth="1.5" />
+        <circle cx="110" cy="186.5" r="4.2" fill="#EA580C" />
+        <circle cx="110" cy="186.5" r="1.7" fill="#FEF08A" />
+        {/* Trailing ribbon ends */}
+        <path d="M144 189 L157 184 L154 193 Z" fill="#FFF7ED" stroke="#EA580C" strokeWidth="1.2" />
+      </g>
+    );
+  }
+
+  switch (outfit) {
+    case 'artist':
+      return (
+        <g transform="rotate(-10 104 170)">
+          <path d="M101 152 Q102 145 106 146" stroke="#1E2330" strokeWidth="4" strokeLinecap="round" fill="none" />
+          <path
+            d="M72 170 C71 156, 88 149, 106 150 C124 151, 134 160, 130 170 C121 174, 82 175, 72 170 Z"
+            fill="url(#daliBeretGrad)"
+            stroke="#0F172A"
+            strokeWidth="1.8"
+          />
+          <path d="M78 171 Q102 176 126 170" stroke="#334155" strokeWidth="3.1" strokeLinecap="round" fill="none" />
+          <path d="M84 158 Q100 153 116 156" stroke="rgba(255,255,255,0.18)" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+        </g>
+      );
+    case 'explorer':
+      return (
+        <g transform="rotate(-7 108 171)">
+          {/* Adventurer explorer hat */}
+          <ellipse cx="106" cy="171" rx="37" ry="7.5" fill="#C69C6D" stroke="#78441B" strokeWidth="1.8" />
+          <path d="M82 170 C83 151, 96 146, 106 146 C116 146, 129 151, 130 170 Z" fill="#D9B382" stroke="#78441B" strokeWidth="1.8" />
+          <path d="M82 165 Q106 170 130 165" stroke="#5C3A21" strokeWidth="4.2" fill="none" />
+          <rect x="103" y="163" width="6" height="5" rx="1" fill="#FBBF24" stroke="#78441B" strokeWidth="1" />
+        </g>
+      );
+    case 'wizard':
+      return (
+        <g transform="rotate(-8 108 171)">
+          {/* Pointed starry wizard hat */}
+          <ellipse cx="107" cy="171" rx="38" ry="8" fill="#1E1B4B" stroke="#0F172A" strokeWidth="1.8" />
+          <path
+            d="M84 170 L102 128 C105 123, 113 124, 117 132 L130 170 Z"
+            fill="url(#daliWizardGrad)"
+            stroke="#0F172A"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M84 166 Q107 171 130 166" stroke="#F59E0B" strokeWidth="3.5" fill="none" />
+          <text x="97" y="154" fontSize="11" fill="#FDE047">★</text>
+          <text x="112" y="145" fontSize="8" fill="#FDE047">✦</text>
+        </g>
+      );
+    case 'chef':
+      return (
+        <g transform="rotate(-5 107 170)">
+          {/* Fluffy white chef toque */}
+          <path
+            d="M84 169 C75 162, 76 147, 89 147 C92 138, 105 136, 111 143 C119 138, 131 144, 129 154 C136 157, 134 166, 126 169 Z"
+            fill="#FFFFFF"
+            stroke="#94A3B8"
+            strokeWidth="1.8"
+          />
+          <rect x="84" y="164" width="44" height="9" rx="3" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.6" />
+          <path d="M96 152 L97 163 M108 149 L108 163 M119 153 L118 163" stroke="#E2E8F0" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      );
+    case 'gentleman':
+      return (
+        <g transform="rotate(-7 107 170)">
+          {/* Sleek top hat */}
+          <ellipse cx="107" cy="171" rx="34" ry="6.5" fill="#18181B" stroke="#09090B" strokeWidth="1.6" />
+          <path d="M87 170 L90 139 L124 139 L127 170 Z" fill="#27272A" stroke="#09090B" strokeWidth="1.8" strokeLinejoin="round" />
+          <ellipse cx="107" cy="139" rx="17" ry="3.2" fill="#3F3F46" stroke="#09090B" strokeWidth="1.4" />
+          <path d="M87.5 163 Q107 167 126.5 163" stroke="#BE123C" strokeWidth="4.6" fill="none" />
+        </g>
+      );
+    case 'cyber':
+      return (
+        <g>
+          {/* Futuristic neon visor + ear nodes */}
+          <path d="M77 195 Q110 187 143 195 L140 206 Q110 201 80 206 Z" fill="rgba(6, 182, 212, 0.32)" stroke="#22D3EE" strokeWidth="2.1" />
+          <path d="M85 196 L101 194" stroke="#ECFEFF" strokeWidth="2" strokeLinecap="round" opacity="0.8" />
+          <circle cx="71" cy="200" r="4.5" fill="#0F172A" stroke="#E879F9" strokeWidth="1.8" />
+          <circle cx="149" cy="200" r="4.5" fill="#0F172A" stroke="#22D3EE" strokeWidth="1.8" />
+        </g>
+      );
+  }
+};
+
 export const DaliMascotCharacter: React.FC<DaliMascotCharacterProps> = ({
   mood,
-  eyeOffset,
   facing,
   squash,
   tiltDeg,
   isBlinking,
   isAirborne,
   artworkIndex,
+  scale = 0.85,
+  outfit = 'artist',
+  ropeSnapped = false,
+  onRopeCut,
 }) => {
+  const [ropeHovered, setRopeHovered] = useState(false);
+
+  const safeScale = clampMascotScale(scale);
   const isPainting = mood === 'painting';
   const isGrabbed = mood === 'grabbed';
   const isFalling = mood === 'falling';
   const isCelebrating = mood === 'celebrating';
   const isExcited = mood === 'excited';
   const isPetted = mood === 'petted';
-  const isBored = mood === 'bored';
   const isDizzy = mood === 'dizzy';
   const isWalking = mood === 'walking';
+  const isClimbing = mood === 'climbing';
+  const isPrivacy = mood === 'privacy';
+  const isCoffee = mood === 'coffee';
+  const isMusic = mood === 'music';
+  const isReading = mood === 'reading';
+  const isJuggling = mood === 'juggling';
+  const isSleeping = mood === 'sleeping';
+  const isFocus = mood === 'focus_cheer';
 
-  // Shift mascot slightly left when easel is set up on the right
   const sceneShiftX = isPainting ? -24 : 0;
+  const charFlip = isPainting || isClimbing || isCoffee || isReading ? 1 : facing;
 
-  // Body animation class
   const bodyAnimClass = isWalking
     ? styles.bodyWalking
     : isExcited
@@ -142,92 +302,135 @@ export const DaliMascotCharacter: React.FC<DaliMascotCharacterProps> = ({
         ? styles.bodyCelebrating
         : isPetted
           ? styles.bodyPetted
-          : isBored
-            ? styles.bodyBored
-            : isDizzy
-              ? styles.bodyDizzy
-              : isGrabbed || isFalling
-                ? ''
-                : styles.bodyIdle;
+          : isSleeping
+            ? styles.bodySleeping
+            : isMusic
+              ? styles.bodyMusic
+              : isClimbing
+                ? styles.bodyClimbing
+                : isDizzy
+                  ? styles.bodyDizzy
+                  : isGrabbed || isFalling
+                    ? ''
+                    : styles.bodyIdle;
 
-  // Subtle beret lean toward gaze
-  const beretTilt = -12 + eyeOffset.dx * 1.15;
+  const shadowScale = isAirborne || isClimbing ? 0 : isCelebrating ? 0.72 : isExcited ? 0.82 : 1;
+  const shadowOpacity = isAirborne || isClimbing ? 0 : 0.28;
 
-  // Facing flip keeps text/easel unflipped while character flips naturally
-  const charFlip = isPainting ? 1 : facing;
-
-  const shadowScale = isAirborne ? 0.52 : isCelebrating ? 0.72 : isExcited ? 0.82 : 1;
-  const shadowOpacity = isAirborne ? 0.14 : 0.3;
-
-  // Adjust eye offset for horizontal flip so eyes still track actual screen cursor!
-  const localEyeDx = eyeOffset.dx * charFlip;
-  const localEyeDy = eyeOffset.dy;
-
+  // Super cute redesigned glossy Pixar-chibi eyes (NO mouse tracking!)
   const renderEyes = () => {
-    if (isPetted || isCelebrating) {
+    if (isPrivacy) {
+      // Eyes covered by cute raised hands (rendered above cheeks)
+      return null;
+    }
+
+    if (isPetted || isCelebrating || isCoffee) {
       return (
-        <g stroke="#1E1B18" strokeWidth="3.1" strokeLinecap="round" fill="none">
-          <path d="M81 117 Q87 109 93 117" />
-          <path d="M107 117 Q113 109 119 117" />
+        <g stroke="#23140C" strokeWidth="3.1" strokeLinecap="round" fill="none">
+          <path d="M90 202 Q96.5 193.5 103 202" />
+          <path d="M117 202 Q123.5 193.5 130 202" />
+        </g>
+      );
+    }
+
+    if (isSleeping) {
+      return (
+        <g stroke="#23140C" strokeWidth="2.8" strokeLinecap="round" fill="none">
+          <path d="M90 201 Q96.5 206.5 103 201" />
+          <path d="M117 201 Q123.5 206.5 130 201" />
         </g>
       );
     }
 
     if (isDizzy) {
       return (
-        <g stroke="#1E1B18" strokeWidth="2.3" strokeLinecap="round" fill="none">
-          <path d="M87 115 m-5 0 a5 5 0 1 0 10 0 a3.4 3.4 0 1 0 -6.8 0 a1.8 1.8 0 1 0 3.6 0" />
-          <path d="M113 115 m-5 0 a5 5 0 1 0 10 0 a3.4 3.4 0 1 0 -6.8 0 a1.8 1.8 0 1 0 3.6 0" />
+        <g stroke="#23140C" strokeWidth="2.3" strokeLinecap="round" fill="none">
+          <path d="M96.5 200 m-5 0 a5 5 0 1 0 10 0 a3.3 3.3 0 1 0 -6.6 0 a1.6 1.6 0 1 0 3.2 0" />
+          <path d="M123.5 200 m-5 0 a5 5 0 1 0 10 0 a3.3 3.3 0 1 0 -6.6 0 a1.6 1.6 0 1 0 3.2 0" />
         </g>
       );
     }
 
     if (isBlinking && !isGrabbed && !isFalling && !isExcited) {
       return (
-        <g stroke="#1E1B18" strokeWidth="2.8" strokeLinecap="round" fill="none">
-          <path d="M81 116 Q87 119 93 116" />
-          <path d="M107 116 Q113 119 119 116" />
+        <g stroke="#23140C" strokeWidth="2.9" strokeLinecap="round" fill="none">
+          <path d="M90.5 201 Q96.5 203.8 102.5 201" />
+          <path d="M117.5 201 Q123.5 203.8 129.5 201" />
         </g>
       );
     }
 
-    const eyeRx = isGrabbed || isFalling ? 7.6 : 7.0;
-    const eyeRy = isBored ? 5.2 : isGrabbed || isFalling ? 8.4 : 7.6;
+    const eyeRx = isGrabbed || isFalling ? 6.1 : 5.4;
+    const eyeRy = isGrabbed || isFalling ? 7.3 : isReading ? 5.6 : 6.6;
+    const gazeShiftY = isReading ? 1.5 : isJuggling ? -1.4 : isClimbing ? -1.2 : 0;
 
     return (
       <g>
-        {/* Left eye */}
-        <ellipse cx="87" cy="115" rx={eyeRx} ry={eyeRy} fill="#FFFDF9" stroke="#2D1B0E" strokeWidth="1.7" />
-        {/* Right eye */}
-        <ellipse cx="113" cy="115" rx={eyeRx} ry={eyeRy} fill="#FFFDF9" stroke="#2D1B0E" strokeWidth="1.7" />
+        {/* Expressive eyebrows */}
+        {isClimbing || isFocus ? (
+          <g stroke="#431407" strokeWidth="2.1" strokeLinecap="round" fill="none">
+            <path d="M90 190 L102 193" />
+            <path d="M130 190 L118 193" />
+          </g>
+        ) : isGrabbed || isFalling ? (
+          <g stroke="#431407" strokeWidth="2" strokeLinecap="round" fill="none">
+            <path d="M90 189 Q96 185 102 189" />
+            <path d="M118 189 Q124 185 130 189" />
+          </g>
+        ) : (
+          <g stroke="#5C240B" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity="0.72">
+            <path d="M91 190.5 Q96.5 188 102 190.5" />
+            <path d="M118 190.5 Q123.5 188 129 190.5" />
+          </g>
+        )}
 
-        {/* Pupils tracking cursor */}
-        <g transform={`translate(${localEyeDx.toFixed(2)}, ${localEyeDy.toFixed(2)})`}>
-          <circle cx="87" cy="115.5" r={isExcited ? 4.4 : 3.9} fill="#181512" />
-          <circle cx="113" cy="115.5" r={isExcited ? 4.4 : 3.9} fill="#181512" />
-          {isExcited ? (
-            <>
-              {/* Starry excited catchlights */}
-              <path d="M87 112.2 L88 114.6 L90.4 115.5 L88 116.4 L87 118.8 L86 116.4 L83.6 115.5 L86 114.6 Z" fill="#FDE047" />
-              <path d="M113 112.2 L114 114.6 L116.4 115.5 L114 116.4 L113 118.8 L112 116.4 L109.6 115.5 L112 114.6 Z" fill="#FDE047" />
-            </>
-          ) : (
-            <>
-              <circle cx="85.5" cy="113.7" r="1.55" fill="#FFFFFF" />
-              <circle cx="88.6" cy="117.1" r="0.75" fill="#FFFFFF" />
-              <circle cx="111.5" cy="113.7" r="1.55" fill="#FFFFFF" />
-              <circle cx="114.6" cy="117.1" r="0.75" fill="#FFFFFF" />
-            </>
-          )}
-        </g>
+        {/* Left glossy dark chibi eye */}
+        <ellipse cx="96.5" cy={200 + gazeShiftY} rx={eyeRx} ry={eyeRy} fill="url(#daliEyeGrad)" />
+        {/* Warm amber lower iris crescent */}
+        <path
+          d={`M92.8 ${203.2 + gazeShiftY} Q96.5 ${206.4 + gazeShiftY} 100.2 ${203.2 + gazeShiftY}`}
+          fill="none"
+          stroke="#D97706"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          opacity="0.72"
+        />
 
-        {/* Sleepy half-eyelids when bored */}
-        {isBored && (
+        {/* Right glossy dark chibi eye */}
+        <ellipse cx="123.5" cy={200 + gazeShiftY} rx={eyeRx} ry={eyeRy} fill="url(#daliEyeGrad)" />
+        <path
+          d={`M119.8 ${203.2 + gazeShiftY} Q123.5 ${206.4 + gazeShiftY} 127.2 ${203.2 + gazeShiftY}`}
+          fill="none"
+          stroke="#D97706"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          opacity="0.72"
+        />
+
+        {/* Crisp upper lash highlight */}
+        <path d="M90.5 196.5 Q96.5 192.2 102.5 196.5" fill="none" stroke="#180C06" strokeWidth="1.9" strokeLinecap="round" />
+        <path d="M117.5 196.5 Q123.5 192.2 129.5 196.5" fill="none" stroke="#180C06" strokeWidth="1.9" strokeLinecap="round" />
+
+        {/* Catchlights / Sparkles */}
+        {isExcited ? (
+          <>
+            <path d="M96.5 195.8 L97.6 198.6 L100.4 199.7 L97.6 200.8 L96.5 203.6 L95.4 200.8 L92.6 199.7 L95.4 198.6 Z" fill="#FEF08A" />
+            <path d="M123.5 195.8 L124.6 198.6 L127.4 199.7 L124.6 200.8 L123.5 203.6 L122.4 200.8 L119.6 199.7 L122.4 198.6 Z" fill="#FEF08A" />
+          </>
+        ) : (
+          <>
+            <circle cx="94.4" cy={197.6 + gazeShiftY} r="2.1" fill="#FFFFFF" />
+            <circle cx="98.6" cy={202.2 + gazeShiftY} r="0.95" fill="rgba(255,255,255,0.88)" />
+            <circle cx="121.4" cy={197.6 + gazeShiftY} r="2.1" fill="#FFFFFF" />
+            <circle cx="125.6" cy={202.2 + gazeShiftY} r="0.95" fill="rgba(255,255,255,0.88)" />
+          </>
+        )}
+
+        {/* Gentleman monocle on right eye */}
+        {outfit === 'gentleman' && !isSleeping && !isDizzy && (
           <g>
-            <path d="M79 113 Q87 116.5 95 113 L95 107 L79 107 Z" fill="#F9841A" />
-            <path d="M105 113 Q113 116.5 121 113 L121 107 L105 107 Z" fill="#F9841A" />
-            <path d="M80 113 Q87 116 94 113" stroke="#2D1B0E" strokeWidth="1.7" fill="none" strokeLinecap="round" />
-            <path d="M106 113 Q113 116 120 113" stroke="#2D1B0E" strokeWidth="1.7" fill="none" strokeLinecap="round" />
+            <circle cx="123.5" cy={200 + gazeShiftY} r="8.2" fill="rgba(254, 249, 195, 0.14)" stroke="#F59E0B" strokeWidth="1.6" />
+            <path d="M131.5 204 Q137 216 134 228" fill="none" stroke="#F59E0B" strokeWidth="1.1" strokeDasharray="2 1.5" />
           </g>
         )}
       </g>
@@ -236,15 +439,15 @@ export const DaliMascotCharacter: React.FC<DaliMascotCharacterProps> = ({
 
   const renderMouth = () => {
     if (isGrabbed || isFalling) {
-      return <ellipse cx="100" cy="134.5" rx="4.2" ry="5.1" fill="#7C2D12" stroke="#1E1B18" strokeWidth="1.4" />;
+      return <ellipse cx="110" cy="221" rx="4.2" ry="5.1" fill="#7C2D12" stroke="#1E1B18" strokeWidth="1.4" />;
     }
-    if (isBored) {
-      return <ellipse cx="100" cy="135" rx="3.4" ry="4.4" fill="#9A3412" stroke="#1E1B18" strokeWidth="1.3" />;
+    if (isSleeping) {
+      return <ellipse cx="110" cy="221" rx="2.8" ry="3.2" fill="#9A3412" stroke="#1E1B18" strokeWidth="1.2" />;
     }
-    if (isCelebrating || isExcited || isPetted) {
+    if (isCelebrating || isExcited || isPetted || isMusic || isFocus) {
       return (
         <path
-          d="M93.5 132.5 Q100 139.5 106.5 132.5 Z"
+          d="M103.5 219 Q110 226.5 116.5 219 Z"
           fill="#991B1B"
           stroke="#1E1B18"
           strokeWidth="1.4"
@@ -255,7 +458,7 @@ export const DaliMascotCharacter: React.FC<DaliMascotCharacterProps> = ({
     if (isDizzy) {
       return (
         <path
-          d="M94 135 Q97 132.5 100 135 Q103 137.5 106 135"
+          d="M104 221 Q107 218.5 110 221 Q113 223.5 116 221"
           fill="none"
           stroke="#1E1B18"
           strokeWidth="1.8"
@@ -265,7 +468,7 @@ export const DaliMascotCharacter: React.FC<DaliMascotCharacterProps> = ({
     }
     return (
       <path
-        d="M95.5 133 Q100 136.5 104.5 133"
+        d="M105.5 219.5 Q110 223.2 114.5 219.5"
         fill="none"
         stroke="#2D1B0E"
         strokeWidth="1.8"
@@ -274,18 +477,30 @@ export const DaliMascotCharacter: React.FC<DaliMascotCharacterProps> = ({
     );
   };
 
+  const handleRopeClick = (e: React.MouseEvent | React.PointerEvent) => {
+    e.stopPropagation();
+    setRopeHovered(false);
+    onRopeCut?.();
+  };
+
   return (
     <svg
-      viewBox="0 0 200 185"
+      viewBox="0 0 220 270"
       className={`${styles.characterSvg} ${isGrabbed ? styles.characterSvgGrabbed : ''}`}
       aria-label="Dali Mandalina Maskotu"
     >
       <defs>
-        <radialGradient id="daliTangerineGrad" cx="36%" cy="30%" r="72%">
-          <stop offset="0%" stopColor="#FFD262" />
-          <stop offset="32%" stopColor="#FFA226" />
-          <stop offset="76%" stopColor="#F06D0D" />
-          <stop offset="100%" stopColor="#C94508" />
+        <radialGradient id="daliTangerineGrad" cx="35%" cy="28%" r="74%">
+          <stop offset="0%" stopColor="#FFE07D" />
+          <stop offset="30%" stopColor="#FFA426" />
+          <stop offset="74%" stopColor="#F06A0A" />
+          <stop offset="100%" stopColor="#C43E06" />
+        </radialGradient>
+
+        <radialGradient id="daliEyeGrad" cx="42%" cy="32%" r="70%">
+          <stop offset="0%" stopColor="#3F2110" />
+          <stop offset="65%" stopColor="#1B0E07" />
+          <stop offset="100%" stopColor="#0E0704" />
         </radialGradient>
 
         <linearGradient id="daliBeretGrad" x1="15%" y1="0%" x2="85%" y2="100%">
@@ -294,256 +509,434 @@ export const DaliMascotCharacter: React.FC<DaliMascotCharacterProps> = ({
           <stop offset="100%" stopColor="#11141C" />
         </linearGradient>
 
-        <linearGradient id="daliLeafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#81E682" />
-          <stop offset="60%" stopColor="#34B854" />
-          <stop offset="100%" stopColor="#1E7B34" />
+        <linearGradient id="daliWizardGrad" x1="20%" y1="0%" x2="85%" y2="100%">
+          <stop offset="0%" stopColor="#4338CA" />
+          <stop offset="55%" stopColor="#1E1B4B" />
+          <stop offset="100%" stopColor="#0F172A" />
+        </linearGradient>
+
+        {/* Realistic botanical citrus leaf two-plane gradients */}
+        <linearGradient id="daliLeafTop" x1="0%" y1="15%" x2="100%" y2="85%">
+          <stop offset="0%" stopColor="#86EFAC" />
+          <stop offset="45%" stopColor="#34C759" />
+          <stop offset="100%" stopColor="#15803D" />
+        </linearGradient>
+        <linearGradient id="daliLeafBottom" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#22A84B" />
+          <stop offset="100%" stopColor="#14532D" />
         </linearGradient>
 
         <radialGradient id="daliCheekGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#FF5E7E" stopOpacity="0.72" />
-          <stop offset="100%" stopColor="#FF5E7E" stopOpacity="0" />
+          <stop offset="0%" stopColor="#FF5A7E" stopOpacity="0.68" />
+          <stop offset="100%" stopColor="#FF5A7E" stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      {/* Grounded contact shadow */}
-      <ellipse
-        cx={100 + sceneShiftX}
-        cy="167"
-        rx={33 * shadowScale}
-        ry={6.5 * shadowScale}
-        fill={`rgba(15, 23, 42, ${shadowOpacity})`}
-      />
+      {/* === INTERACTIVE CLIMBING ROPE (extends straight up to y=0, clickable to cut!) === */}
+      {isClimbing && !ropeSnapped && (
+        <g>
+          {/* Braided hemp climbing rope */}
+          <line x1="110" y1="0" x2="110" y2="196" stroke="#854D0E" strokeWidth="7.5" strokeLinecap="round" />
+          <line
+            x1="110"
+            y1="2"
+            x2="110"
+            y2="194"
+            stroke="#D97706"
+            strokeWidth="4.6"
+            strokeDasharray="6 5"
+            strokeLinecap="round"
+          />
+          <line
+            x1="109"
+            y1="4"
+            x2="109"
+            y2="194"
+            stroke="#FDE68A"
+            strokeWidth="1.4"
+            strokeDasharray="4 7"
+            strokeLinecap="round"
+            opacity="0.85"
+          />
 
-      {/* Painting Easel (right side when painting) */}
-      {isPainting && <MiniEaselCanvas artworkIndex={artworkIndex} />}
-
-      {/* Main Character Transform Group (squash/stretch + tilt + flip + shift) */}
-      <g
-        transform={`translate(${100 + sceneShiftX}, 152) rotate(${tiltDeg.toFixed(1)}) scale(${(squash.sx * charFlip).toFixed(3)}, ${squash.sy.toFixed(3)}) translate(-100, -152)`}
-      >
-        <g className={bodyAnimClass}>
-          {/* Tiny Legs & Shoes */}
-          <g className={isWalking ? styles.legLeftWalk : isGrabbed || isFalling ? styles.legDangleL : ''}>
-            <path d="M89 147 L87 159" stroke="#2B1D16" strokeWidth="4.4" strokeLinecap="round" />
-            <ellipse cx="89.5" cy="161.5" rx="6.8" ry="3.8" fill="#1F1917" />
-          </g>
-          <g className={isWalking ? styles.legRightWalk : isGrabbed || isFalling ? styles.legDangleR : ''}>
-            <path d="M111 147 L113 159" stroke="#2B1D16" strokeWidth="4.4" strokeLinecap="round" />
-            <ellipse cx="114" cy="161.5" rx="6.8" ry="3.8" fill="#1F1917" />
-          </g>
-
-          {/* Left Arm */}
-          {isPainting ? (
-            /* Holding wooden artist palette */
-            <g>
-              <path d="M68 128 Q56 130 57 121" fill="none" stroke="#2B1D16" strokeWidth="4.2" strokeLinecap="round" />
-              <ellipse cx="52" cy="121" rx="11.5" ry="8" transform="rotate(-14 52 121)" fill="#D49B63" stroke="#78441B" strokeWidth="1.5" />
-              <circle cx="48" cy="118.5" r="2.1" fill="#EF4444" />
-              <circle cx="53.5" cy="117" r="2.1" fill="#FACC15" />
-              <circle cx="57.5" cy="120.5" r="2.1" fill="#3B82F6" />
-              <circle cx="49" cy="123.5" r="1.9" fill="#22C55E" />
-              <circle cx="55" cy="124.5" r="2.1" fill="#FFF7ED" />
-            </g>
-          ) : (
-            <g className={isCelebrating || isExcited || isFalling ? styles.armWaveL : ''}>
-              <path
-                d={
-                  isGrabbed || isFalling
-                    ? 'M68 124 Q55 112 58 103'
-                    : isCelebrating || isExcited
-                      ? 'M68 125 Q55 113 58 105'
-                      : 'M67 127 Q58 133 61 140'
-                }
-                fill="none"
-                stroke="#2B1D16"
-                strokeWidth="4.3"
-                strokeLinecap="round"
-              />
+          {/* Visual cut target hint on hover */}
+          {ropeHovered && (
+            <g className={styles.ropeCutHint}>
+              <line x1="88" y1="78" x2="132" y2="78" stroke="#EF4444" strokeWidth="2.4" strokeDasharray="4 3" />
+              <rect x="122" y="65" width="44" height="20" rx="10" fill="rgba(239, 68, 68, 0.94)" />
+              <text x="144" y="79" textAnchor="middle" fontSize="10" fontWeight="700" fill="#FFFFFF">
+                ✂️ Kes!
+              </text>
             </g>
           )}
 
-          {/* Right Arm */}
-          {isPainting ? (
-            /* Holding animated paintbrush painting toward easel */
-            <g className={styles.paintBrushArm}>
-              <path d="M131 127 Q143 125 148 119" fill="none" stroke="#2B1D16" strokeWidth="4.2" strokeLinecap="round" />
-              {/* Brush handle */}
-              <line x1="143" y1="125" x2="165" y2="112" stroke="#A6652E" strokeWidth="3.2" strokeLinecap="round" />
-              {/* Ferrule */}
-              <line x1="162" y1="114" x2="166" y2="111.5" stroke="#CBD5E1" strokeWidth="3.4" strokeLinecap="round" />
-              {/* Paint tip */}
-              <path d="M166 111.5 Q172 108 171 112.5 Q169 114.5 166 111.5 Z" fill="#FB923C" />
+          {/* Generous invisible hit zone over the rope so mouse can easily click or swipe-cut */}
+          <rect
+            x="84"
+            y="0"
+            width="52"
+            height="148"
+            fill="transparent"
+            className={styles.ropeHitZone}
+            onMouseEnter={() => setRopeHovered(true)}
+            onMouseLeave={() => setRopeHovered(false)}
+            onPointerDown={handleRopeClick}
+            onClick={handleRopeClick}
+          >
+            <title>İpi kesmek için tıkla! ✂️</title>
+          </rect>
+        </g>
+      )}
+
+      {/* Brief snapped rope recoil effect */}
+      {ropeSnapped && (
+        <g>
+          <path d="M110 0 Q104 38 114 66" fill="none" stroke="#B45309" strokeWidth="5.5" strokeLinecap="round" />
+          <path d="M108 66 L102 74 M114 66 L120 73 M111 66 L112 76" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
+          <text x="126" y="76" fontSize="16">✂️</text>
+        </g>
+      )}
+
+      {/* === SCALED CHARACTER SCENE (bottom-anchored at 110, 246 so feet stay on taskbar!) === */}
+      <g transform={`translate(110, 246) scale(${safeScale.toFixed(3)}) translate(-110, -246)`}>
+        {/* Grounded shadow */}
+        {shadowOpacity > 0 && (
+          <ellipse
+            cx={110 + sceneShiftX}
+            cy="249"
+            rx={33 * shadowScale}
+            ry={6.5 * shadowScale}
+            fill={`rgba(15, 23, 42, ${shadowOpacity})`}
+          />
+        )}
+
+        {/* Painting Easel */}
+        {isPainting && <MiniEaselCanvas artworkIndex={artworkIndex} />}
+
+        {/* Main Character Transform Group */}
+        <g
+          transform={`translate(${110 + sceneShiftX}, 236) rotate(${tiltDeg.toFixed(1)}) scale(${(squash.sx * charFlip).toFixed(3)}, ${squash.sy.toFixed(3)}) translate(-110, -236)`}
+        >
+          <g className={bodyAnimClass}>
+            {/* Mini Shovel strapped on back when climbing! */}
+            {isClimbing && (
+              <g transform="rotate(-24 110 206)">
+                {/* Wooden shovel shaft */}
+                <line x1="78" y1="168" x2="128" y2="232" stroke="#92400E" strokeWidth="4.6" strokeLinecap="round" />
+                {/* Shovel D-handle */}
+                <path d="M72 162 L84 172" stroke="#78350F" strokeWidth="4" strokeLinecap="round" />
+                {/* Metal spade blade */}
+                <path
+                  d="M122 224 L138 230 L134 244 Q126 248 119 240 Z"
+                  fill="#94A3B8"
+                  stroke="#334155"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+              </g>
+            )}
+
+            {/* Tiny Legs & Boots */}
+            <g className={isWalking ? styles.legLeftWalk : isGrabbed || isFalling || isClimbing ? styles.legDangleL : ''}>
+              <path d="M99 231 L97 242" stroke="#2B1D16" strokeWidth="4.5" strokeLinecap="round" />
+              <ellipse cx="99.5" cy="244.5" rx="6.8" ry="3.8" fill="#1F1917" />
             </g>
-          ) : (
-            <g className={isCelebrating || isExcited || isFalling ? styles.armWaveR : ''}>
+            <g className={isWalking ? styles.legRightWalk : isGrabbed || isFalling || isClimbing ? styles.legDangleR : ''}>
+              <path d="M121 231 L123 242" stroke="#2B1D16" strokeWidth="4.5" strokeLinecap="round" />
+              <ellipse cx="124" cy="244.5" rx="6.8" ry="3.8" fill="#1F1917" />
+            </g>
+
+            {/* Left Arm */}
+            {isPainting ? (
+              <g>
+                <path d="M78 212 Q66 214 67 205" fill="none" stroke="#2B1D16" strokeWidth="4.2" strokeLinecap="round" />
+                <ellipse cx="62" cy="205" rx="11.5" ry="8" transform="rotate(-14 62 205)" fill="#D49B63" stroke="#78441B" strokeWidth="1.5" />
+                <circle cx="58" cy="202.5" r="2.1" fill="#EF4444" />
+                <circle cx="63.5" cy="201" r="2.1" fill="#FACC15" />
+                <circle cx="67.5" cy="204.5" r="2.1" fill="#3B82F6" />
+                <circle cx="59" cy="207.5" r="1.9" fill="#22C55E" />
+                <circle cx="65" cy="208.5" r="2.1" fill="#FFF7ED" />
+              </g>
+            ) : isClimbing ? (
+              /* Left hand gripping the vertical rope overhead */
+              <g>
+                <path d="M79 208 Q86 184 107 177" fill="none" stroke="#2B1D16" strokeWidth="4.4" strokeLinecap="round" />
+                <circle cx="108" cy="177" r="4.2" fill="#2B1D16" />
+              </g>
+            ) : isPrivacy ? null : (
+              <g className={isCelebrating || isExcited || isFalling || isFocus ? styles.armWaveL : ''}>
+                <path
+                  d={
+                    isGrabbed || isFalling || isCelebrating || isExcited || isFocus
+                      ? 'M78 208 Q65 196 68 187'
+                      : isJuggling
+                        ? 'M78 210 Q66 202 70 194'
+                        : 'M77 211 Q68 217 71 224'
+                  }
+                  fill="none"
+                  stroke="#2B1D16"
+                  strokeWidth="4.3"
+                  strokeLinecap="round"
+                />
+              </g>
+            )}
+
+            {/* Right Arm */}
+            {isPainting ? (
+              <g className={styles.paintBrushArm}>
+                <path d="M141 211 Q153 209 158 203" fill="none" stroke="#2B1D16" strokeWidth="4.2" strokeLinecap="round" />
+                <line x1="153" y1="209" x2="175" y2="196" stroke="#A6652E" strokeWidth="3.2" strokeLinecap="round" />
+                <line x1="172" y1="198" x2="176" y2="195.5" stroke="#CBD5E1" strokeWidth="3.4" strokeLinecap="round" />
+                <path d="M176 195.5 Q182 192 181 196.5 Q179 198.5 176 195.5 Z" fill="#FB923C" />
+              </g>
+            ) : isClimbing ? (
+              /* Right hand swinging climbing pickaxe (kazma!) */
+              <g className={styles.pickaxeSwing}>
+                <path d="M140 208 Q151 200 154 191" fill="none" stroke="#2B1D16" strokeWidth="4.4" strokeLinecap="round" />
+                {/* Pickaxe wooden handle */}
+                <line x1="149" y1="203" x2="164" y2="173" stroke="#92400E" strokeWidth="3.8" strokeLinecap="round" />
+                {/* Curved steel pickaxe head */}
+                <path
+                  d="M150 174 Q163 166 177 177 Q165 173 151 177 Z"
+                  fill="#94A3B8"
+                  stroke="#1E293B"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+              </g>
+            ) : isCoffee ? (
+              /* Holding steaming porcelain espresso cup */
+              <g>
+                <path d="M141 212 Q153 213 156 206" fill="none" stroke="#2B1D16" strokeWidth="4.2" strokeLinecap="round" />
+                <ellipse cx="160" cy="213" rx="9" ry="2.6" fill="#FB923C" stroke="#9A3412" strokeWidth="1" />
+                <path d="M153 200 L167 200 L165 212 Q160 214 155 212 Z" fill="#FFFFFF" stroke="#475569" strokeWidth="1.5" />
+                <path d="M167 202 Q171 202 171 206 Q171 209 166 209" fill="none" stroke="#475569" strokeWidth="1.5" />
+                {/* Rising coffee steam */}
+                <path d="M157 197 Q155 191 159 187" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="1.7" strokeLinecap="round" className={styles.coffeeSteam1} />
+                <path d="M163 196 Q165 190 161 186" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="1.6" strokeLinecap="round" className={styles.coffeeSteam2} />
+              </g>
+            ) : isPrivacy ? null : (
+              <g className={isCelebrating || isExcited || isFalling || isFocus ? styles.armWaveR : ''}>
+                <path
+                  d={
+                    isGrabbed || isFalling || isCelebrating || isExcited || isFocus
+                      ? 'M142 208 Q155 196 152 187'
+                      : isJuggling
+                        ? 'M142 210 Q154 202 150 194'
+                        : 'M143 211 Q152 217 149 224'
+                  }
+                  fill="none"
+                  stroke="#2B1D16"
+                  strokeWidth="4.3"
+                  strokeLinecap="round"
+                />
+              </g>
+            )}
+
+            {/* Juicy Tangerine Body */}
+            <path
+              d="M110 168 C133 168, 148 182, 148 203 C148 224, 133 237, 110 237 C87 237, 72 224, 72 203 C72 182, 87 168, 110 168 Z"
+              fill="url(#daliTangerineGrad)"
+              stroke="#9A3412"
+              strokeWidth="2.2"
+            />
+
+            {/* Glossy Specular Highlight & Subtle Citrus Pores */}
+            <ellipse cx="91" cy="184" rx="10.5" ry="5" transform="rotate(-28 91 184)" fill="rgba(255, 253, 238, 0.44)" />
+            <circle cx="82" cy="194" r="2.2" fill="rgba(255, 253, 238, 0.36)" />
+            <circle cx="137" cy="213" r="1.2" fill="rgba(154, 52, 18, 0.22)" />
+            <circle cx="133" cy="220" r="1.0" fill="rgba(154, 52, 18, 0.2)" />
+            <circle cx="85" cy="217" r="1.1" fill="rgba(154, 52, 18, 0.2)" />
+
+            {/* Outfit Neckwear (scarf / bowtie / cape / cyber collar) */}
+            <OutfitNeckwear outfit={outfit} />
+
+            {/* Rosy Cheeks */}
+            <ellipse
+              cx="86"
+              cy="211"
+              rx={isPetted || isCelebrating || isPrivacy ? 9.5 : 7.2}
+              ry={isPetted || isCelebrating || isPrivacy ? 5.6 : 4.2}
+              fill="url(#daliCheekGrad)"
+            />
+            <ellipse
+              cx="134"
+              cy="211"
+              rx={isPetted || isCelebrating || isPrivacy ? 9.5 : 7.2}
+              ry={isPetted || isCelebrating || isPrivacy ? 5.6 : 4.2}
+              fill="url(#daliCheekGrad)"
+            />
+
+            {/* Redesigned Expressive Eyes */}
+            {renderEyes()}
+
+            {/* Mouth */}
+            {renderMouth()}
+
+            {/* === ICONIC SALVADOR DALÍ MUSTACHE: Thicker inner body + razor-sharp upturned outer tips === */}
+            <g className={isCelebrating || isExcited || isPetted ? styles.mustacheJoy : styles.mustacheTwitch}>
+              {/* Left wing: plush thick inner body tapering into razor-sharp upturned tip */}
               <path
-                d={
-                  isGrabbed || isFalling
-                    ? 'M132 124 Q145 112 142 103'
-                    : isCelebrating || isExcited
-                      ? 'M132 125 Q145 113 142 105'
-                      : 'M133 127 Q142 133 139 140'
-                }
+                d="M110 214.2
+                   C104 217.2, 93.5 217.5, 85 214.5
+                   C78.5 212.2, 72.5 207.5, 67.5 198.2
+                   C71.5 204.2, 77.5 207.2, 84.5 207.8
+                   C93 208.5, 102 206.5, 110 210.2 Z"
+                fill="#171412"
+              />
+              {/* Right wing: plush thick inner body tapering into razor-sharp upturned tip */}
+              <path
+                d="M110 214.2
+                   C116 217.2, 126.5 217.5, 135 214.5
+                   C141.5 212.2, 147.5 207.5, 152.5 198.2
+                   C148.5 204.2, 142.5 207.2, 135.5 207.8
+                   C127 208.5, 118 206.5, 110 210.2 Z"
+                fill="#171412"
+              />
+              {/* Silk sheen along the thick center ridge */}
+              <path
+                d="M97 211.2 Q110 209.2 123 211.2"
+                stroke="rgba(255,255,255,0.22)"
+                strokeWidth="1.2"
                 fill="none"
-                stroke="#2B1D16"
-                strokeWidth="4.3"
                 strokeLinecap="round"
               />
             </g>
-          )}
 
-          {/* Juicy Tangerine Body */}
-          <path
-            d="M100 84 C123 84, 138 98, 138 119 C138 140, 123 153, 100 153 C77 153, 62 140, 62 119 C62 98, 77 84, 100 84 Z"
-            fill="url(#daliTangerineGrad)"
-            stroke="#9A3412"
-            strokeWidth="2.2"
-          />
+            {/* Privacy mode: both hands covering eyes! 🙈 */}
+            {isPrivacy && (
+              <g>
+                <path d="M77 212 Q78 197 95 199" fill="none" stroke="#2B1D16" strokeWidth="6.2" strokeLinecap="round" />
+                <ellipse cx="96" cy="200" rx="8.8" ry="7.4" fill="#2B1D16" stroke="#18120E" strokeWidth="1.2" />
+                <path d="M92 195 L93 204 M96.5 194 L97 205 M101 195 L100.5 204" stroke="#4A3528" strokeWidth="1.1" strokeLinecap="round" />
 
-          {/* Glossy Tangerine Specular Highlight */}
-          <ellipse
-            cx="81"
-            cy="101"
-            rx="11"
-            ry="5.5"
-            transform="rotate(-28 81 101)"
-            fill="rgba(255, 252, 235, 0.44)"
-          />
-          <circle cx="72" cy="111" r="2.3" fill="rgba(255, 252, 235, 0.36)" />
+                <path d="M143 212 Q142 197 125 199" fill="none" stroke="#2B1D16" strokeWidth="6.2" strokeLinecap="round" />
+                <ellipse cx="124" cy="200" rx="8.8" ry="7.4" fill="#2B1D16" stroke="#18120E" strokeWidth="1.2" />
+                <path d="M119 195 L119.5 204 M123.5 194 L123 205 M128 195 L127 204" stroke="#4A3528" strokeWidth="1.1" strokeLinecap="round" />
+              </g>
+            )}
 
-          {/* Subtle Citrus Dimple Texture */}
-          <circle cx="127" cy="129" r="1.2" fill="rgba(154, 52, 18, 0.22)" />
-          <circle cx="123" cy="136" r="1.0" fill="rgba(154, 52, 18, 0.22)" />
-          <circle cx="75" cy="133" r="1.1" fill="rgba(154, 52, 18, 0.2)" />
+            {/* Open Book prop when reading */}
+            {isReading && (
+              <g>
+                <path d="M92 223 L110 227 L128 223 L126 239 L110 242 L94 239 Z" fill="#FFFBEB" stroke="#92400E" strokeWidth="1.6" strokeLinejoin="round" />
+                <line x1="110" y1="227" x2="110" y2="242" stroke="#B45309" strokeWidth="1.4" />
+                <path d="M96 229 L106 231 M96 233 L106 235 M114 231 L124 229 M114 235 L124 233" stroke="#94A3B8" strokeWidth="1.2" strokeLinecap="round" />
+              </g>
+            )}
 
-          {/* Rosy Cheeks */}
-          <ellipse
-            cx="77"
-            cy="126"
-            rx={isPetted || isCelebrating ? 9.5 : 7.2}
-            ry={isPetted || isCelebrating ? 5.8 : 4.2}
-            fill="url(#daliCheekGrad)"
-          />
-          <ellipse
-            cx="123"
-            cy="126"
-            rx={isPetted || isCelebrating ? 9.5 : 7.2}
-            ry={isPetted || isCelebrating ? 5.8 : 4.2}
-            fill="url(#daliCheekGrad)"
-          />
+            {/* === REALISTIC BOTANICAL GREEN CITRUS LEAF === */}
+            <g className={styles.leafBob}>
+              {/* Calyx dimple & woody stem */}
+              <ellipse cx="117" cy="171" rx="4.2" ry="1.8" fill="#4D7C0F" />
+              <path d="M117 171 Q121 162 124 157" stroke="#4D7C0F" strokeWidth="2.9" strokeLinecap="round" fill="none" />
+              <path d="M117.5 170.5 Q121 162 123.5 157.5" stroke="#84CC16" strokeWidth="1" strokeLinecap="round" fill="none" opacity="0.7" />
+              {/* Lower shaded half of leaf blade */}
+              <path
+                d="M122 164 C131 153, 145 151, 152 159 C146 168, 132 173, 122 164 Z"
+                fill="url(#daliLeafBottom)"
+                stroke="#14532D"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              {/* Upper sunlit half of leaf blade (creates natural 3D fold along midrib!) */}
+              <path
+                d="M122 164 C130 152, 144 150, 152 159 C142 159, 131 161, 122 164 Z"
+                fill="url(#daliLeafTop)"
+              />
+              {/* Midrib & fine lateral botanical veins */}
+              <path d="M123 163.5 Q136 159.5 149.5 159" stroke="#DCFCE7" strokeWidth="1.25" fill="none" strokeLinecap="round" />
+              <path d="M129 162 Q132 158 135 156.5" stroke="#BBF7D0" strokeWidth="0.85" fill="none" strokeLinecap="round" opacity="0.85" />
+              <path d="M135 160.5 Q138 157 142 156" stroke="#BBF7D0" strokeWidth="0.85" fill="none" strokeLinecap="round" opacity="0.85" />
+              <path d="M131 162.5 Q135 165.5 138 166.5" stroke="#86EFAC" strokeWidth="0.8" fill="none" strokeLinecap="round" opacity="0.7" />
+              <path d="M138 161 Q142 163.5 144 164.5" stroke="#86EFAC" strokeWidth="0.8" fill="none" strokeLinecap="round" opacity="0.7" />
+              {/* Tiny dewdrop sheen */}
+              <circle cx="136" cy="157" r="1.2" fill="rgba(255, 255, 255, 0.72)" />
+            </g>
 
-          {/* Expressive Eyes */}
-          {renderEyes()}
+            {/* Outfit Headwear (Beret / Explorer / Wizard / Chef / Top Hat / Cyber Visor) */}
+            <OutfitHeadwear outfit={outfit} mood={mood} />
 
-          {/* Mouth (below mustache) */}
-          {renderMouth()}
-
-          {/* Iconic Curly Salvador Dalí Mustache */}
-          <g className={isCelebrating || isExcited || isPetted ? styles.mustacheJoy : styles.mustacheTwitch}>
-            {/* Left handlebar */}
-            <path
-              d="M100 127 C95 123.5, 86 126, 80 129 C74 131.5, 67.5 128, 69 122.5 C70 119.5, 73.5 119.5, 74.2 122 C74.6 123.7, 73.2 125.2, 71.8 124.7 C72.2 127, 75.5 127.6, 79 125.7 C85 122.5, 93 120.5, 100 124.2 Z"
-              fill="#1C1917"
-            />
-            {/* Right handlebar */}
-            <path
-              d="M100 127 C105 123.5, 114 126, 120 129 C126 131.5, 132.5 128, 131 122.5 C130 119.5, 126.5 119.5, 125.8 122 C125.4 123.7, 126.8 125.2, 128.2 124.7 C127.8 127, 124.5 127.6, 121 125.7 C115 122.5, 107 120.5, 100 124.2 Z"
-              fill="#1C1917"
-            />
-            {/* Tiny mustache center sheen */}
-            <path d="M93 125.2 Q100 123.2 107 125.2" stroke="rgba(255,255,255,0.22)" strokeWidth="1" fill="none" strokeLinecap="round" />
-          </g>
-
-          {/* Green Stem & Leaf */}
-          <g className={styles.leafBob}>
-            <path d="M111 87 Q115 79 113 74" stroke="#4D7C0F" strokeWidth="2.8" strokeLinecap="round" fill="none" />
-            <path
-              d="M113 85 C120 75, 133 74, 135 82 C137 89, 123 93, 113 85 Z"
-              fill="url(#daliLeafGrad)"
-              stroke="#14532D"
-              strokeWidth="1.5"
-            />
-            <path d="M115 84.5 Q124 81.5 131 82" stroke="#BBF7D0" strokeWidth="1.1" fill="none" strokeLinecap="round" />
-          </g>
-
-          {/* French Artist Beret */}
-          <g transform={`rotate(${beretTilt.toFixed(1)} 97 86)`}>
-            {/* Beret stem nub */}
-            <path d="M94 69 Q95 62 98 63" stroke="#1E2330" strokeWidth="4" strokeLinecap="round" fill="none" />
-            {/* Main beret puff */}
-            <path
-              d="M66 87 C65 73, 82 66, 100 67 C118 68, 129 77, 125 87 C116 91, 76 92, 66 87 Z"
-              fill="url(#daliBeretGrad)"
-              stroke="#0F172A"
-              strokeWidth="1.8"
-            />
-            {/* Beret rim band */}
-            <path
-              d="M72 88 Q96 93 121 87"
-              stroke="#334155"
-              strokeWidth="3.2"
-              strokeLinecap="round"
-              fill="none"
-            />
-            {/* Soft highlight on beret */}
-            <path
-              d="M78 75 Q94 70 110 73"
-              stroke="rgba(255, 255, 255, 0.16)"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              fill="none"
-            />
+            {/* Inflating sleep bubble */}
+            {isSleeping && (
+              <circle
+                cx="114"
+                cy="222"
+                r="5.2"
+                fill="rgba(186, 230, 253, 0.55)"
+                stroke="rgba(255, 255, 255, 0.85)"
+                strokeWidth="1.1"
+                className={styles.sleepBubble}
+              />
+            )}
           </g>
         </g>
+
+        {/* === PARTICLE & PROP OVERLAYS === */}
+
+        {/* Juggling mini citrus orbs */}
+        {isJuggling && (
+          <g>
+            <circle cx="110" cy="158" r="6.2" fill="#FB923C" stroke="#C2410C" strokeWidth="1.4" className={styles.juggleOrb1} />
+            <circle cx="110" cy="158" r="5.6" fill="#FACC15" stroke="#B45309" strokeWidth="1.4" className={styles.juggleOrb2} />
+            <circle cx="110" cy="158" r="5.8" fill="#4ADE80" stroke="#15803D" strokeWidth="1.4" className={styles.juggleOrb3} />
+          </g>
+        )}
+
+        {/* Musical notes */}
+        {isMusic && (
+          <g>
+            <text x="68" y="168" fontSize="15" fontWeight="700" fill="#F472B6" className={styles.noteFloat1}>♪</text>
+            <text x="142" y="162" fontSize="16" fontWeight="700" fill="#38BDF8" className={styles.noteFloat2}>♫</text>
+            <text x="108" y="144" fontSize="14" fontWeight="700" fill="#FACC15" className={styles.noteFloat3}>♬</text>
+          </g>
+        )}
+
+        {/* Hearts when petted */}
+        {isPetted && (
+          <g transform={`translate(${sceneShiftX}, 0)`}>
+            <text x="76" y="168" fontSize="15" fill="#FB7185" className={styles.heartFloat1}>♥</text>
+            <text x="134" y="162" fontSize="13" fill="#F43F5E" className={styles.heartFloat2}>♥</text>
+            <text x="106" y="152" fontSize="17" fill="#FF4D6D" className={styles.heartFloat3}>♥</text>
+          </g>
+        )}
+
+        {/* Confetti when celebrating */}
+        {isCelebrating && (
+          <g transform={`translate(${sceneShiftX}, 0)`}>
+            <rect x="86" y="164" width="6" height="6" rx="1.5" fill="#FACC15" className={styles.confetti1} />
+            <circle cx="132" cy="166" r="3.8" fill="#38BDF8" className={styles.confetti2} />
+            <rect x="108" y="152" width="6" height="6" rx="1.5" fill="#FB7185" className={styles.confetti3} />
+            <circle cx="95" cy="158" r="3.2" fill="#4ADE80" className={styles.confetti1} />
+            <rect x="124" y="158" width="5.5" height="5.5" rx="1.5" fill="#C084FC" className={styles.confetti2} />
+          </g>
+        )}
+
+        {/* Sparkles when excited or focus cheering */}
+        {(isExcited || isFocus) && (
+          <g transform={`translate(${sceneShiftX}, 0)`}>
+            <path d="M70 166 L72.5 172 L78.5 174.5 L72.5 177 L70 183 L67.5 177 L61.5 174.5 L67.5 172 Z" fill="#FDE047" className={styles.sparkleTwinkle} />
+            <path d="M148 160 L150 165 L155 167 L150 169 L148 174 L146 169 L141 167 L146 165 Z" fill="#FDBA74" className={styles.sparkleTwinkle} />
+          </g>
+        )}
+
+        {/* Dizzy orbiting stars */}
+        {isDizzy && (
+          <g className={styles.dizzyOrbit}>
+            <text x="86" y="154" fontSize="12" fill="#FACC15">✦</text>
+            <text x="126" y="152" fontSize="11" fill="#FDE047">★</text>
+            <text x="106" y="144" fontSize="10" fill="#FB923C">✦</text>
+          </g>
+        )}
+
+        {/* Sleepy zZz */}
+        {isSleeping && (
+          <g>
+            <text x="136" y="170" fontSize="13" fontWeight="800" fill="#94A3B8" className={styles.zzzFloat1}>z</text>
+            <text x="147" y="158" fontSize="17" fontWeight="800" fill="#CBD5E1" className={styles.zzzFloat2}>Z</text>
+          </g>
+        )}
       </g>
-
-      {/* === EMOTION PARTICLE OVERLAYS (unflipped) === */}
-
-      {/* Hearts when petted */}
-      {isPetted && (
-        <g transform={`translate(${sceneShiftX}, 0)`}>
-          <text x="68" y="88" fontSize="14" fill="#FB7185" className={styles.heartFloat1}>♥</text>
-          <text x="122" y="82" fontSize="12" fill="#F43F5E" className={styles.heartFloat2}>♥</text>
-          <text x="96" y="72" fontSize="16" fill="#FF4D6D" className={styles.heartFloat3}>♥</text>
-        </g>
-      )}
-
-      {/* Confetti & Paint Splash when celebrating */}
-      {isCelebrating && (
-        <g transform={`translate(${sceneShiftX}, 0)`}>
-          <rect x="76" y="82" width="6" height="6" rx="1.5" fill="#FACC15" className={styles.confetti1} />
-          <circle cx="122" cy="84" r="3.8" fill="#38BDF8" className={styles.confetti2} />
-          <rect x="98" y="72" width="6" height="6" rx="1.5" fill="#FB7185" className={styles.confetti3} />
-          <circle cx="85" cy="76" r="3.2" fill="#4ADE80" className={styles.confetti1} />
-          <rect x="114" y="76" width="5.5" height="5.5" rx="1.5" fill="#C084FC" className={styles.confetti2} />
-        </g>
-      )}
-
-      {/* Twinkling Sparkles when excited */}
-      {isExcited && (
-        <g transform={`translate(${sceneShiftX}, 0)`}>
-          <path d="M62 84 L64.5 90 L70.5 92.5 L64.5 95 L62 101 L59.5 95 L53.5 92.5 L59.5 90 Z" fill="#FDE047" className={styles.sparkleTwinkle} />
-          <path d="M138 78 L140 83 L145 85 L140 87 L138 92 L136 87 L131 85 L136 83 Z" fill="#FDBA74" className={styles.sparkleTwinkle} />
-        </g>
-      )}
-
-      {/* Orbiting dizzy stars after hard throw landing */}
-      {isDizzy && (
-        <g className={styles.dizzyOrbit}>
-          <text x="76" y="72" fontSize="12" fill="#FACC15">✦</text>
-          <text x="116" y="70" fontSize="11" fill="#FDE047">★</text>
-          <text x="96" y="62" fontSize="10" fill="#FB923C">✦</text>
-        </g>
-      )}
-
-      {/* Sleepy zZz when bored */}
-      {isBored && (
-        <g transform={`translate(${sceneShiftX}, 0)`}>
-          <text x="126" y="88" fontSize="13" fontWeight="800" fill="#94A3B8" className={styles.zzzFloat1}>z</text>
-          <text x="136" y="78" fontSize="16" fontWeight="800" fill="#CBD5E1" className={styles.zzzFloat2}>Z</text>
-        </g>
-      )}
     </svg>
   );
 };

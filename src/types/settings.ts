@@ -1,4 +1,5 @@
 import { DEFAULT_FINANCE_SETTINGS, FinanceSettings } from './finance';
+import type { MascotOutfit } from '../features/mascot/mascotEngine';
 
 export type ThemeMode =
   | 'system'
@@ -127,6 +128,8 @@ export interface AppSettings {
   mascot_enabled?: boolean;
   mascot_roam?: boolean;
   mascot_bubbles?: boolean;
+  mascot_scale?: number; // 0.55 - 1.15
+  mascot_outfit?: MascotOutfit;
 
   // Faz 2–6 Ayarları
   global_capture_shortcut: string;
@@ -167,6 +170,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   mascot_enabled: true,
   mascot_roam: true,
   mascot_bubbles: true,
+  mascot_scale: 0.85,
+  mascot_outfit: 'artist',
 
   global_capture_shortcut: 'Ctrl+Space',
   sidebar_collapsed: false,

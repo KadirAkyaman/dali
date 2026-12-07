@@ -5,6 +5,7 @@ import { FocusMode, FocusSession } from '../../types/focus';
 import { Task } from '../../types/task';
 import { localFocusRepository } from '../../repositories/localFocusRepository';
 import { NotificationService } from '../../services/notificationService';
+import { notifyMascot } from '../../services/mascotBridge';
 import { ambientSound } from '../../services/ambientSoundService';
 import { useTasks } from './TaskProvider';
 
@@ -110,6 +111,7 @@ export const FocusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       startedAtRef.current = null;
 
       if (mode === 'focus') {
+        void notifyMascot('task_completed');
         await NotificationService.sendNotification(
           'Dali Odak Sayacı',
           `Tebrikler! ${durationMinutes} dakikalık odak seansını tamamladın.`
@@ -134,6 +136,9 @@ export const FocusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!isRunning) return;
     if (!startedAtRef.current) {
       startedAtRef.current = new Date().toISOString();
+      if (mode === 'focus') {
+        void notifyMascot('focus_started');
+      }
     }
     const deadlineMs = Date.now() + timeLeft * 1000;
 
@@ -212,6 +217,9 @@ export const FocusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     if (!startedAtRef.current) {
       startedAtRef.current = new Date().toISOString();
+      if (mode === 'focus') {
+        void notifyMascot('focus_started');
+      }
     }
     setIsRunning(true);
   }, [durationMinutes, timeLeft]);

@@ -7,9 +7,9 @@ use tauri::{
 };
 
 pub const MASCOT_WINDOW_LABEL: &str = "mascot";
-pub const MASCOT_LOGICAL_WIDTH: f64 = 200.0;
-pub const MASCOT_LOGICAL_HEIGHT: f64 = 200.0;
-const MASCOT_FOOT_OFFSET: f64 = 18.0;
+pub const MASCOT_LOGICAL_WIDTH: f64 = 220.0;
+pub const MASCOT_LOGICAL_HEIGHT: f64 = 270.0;
+const MASCOT_FOOT_OFFSET: f64 = 24.0;
 const MAX_THROW_SPEED: f64 = 1750.0;
 
 static MASCOT_CREATING: AtomicBool = AtomicBool::new(false);
@@ -318,7 +318,7 @@ pub async fn start_mascot_drag(app: AppHandle) -> Result<MascotDragResult, Strin
             let min_px = wl - (24.0 * scale).round() as i32;
             let max_px = (wr - (MASCOT_LOGICAL_WIDTH * scale).round() as i32 + (24.0 * scale).round() as i32).max(min_px);
             let min_py = wt - (20.0 * scale).round() as i32;
-            let floor_py = (wb as f64 - (MASCOT_LOGICAL_WIDTH - MASCOT_FOOT_OFFSET) * scale).round() as i32;
+            let floor_py = (wb as f64 - (MASCOT_LOGICAL_HEIGHT - MASCOT_FOOT_OFFSET) * scale).round() as i32;
             let max_py = floor_py.max(min_py);
 
             let mut moved = false;
@@ -519,10 +519,14 @@ pub async fn emit_mascot_config(
     app: AppHandle,
     roam: bool,
     bubbles: bool,
+    scale: Option<f64>,
+    outfit: Option<String>,
 ) -> Result<(), String> {
     let data = serde_json::json!({
         "roam": roam,
         "bubbles": bubbles,
+        "scale": scale.unwrap_or(0.85),
+        "outfit": outfit.unwrap_or_else(|| "artist".to_string()),
     });
     let _ = app.emit_to(MASCOT_WINDOW_LABEL, "dali://mascot-config", data);
     Ok(())

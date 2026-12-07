@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
-  computeEyeOffset,
+  AutonomousActivity,
+  clampMascotScale,
   getFloorY,
-  MASCOT_WINDOW_SIZE,
+  isPointInMascotHitbox,
+  MASCOT_WINDOW_WIDTH,
+  MascotOutfit,
   MascotPhysicsState,
+  pickNextActivity,
   pickNextRoamTarget,
   stepMascotPhysics,
   WorkAreaBounds,
@@ -42,17 +46,26 @@ interface MascotEventPayload {
 interface MascotConfigPayload {
   roam: boolean;
   bubbles: boolean;
+  scale?: number;
+  outfit?: MascotOutfit;
 }
 
-const BORED_IDLE_MS = 35_000;
-const PAINT_IDLE_MS = 55_000;
+interface ClimbSession {
+  targetY: number;
+  phase: 'ascending' | 'summit' | 'descending';
+  summitUntil: number;
+  slipAtY: number | null; // occasional natural clumsy slip!
+}
+
+const SLEEP_IDLE_MS = 55_000;
+const PAINT_IDLE_MS = 38_000;
 
 const pick = <T,>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
 
 const PET_LINES = [
   'Hehe, gıdıklandım! 🧡',
   'Oh mis gibi sevildim ♥',
-  'Bıyıklarıma dikkat hehe',
+  'Bıyıklarımın ucuna dikkat hehe',
   'Çok tatlısın ya! 🍊',
   'Mırıldanıyorum... ♥',
 ];
@@ -79,7 +92,7 @@ const CELEBRATE_LINES = [
 
 const THROW_LINES = [
   'Vuuuuhuuu! 🍊',
-  'Berem düşmesin!!',
+  'Şapkam düşmesin!!',
   'Uçuyoruuuum! ✨',
   'Weeeee! 🎈',
 ];
@@ -87,29 +100,60 @@ const THROW_LINES = [
 const DIZZY_LINES = [
   'Başım döndüüü... 💫',
   'Yıldızlar görüyorum...',
-  'Vay be ne fırlattın! 💫',
+  'Sert iniş oldu! 💫',
 ];
 
 const PAINT_LINES = [
   'Sürreal bir şaheser çiziyorum 🎨',
   'Eriyen saat mi çizsem acaba? 🖌️',
   'İlham geldi! Tuval hazır ✨',
-  'Küçük bir sanat molası 🎨',
 ];
+
+const CLIMB_LINES = [
+  'Zirveye tırmanıyorum! ⛏️ (İpimi kesme sakın!)',
+  'Kazma kürek hazır, yukarı çıkıyorum! ⛏️',
+  'Tırmanış başlasın! 🧗',
+];
+
+const ROPE_CUT_LINES = [
+  'EYVAH! İpimi kestiiin!! 😱',
+  'AAAAAH! Düşüyoruuuum!! ✂️',
+  'Hain makas!! Berem uçtu! 😱',
+];
+
+const CLUMSY_SLIP_LINES = [
+  'Ayy kazmam kaydı!! 😱',
+  'Tutunamadım! Aaaah! ⛏️',
+];
+
+const COFFEE_LINES = ['Bi kahve molası ☕', 'Mis gibi espresso zamanı ☕', 'Enerji topluyorum ☕'];
+const MUSIC_LINES = ['Ritim tutuyorum 🎵', 'Kulaklıklar takıldı, dans! 🎧', 'Süper melodi! 🎶'];
+const READING_LINES = ['Günün planına bakıyorum 📖', 'Notları gözden geçiriyorum 📖', 'Çok ilginçmiş! 📚'];
+const JUGGLE_LINES = ['Bak şuna! 🍊✨', 'Mini mandalina şovu! 🤹', 'Düşürmeden tutuyorum! ✨'];
+const SLEEP_LINES = ['Kısa bir şekerleme... 😴', 'Zzz... tatlı rüyalar 😴'];
+const PRIVACY_LINES = ['Şifrene bakmıyorum, söz! 🙈', 'Gözlerimi sımsıkı kapattım! 🙈'];
+const FOCUS_LINES = ['Odak zamanı! Sessizce destekliyorum 🎯', 'Pomodoro başladı, tam gaz! 🔥'];
 
 export const MascotWindow: React.FC = () => {
   const [mood, setMood] = useState<MascotMood>('idle');
-  const [eyeOffset, setEyeOffset] = useState({ dx: 0, dy: 0 });
   const [facing, setFacing] = useState<1 | -1>(1);
   const [squash, setSquash] = useState({ sx: 1, sy: 1 });
   const [tiltDeg, setTiltDeg] = useState(0);
   const [isBlinking, setIsBlinking] = useState(false);
   const [isAirborne, setIsAirborne] = useState(false);
   const [artworkIndex, setArtworkIndex] = useState(0);
+  const [scale, setScale] = useState(0.85);
+  const [outfit, setOutfit] = useState<MascotOutfit>('artist');
+  const [ropeSnapped, setRopeSnapped] = useState(false);
   const [bubble, setBubble] = useState<string | null>('Merhaba! Ben Dali 🍊');
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const configRef = useRef<MascotConfigPayload>({ roam: true, bubbles: true });
+  const configRef = useRef<{ roam: boolean; bubbles: boolean; scale: number; outfit: MascotOutfit }>({
+    roam: true,
+    bubbles: true,
+    scale: 0.85,
+    outfit: 'artist',
+  });
   const boundsRef = useRef<WorkAreaBounds>({
     workLeft: 0,
     workTop: 0,
@@ -118,15 +162,13 @@ export const MascotWindow: React.FC = () => {
   });
   const physRef = useRef<MascotPhysicsState>({
     x: 1650,
-    y: 858,
+    y: 794,
     vx: 0,
     vy: 0,
     grounded: true,
     facing: 1,
   });
   const cursorRef = useRef({ x: 960, y: 540, idleMs: 0 });
-  const eyeRef = useRef({ dx: 0, dy: 0 });
-  const committedEyeRef = useRef({ dx: 0, dy: 0 });
   const squashRef = useRef({ sx: 1, sy: 1 });
   const committedSquashRef = useRef({ sx: 1, sy: 1 });
   const tiltRef = useRef(0);
@@ -135,10 +177,14 @@ export const MascotWindow: React.FC = () => {
   const airborneRef = useRef(false);
   const moodRef = useRef<MascotMood>('idle');
   const moodLockUntilRef = useRef<number>(0);
-  const manualPaintUntilRef = useRef<number>(0);
-  const wasIdlePaintingRef = useRef(false);
+  const privacyActiveRef = useRef(false);
+  const manualActivityUntilRef = useRef<number>(0);
+  const wasIdleActivityRef = useRef(false);
+  const lastActivityRef = useRef<AutonomousActivity | null>(null);
+  const nextActivityAtRef = useRef<number>(Date.now() + 7000);
   const roamTargetRef = useRef<number | null>(null);
-  const nextRoamAtRef = useRef<number>(Date.now() + 5500);
+  const postStrollActivityRef = useRef<AutonomousActivity | null>(null);
+  const climbRef = useRef<ClimbSession | null>(null);
   const lastSentPosRef = useRef({ x: -9999, y: -9999 });
   const posInFlightRef = useRef(false);
   const queuedPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -148,9 +194,8 @@ export const MascotWindow: React.FC = () => {
 
   // Hover rub petting refs
   const hoverPetRef = useRef({ lastX: 0, lastY: 0, distance: 0, windowStart: 0, cooldownUntil: 0 });
-
-  // Bubble timeout ref
   const bubbleTimerRef = useRef<number | null>(null);
+  const ropeSnapTimerRef = useRef<number | null>(null);
 
   const setMoodSync = useCallback((next: MascotMood) => {
     if (moodRef.current === next) return;
@@ -228,41 +273,134 @@ export const MascotWindow: React.FC = () => {
     }
   }, []);
 
-  const triggerJump = useCallback((text = 'Hoop! 🍊') => {
-    setMenuOpen(false);
-    manualPaintUntilRef.current = 0;
-    wasIdlePaintingRef.current = false;
-    roamTargetRef.current = null;
-    physRef.current.grounded = false;
-    physRef.current.vy = -790;
-    physRef.current.vx = (Math.random() - 0.5) * 340;
-    squashRef.current = { sx: 0.84, sy: 1.22 };
-    moodLockUntilRef.current = 0;
-    setMoodSync('falling');
-    setAirborneSync(true);
-    showBubble(text, 2200);
-  }, [setAirborneSync, setMoodSync, showBubble]);
+  const cancelClimbAndFall = useCallback(
+    (cutByUser: boolean) => {
+      if (!climbRef.current && moodRef.current !== 'climbing') return;
+      climbRef.current = null;
+      manualActivityUntilRef.current = 0;
+      moodLockUntilRef.current = 0;
 
-  const triggerManualPaint = useCallback(() => {
-    setMenuOpen(false);
-    roamTargetRef.current = null;
-    physRef.current.vx = 0;
-    physRef.current.vy = 0;
-    const floorY = getFloorY(boundsRef.current);
-    physRef.current.y = floorY;
-    physRef.current.grounded = true;
-    pushWindowPosition(physRef.current.x, floorY);
-    setArtworkIndex((prev) => (prev + 1) % 4);
-    manualPaintUntilRef.current = Date.now() + 20_000;
-    moodLockUntilRef.current = manualPaintUntilRef.current;
-    setMoodSync('painting');
-    setAirborneSync(false);
-    showBubble(pick(PAINT_LINES), 4200);
-  }, [pushWindowPosition, setAirborneSync, setMoodSync, showBubble]);
+      if (cutByUser) {
+        setRopeSnapped(true);
+        if (ropeSnapTimerRef.current) window.clearTimeout(ropeSnapTimerRef.current);
+        ropeSnapTimerRef.current = window.setTimeout(() => {
+          setRopeSnapped(false);
+          ropeSnapTimerRef.current = null;
+        }, 320);
+      }
+
+      physRef.current.grounded = false;
+      physRef.current.vx = (Math.random() - 0.5) * 280;
+      physRef.current.vy = cutByUser ? 140 : 60;
+      squashRef.current = { sx: 0.88, sy: 1.15 };
+      setMoodSync('falling');
+      setAirborneSync(true);
+      showBubble(cutByUser ? pick(ROPE_CUT_LINES) : pick(CLUMSY_SLIP_LINES), 2800);
+    },
+    [setAirborneSync, setMoodSync, showBubble]
+  );
+
+  const startClimbing = useCallback(
+    (manual = false) => {
+      setMenuOpen(false);
+      roamTargetRef.current = null;
+      postStrollActivityRef.current = null;
+      wasIdleActivityRef.current = false;
+      setRopeSnapped(false);
+
+      const bounds = boundsRef.current;
+      const floorY = getFloorY(bounds);
+      const climbHeight = Math.max(220, Math.min(480, (floorY - bounds.workTop) * 0.68));
+      const targetY = Math.max(bounds.workTop + 26, floorY - climbHeight);
+
+      // ~35% chance to clumsily slip partway up on autonomous climbs!
+      const willSlip = !manual && Math.random() < 0.35;
+      const slipAtY = willSlip ? floorY - climbHeight * (0.45 + Math.random() * 0.38) : null;
+
+      climbRef.current = {
+        targetY,
+        phase: 'ascending',
+        summitUntil: 0,
+        slipAtY,
+      };
+      physRef.current.vx = 0;
+      physRef.current.vy = 0;
+      physRef.current.grounded = false;
+      manualActivityUntilRef.current = Date.now() + 26_000;
+      moodLockUntilRef.current = manualActivityUntilRef.current;
+      lastActivityRef.current = 'climbing';
+      setMoodSync('climbing');
+      setAirborneSync(true);
+      showBubble(pick(CLIMB_LINES), 3800);
+    },
+    [setAirborneSync, setMoodSync, showBubble]
+  );
+
+  const startGroundedActivity = useCallback(
+    (activity: Exclude<AutonomousActivity, 'stroll' | 'climbing'>, durationMs = 11_000) => {
+      setMenuOpen(false);
+      climbRef.current = null;
+      roamTargetRef.current = null;
+      const floorY = getFloorY(boundsRef.current);
+      physRef.current.vx = 0;
+      physRef.current.vy = 0;
+      physRef.current.y = floorY;
+      physRef.current.grounded = true;
+      pushWindowPosition(physRef.current.x, floorY);
+
+      lastActivityRef.current = activity;
+      manualActivityUntilRef.current = Date.now() + durationMs;
+      moodLockUntilRef.current = manualActivityUntilRef.current;
+      setAirborneSync(false);
+
+      if (activity === 'painting') {
+        setArtworkIndex((prev) => (prev + 1) % 4);
+        setMoodSync('painting');
+        showBubble(pick(PAINT_LINES), 4000);
+      } else if (activity === 'coffee') {
+        setMoodSync('coffee');
+        showBubble(pick(COFFEE_LINES), 3400);
+      } else if (activity === 'music') {
+        setMoodSync('music');
+        showBubble(pick(MUSIC_LINES), 3400);
+      } else if (activity === 'reading') {
+        setMoodSync('reading');
+        showBubble(pick(READING_LINES), 3400);
+      } else if (activity === 'juggling') {
+        setMoodSync('juggling');
+        showBubble(pick(JUGGLE_LINES), 3400);
+      }
+    },
+    [pushWindowPosition, setAirborneSync, setMoodSync, showBubble]
+  );
+
+  const triggerJump = useCallback(
+    (text = 'Hoop! 🍊') => {
+      setMenuOpen(false);
+      climbRef.current = null;
+      manualActivityUntilRef.current = 0;
+      wasIdleActivityRef.current = false;
+      roamTargetRef.current = null;
+      physRef.current.grounded = false;
+      physRef.current.vy = -790;
+      physRef.current.vx = (Math.random() - 0.5) * 340;
+      squashRef.current = { sx: 0.84, sy: 1.22 };
+      moodLockUntilRef.current = 0;
+      setMoodSync('falling');
+      setAirborneSync(true);
+      showBubble(text, 2200);
+    },
+    [setAirborneSync, setMoodSync, showBubble]
+  );
 
   const triggerPet = useCallback(() => {
-    manualPaintUntilRef.current = 0;
-    wasIdlePaintingRef.current = false;
+    if (privacyActiveRef.current) {
+      showBubble('Şifrene bakmıyorum, söz! 🙈', 2200);
+      return;
+    }
+    climbRef.current = null;
+    manualActivityUntilRef.current = 0;
+    wasIdleActivityRef.current = false;
     roamTargetRef.current = null;
     squashRef.current = { sx: 1.16, sy: 0.86 };
     moodLockUntilRef.current = Date.now() + 2400;
@@ -272,11 +410,12 @@ export const MascotWindow: React.FC = () => {
 
   const resetToTaskbar = useCallback(() => {
     setMenuOpen(false);
-    manualPaintUntilRef.current = 0;
-    wasIdlePaintingRef.current = false;
+    climbRef.current = null;
+    manualActivityUntilRef.current = 0;
+    wasIdleActivityRef.current = false;
     roamTargetRef.current = null;
     const bounds = boundsRef.current;
-    const targetX = Math.max(bounds.workLeft + 24, bounds.workRight - MASCOT_WINDOW_SIZE - 42);
+    const targetX = Math.max(bounds.workLeft + 24, bounds.workRight - MASCOT_WINDOW_WIDTH - 42);
     const targetY = getFloorY(bounds);
     physRef.current = {
       x: targetX,
@@ -362,32 +501,103 @@ export const MascotWindow: React.FC = () => {
       const { type } = event.payload || {};
       if (!type) return;
 
+      if (type === 'password_focus') {
+        privacyActiveRef.current = true;
+        climbRef.current = null;
+        roamTargetRef.current = null;
+        const floorY = getFloorY(boundsRef.current);
+        if (!physRef.current.grounded) {
+          physRef.current.y = floorY;
+          physRef.current.grounded = true;
+          physRef.current.vx = 0;
+          physRef.current.vy = 0;
+          pushWindowPosition(physRef.current.x, floorY);
+        }
+        manualActivityUntilRef.current = Date.now() + 45_000;
+        moodLockUntilRef.current = manualActivityUntilRef.current;
+        setAirborneSync(false);
+        setMoodSync('privacy');
+        showBubble(pick(PRIVACY_LINES), 3400);
+        return;
+      }
+
+      if (type === 'password_blur') {
+        if (privacyActiveRef.current) {
+          privacyActiveRef.current = false;
+          manualActivityUntilRef.current = 0;
+          moodLockUntilRef.current = Date.now() + 1400;
+          setMoodSync('idle');
+          showBubble('Tamamdır, bakmadım bile! 🔒', 2000);
+        }
+        return;
+      }
+
+      // If privacy is active, don't interrupt hiding eyes unless explicit test button
+      if (privacyActiveRef.current && !type.startsWith('test_')) {
+        return;
+      }
+      privacyActiveRef.current = false;
+
       if (type === 'task_creating' || type === 'test_excited') {
-        manualPaintUntilRef.current = 0;
-        wasIdlePaintingRef.current = false;
+        climbRef.current = null;
+        manualActivityUntilRef.current = 0;
+        wasIdleActivityRef.current = false;
         roamTargetRef.current = null;
         squashRef.current = { sx: 0.9, sy: 1.14 };
         moodLockUntilRef.current = Date.now() + 3600;
         setMoodSync('excited');
         showBubble(pick(EXCITED_CREATE_LINES), 3400);
       } else if (type === 'task_created') {
-        manualPaintUntilRef.current = 0;
-        wasIdlePaintingRef.current = false;
+        climbRef.current = null;
+        manualActivityUntilRef.current = 0;
+        wasIdleActivityRef.current = false;
         roamTargetRef.current = null;
         squashRef.current = { sx: 0.88, sy: 1.16 };
         moodLockUntilRef.current = Date.now() + 2800;
         setMoodSync('excited');
         showBubble(pick(CREATED_LINES), 2800);
       } else if (type === 'task_completed' || type === 'test_celebrate') {
-        manualPaintUntilRef.current = 0;
-        wasIdlePaintingRef.current = false;
+        climbRef.current = null;
+        manualActivityUntilRef.current = 0;
+        wasIdleActivityRef.current = false;
         roamTargetRef.current = null;
         squashRef.current = { sx: 0.86, sy: 1.18 };
         moodLockUntilRef.current = Date.now() + 4200;
         setMoodSync('celebrating');
         showBubble(pick(CELEBRATE_LINES), 4000);
+      } else if (type === 'focus_started' || type === 'test_focus') {
+        climbRef.current = null;
+        manualActivityUntilRef.current = 0;
+        roamTargetRef.current = null;
+        squashRef.current = { sx: 0.9, sy: 1.14 };
+        moodLockUntilRef.current = Date.now() + 5000;
+        setMoodSync('focus_cheer');
+        showBubble(pick(FOCUS_LINES), 4200);
       } else if (type === 'test_paint') {
-        triggerManualPaint();
+        startGroundedActivity('painting', 18_000);
+      } else if (type === 'test_climb') {
+        startClimbing(true);
+      } else if (type === 'test_coffee') {
+        startGroundedActivity('coffee', 10_000);
+      } else if (type === 'test_music') {
+        startGroundedActivity('music', 10_000);
+      } else if (type === 'test_reading') {
+        startGroundedActivity('reading', 10_000);
+      } else if (type === 'test_juggling') {
+        startGroundedActivity('juggling', 9_000);
+      } else if (type === 'test_sleep') {
+        climbRef.current = null;
+        manualActivityUntilRef.current = Date.now() + 10_000;
+        moodLockUntilRef.current = manualActivityUntilRef.current;
+        setMoodSync('sleeping');
+        showBubble(pick(SLEEP_LINES), 3400);
+      } else if (type === 'test_privacy') {
+        privacyActiveRef.current = false;
+        climbRef.current = null;
+        manualActivityUntilRef.current = Date.now() + 4500;
+        moodLockUntilRef.current = manualActivityUntilRef.current;
+        setMoodSync('privacy');
+        showBubble(pick(PRIVACY_LINES), 3800);
       } else if (type === 'test_jump') {
         triggerJump('Hoop! Zıpladım! 🍊');
       } else if (type === 'reset_position') {
@@ -399,10 +609,16 @@ export const MascotWindow: React.FC = () => {
 
     void listen<MascotConfigPayload>('dali://mascot-config', (event) => {
       if (event.payload) {
+        const nextScale = clampMascotScale(event.payload.scale ?? configRef.current.scale);
+        const nextOutfit = (event.payload.outfit ?? configRef.current.outfit) as MascotOutfit;
         configRef.current = {
           roam: Boolean(event.payload.roam),
           bubbles: Boolean(event.payload.bubbles),
+          scale: nextScale,
+          outfit: nextOutfit,
         };
+        setScale(nextScale);
+        setOutfit(nextOutfit);
         if (!configRef.current.bubbles) {
           setBubble(null);
         }
@@ -417,6 +633,7 @@ export const MascotWindow: React.FC = () => {
 
     void listen('dali://mascot-drag-start', () => {
       if (isDraggingRef.current) {
+        climbRef.current = null;
         setMoodSync('grabbed');
         setAirborneSync(true);
       }
@@ -429,9 +646,18 @@ export const MascotWindow: React.FC = () => {
       unlistenConfig?.();
       unlistenDragStart?.();
     };
-  }, [resetToTaskbar, setAirborneSync, setMoodSync, showBubble, triggerJump, triggerManualPaint]);
+  }, [
+    pushWindowPosition,
+    resetToTaskbar,
+    setAirborneSync,
+    setMoodSync,
+    showBubble,
+    startClimbing,
+    startGroundedActivity,
+    triggerJump,
+  ]);
 
-  // 25Hz Win32 cursor / workArea / idle polling + click-through hit testing
+  // 25Hz Win32 cursor / workArea / idle polling + scale-aware click-through hit testing
   useEffect(() => {
     if (!isTauri()) return;
     let alive = true;
@@ -467,21 +693,16 @@ export const MascotWindow: React.FC = () => {
         }
 
         if (isDraggingRef.current) {
-          // Keep physRef synced with live native drag window position for eye tracking
           physRef.current.x = env.win_x;
           physRef.current.y = env.win_y;
           setClickThrough(false);
         } else if (menuOpenRef.current) {
           setClickThrough(false);
         } else {
-          // Click-through everywhere except mascot body (+ easel when painting)
           const relX = env.cursor_x - physRef.current.x;
           const relY = env.cursor_y - physRef.current.y;
-          const painting = moodRef.current === 'painting';
-          const minHitX = painting ? 12 : 40;
-          const maxHitX = painting ? 194 : 162;
-          const insideBody = relX >= minHitX && relX <= maxHitX && relY >= 64 && relY <= 198;
-          setClickThrough(!insideBody);
+          const inside = isPointInMascotHitbox(relX, relY, configRef.current.scale, moodRef.current);
+          setClickThrough(!inside);
         }
       } catch {
         // ignore transient IPC error
@@ -493,7 +714,7 @@ export const MascotWindow: React.FC = () => {
     void pollEnv();
     const timer = window.setInterval(() => {
       void pollEnv();
-    }, 40);
+    }, 36);
 
     return () => {
       alive = false;
@@ -501,7 +722,7 @@ export const MascotWindow: React.FC = () => {
     };
   }, [pushWindowPosition, setClickThrough]);
 
-  // 60fps Animation, Eye-Tracking, Physics & Idle State Machine Loop (never restarts on facing flip!)
+  // 60fps Animation, Climbing, Physics & Purposeful Behavior Director Loop
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -512,32 +733,59 @@ export const MascotWindow: React.FC = () => {
       const wallNow = Date.now();
       const phys = physRef.current;
       const bounds = boundsRef.current;
+      const floorY = getFloorY(bounds);
 
-      // 1. Eye tracking toward global Windows cursor
-      const sceneShift = moodRef.current === 'painting' ? -24 : 0;
-      const eyeAnchorX = phys.x + 100 + sceneShift;
-      const eyeAnchorY = phys.y + 130;
-      const targetEye = computeEyeOffset(
-        eyeAnchorX,
-        eyeAnchorY,
-        cursorRef.current.x,
-        cursorRef.current.y,
-        4.2
-      );
-      const eyeLerp = Math.min(1, dt * 14);
-      eyeRef.current.dx += (targetEye.dx - eyeRef.current.dx) * eyeLerp;
-      eyeRef.current.dy += (targetEye.dy - eyeRef.current.dy) * eyeLerp;
-
-      // 2. Squash & stretch spring return
+      // Squash & stretch spring return
       const sqLerp = Math.min(1, dt * 11);
       squashRef.current.sx += (1 - squashRef.current.sx) * sqLerp;
       squashRef.current.sy += (1 - squashRef.current.sy) * sqLerp;
 
-      // 3. Physics / Roaming / Idle behavior when not dragging
       if (isDraggingRef.current) {
-        // Smoothly return tilt to gentle zero during native drag so character never shakes
         tiltRef.current *= Math.pow(0.84, dt * 60);
+      } else if (climbRef.current) {
+        // === ACTIVE ROPE CLIMBING SIMULATION ===
+        const climb = climbRef.current;
+        tiltRef.current *= Math.pow(0.85, dt * 60);
+        setMoodSync('climbing');
+        setAirborneSync(true);
+
+        if (climb.phase === 'ascending') {
+          phys.y -= 62 * dt;
+          pushWindowPosition(phys.x, phys.y);
+
+          if (climb.slipAtY !== null && phys.y <= climb.slipAtY) {
+            cancelClimbAndFall(false);
+          } else if (phys.y <= climb.targetY) {
+            phys.y = climb.targetY;
+            pushWindowPosition(phys.x, phys.y);
+            climb.phase = 'summit';
+            climb.summitUntil = wallNow + 2600;
+            showBubble('Zirveye ulaştım! 🏔️ (İpi kesme!)', 2400);
+          }
+        } else if (climb.phase === 'summit') {
+          if (wallNow >= climb.summitUntil) {
+            climb.phase = 'descending';
+            showBubble('İnişe geçiyorum 🧗', 1800);
+          }
+        } else {
+          phys.y += 88 * dt;
+          if (phys.y >= floorY) {
+            phys.y = floorY;
+            phys.grounded = true;
+            climbRef.current = null;
+            manualActivityUntilRef.current = 0;
+            moodLockUntilRef.current = 0;
+            squashRef.current = { sx: 1.16, sy: 0.86 };
+            setAirborneSync(false);
+            setMoodSync('idle');
+            nextActivityAtRef.current = wallNow + 7000 + Math.random() * 6000;
+            pushWindowPosition(phys.x, floorY);
+          } else {
+            pushWindowPosition(phys.x, phys.y);
+          }
+        }
       } else if (!phys.grounded || Math.abs(phys.vx) > 8 || Math.abs(phys.vy) > 8) {
+        // === GRAVITY / BOUNCE PHYSICS ===
         const step = stepMascotPhysics(phys, bounds, dt);
         physRef.current = step.state;
         pushWindowPosition(step.state.x, step.state.y);
@@ -548,7 +796,7 @@ export const MascotWindow: React.FC = () => {
             sx: step.bouncedFloor ? 1 + impact * 0.34 : 1 - impact * 0.22,
             sy: step.bouncedFloor ? 1 - impact * 0.28 : 1 + impact * 0.22,
           };
-          if (step.bouncedFloor && impact > 0.62) {
+          if (step.bouncedFloor && impact > 0.52) {
             moodLockUntilRef.current = wallNow + 2200;
             setMoodSync('dizzy');
             showBubble(pick(DIZZY_LINES), 2200);
@@ -567,99 +815,107 @@ export const MascotWindow: React.FC = () => {
           tiltRef.current *= Math.pow(0.8, dt * 60);
           if (moodRef.current === 'falling' && wallNow >= moodLockUntilRef.current) {
             setMoodSync('idle');
+            nextActivityAtRef.current = wallNow + 5500 + Math.random() * 5000;
           }
         }
 
         setFacingSync(step.state.facing);
       } else {
-        // Grounded and settled
+        // === GROUNDED PURPOSEFUL BEHAVIOR DIRECTOR ===
         setAirborneSync(false);
         tiltRef.current *= Math.pow(0.82, dt * 60);
 
-        // Keep anchored to taskbar floor if monitor workArea changed
-        const floorY = getFloorY(bounds);
         if (Math.abs(phys.y - floorY) > 1.5) {
           phys.y = floorY;
           pushWindowPosition(phys.x, floorY);
         }
 
         const locked = wallNow < moodLockUntilRef.current;
-        const manualPaintActive = wallNow < manualPaintUntilRef.current;
+        const manualActive = wallNow < manualActivityUntilRef.current;
 
-        if (manualPaintActive) {
-          setMoodSync('painting');
-        } else if (!locked) {
+        if (privacyActiveRef.current) {
+          setMoodSync('privacy');
+        } else if (!manualActive && !locked) {
           const idleMs = cursorRef.current.idleMs;
 
-          if (idleMs >= PAINT_IDLE_MS && !menuOpenRef.current) {
-            if (moodRef.current !== 'painting') {
+          if (idleMs >= SLEEP_IDLE_MS && !menuOpenRef.current) {
+            if (moodRef.current !== 'sleeping') {
               roamTargetRef.current = null;
-              wasIdlePaintingRef.current = true;
+              wasIdleActivityRef.current = true;
+              setMoodSync('sleeping');
+              showBubble(pick(SLEEP_LINES), 3800);
+            }
+          } else if (idleMs >= PAINT_IDLE_MS && !menuOpenRef.current) {
+            if (moodRef.current !== 'painting' && moodRef.current !== 'sleeping') {
+              roamTargetRef.current = null;
+              wasIdleActivityRef.current = true;
               setArtworkIndex((prev) => (prev + 1) % 4);
               setMoodSync('painting');
-              showBubble(pick(PAINT_LINES), 4200);
-            }
-          } else if (idleMs >= BORED_IDLE_MS && !menuOpenRef.current) {
-            if (moodRef.current !== 'bored') {
-              roamTargetRef.current = null;
-              setMoodSync('bored');
-              showBubble('Biraz sıkıldım sanki... 🥱', 3400);
+              showBubble(pick(PAINT_LINES), 4000);
             }
           } else {
             // User is active!
-            if (wasIdlePaintingRef.current && idleMs < 2500) {
-              wasIdlePaintingRef.current = false;
+            if (wasIdleActivityRef.current && idleMs < 2500) {
+              wasIdleActivityRef.current = false;
               setMoodSync('idle');
-              showBubble('Geri döndün! Neler yapıyoruz? 🍊', 2600);
-              nextRoamAtRef.current = wallNow + 5000;
-            } else if (
-              moodRef.current === 'bored' ||
-              moodRef.current === 'painting' ||
-              moodRef.current === 'dizzy' ||
-              moodRef.current === 'petted' ||
-              moodRef.current === 'excited' ||
-              moodRef.current === 'celebrating'
-            ) {
+              showBubble('Geri döndün! Neler yapıyoruz? 🍊', 2400);
+              nextActivityAtRef.current = wallNow + 6500;
+            } else if (moodRef.current !== 'idle' && moodRef.current !== 'walking') {
+              // Timed activity just finished cleanly
               setMoodSync('idle');
-              nextRoamAtRef.current = wallNow + 3500;
+              nextActivityAtRef.current = wallNow + 5500 + Math.random() * 6500;
             }
 
-            // Taskbar Roaming
-            if (configRef.current.roam && !menuOpenRef.current) {
-              if (roamTargetRef.current !== null) {
-                const dx = roamTargetRef.current - phys.x;
-                if (Math.abs(dx) <= 3) {
-                  phys.x = roamTargetRef.current;
-                  roamTargetRef.current = null;
-                  nextRoamAtRef.current = wallNow + 4800 + Math.random() * 6800;
-                  setMoodSync('idle');
-                  pushWindowPosition(phys.x, floorY);
+            // Walking to a purposeful spot for an activity
+            if (roamTargetRef.current !== null && !menuOpenRef.current) {
+              const dx = roamTargetRef.current - phys.x;
+              if (Math.abs(dx) <= 3) {
+                phys.x = roamTargetRef.current;
+                roamTargetRef.current = null;
+                pushWindowPosition(phys.x, floorY);
+
+                const followUp = postStrollActivityRef.current;
+                postStrollActivityRef.current = null;
+                if (followUp && followUp !== 'stroll') {
+                  if (followUp === 'climbing') {
+                    startClimbing(false);
+                  } else {
+                    startGroundedActivity(followUp, 9500 + Math.random() * 3500);
+                  }
                 } else {
-                  const speed = 72;
-                  const dir: 1 | -1 = dx > 0 ? 1 : -1;
-                  phys.x += dir * Math.min(Math.abs(dx), speed * dt);
-                  phys.facing = dir;
-                  setFacingSync(dir);
-                  setMoodSync('walking');
-                  pushWindowPosition(phys.x, floorY);
+                  setMoodSync('idle');
+                  nextActivityAtRef.current = wallNow + 5500 + Math.random() * 5000;
                 }
-              } else if (wallNow >= nextRoamAtRef.current) {
+              } else {
+                const speed = 78;
+                const dir: 1 | -1 = dx > 0 ? 1 : -1;
+                phys.x += dir * Math.min(Math.abs(dx), speed * dt);
+                phys.facing = dir;
+                setFacingSync(dir);
+                setMoodSync('walking');
+                pushWindowPosition(phys.x, floorY);
+              }
+            } else if (!menuOpenRef.current && wallNow >= nextActivityAtRef.current) {
+              // Choose next purposeful life episode!
+              const nextAct = pickNextActivity(lastActivityRef.current, configRef.current.roam);
+              if (nextAct === 'stroll' && configRef.current.roam) {
                 roamTargetRef.current = pickNextRoamTarget(phys.x, bounds);
+                // After reaching the new spot, do something fun (coffee / reading / music / juggling / climbing)!
+                const after = pickNextActivity('stroll', false);
+                postStrollActivityRef.current = after;
+              } else if (nextAct === 'climbing') {
+                startClimbing(false);
+              } else if (nextAct !== 'stroll') {
+                startGroundedActivity(nextAct, 9500 + Math.random() * 3500);
+              } else {
+                nextActivityAtRef.current = wallNow + 6000;
               }
             }
           }
         }
       }
 
-      // Only trigger React state updates when visual transforms meaningfully change
-      if (
-        Math.abs(eyeRef.current.dx - committedEyeRef.current.dx) > 0.03 ||
-        Math.abs(eyeRef.current.dy - committedEyeRef.current.dy) > 0.03
-      ) {
-        committedEyeRef.current = { dx: eyeRef.current.dx, dy: eyeRef.current.dy };
-        setEyeOffset(committedEyeRef.current);
-      }
-
+      // Commit React visual transforms only when changed
       if (
         Math.abs(squashRef.current.sx - committedSquashRef.current.sx) > 0.004 ||
         Math.abs(squashRef.current.sy - committedSquashRef.current.sy) > 0.004
@@ -678,7 +934,16 @@ export const MascotWindow: React.FC = () => {
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [pushWindowPosition, setAirborneSync, setFacingSync, setMoodSync, showBubble]);
+  }, [
+    cancelClimbAndFall,
+    pushWindowPosition,
+    setAirborneSync,
+    setFacingSync,
+    setMoodSync,
+    showBubble,
+    startClimbing,
+    startGroundedActivity,
+  ]);
 
   // Native 125Hz Win32 Drag & Throw + Short Click Petting
   const handlePointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
@@ -696,8 +961,10 @@ export const MascotWindow: React.FC = () => {
     isDraggingRef.current = true;
     queuedPosRef.current = null;
     roamTargetRef.current = null;
-    manualPaintUntilRef.current = 0;
-    wasIdlePaintingRef.current = false;
+    postStrollActivityRef.current = null;
+    climbRef.current = null;
+    manualActivityUntilRef.current = 0;
+    wasIdleActivityRef.current = false;
     setClickThrough(false);
 
     try {
@@ -736,13 +1003,19 @@ export const MascotWindow: React.FC = () => {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDraggingRef.current || menuOpen) return;
+    // Allow slicing the rope by swiping across it while holding left mouse button!
+    if (moodRef.current === 'climbing' && e.buttons === 1 && e.clientY < 146 && Math.abs(e.clientX - 110) < 28) {
+      cancelClimbAndFall(true);
+      return;
+    }
+
+    if (isDraggingRef.current || menuOpen || moodRef.current === 'climbing') return;
     const now = Date.now();
     const pet = hoverPetRef.current;
     if (now < pet.cooldownUntil) return;
 
-    // Gentle rubbing over the tangerine head/beret area
-    if (e.clientX < 52 || e.clientX > 148 || e.clientY < 70 || e.clientY > 155) {
+    // Gentle rubbing over the tangerine head area
+    if (e.clientX < 55 || e.clientX > 165 || e.clientY < 120 || e.clientY > 245) {
       pet.distance = 0;
       return;
     }
@@ -768,7 +1041,7 @@ export const MascotWindow: React.FC = () => {
   };
 
   const handleDoubleClick = () => {
-    if (!isTauri()) return;
+    if (!isTauri() || moodRef.current === 'climbing') return;
     moodLockUntilRef.current = Date.now() + 2600;
     setMoodSync('excited');
     showBubble('Hızlı görev açılıyor! ✨', 2200);
@@ -794,6 +1067,18 @@ export const MascotWindow: React.FC = () => {
     }
   };
 
+  const handleRandomFunActivity = () => {
+    const acts: Array<Exclude<AutonomousActivity, 'stroll' | 'climbing'>> = [
+      'coffee',
+      'music',
+      'reading',
+      'juggling',
+      'painting',
+    ];
+    const next = pick(acts.filter((a) => a !== lastActivityRef.current));
+    startGroundedActivity(next, 11_000);
+  };
+
   return (
     <div className={styles.stage} onContextMenu={handleContextMenu}>
       {bubble && !menuOpen && (
@@ -804,9 +1089,17 @@ export const MascotWindow: React.FC = () => {
 
       {menuOpen && (
         <div className={styles.contextMenu} role="menu">
-          <button type="button" className={styles.menuBtn} onClick={triggerManualPaint}>
+          <button type="button" className={styles.menuBtn} onClick={() => startClimbing(true)}>
+            <span>⛏️</span>
+            <span>Yukarı Tırman</span>
+          </button>
+          <button type="button" className={styles.menuBtn} onClick={() => startGroundedActivity('painting', 18_000)}>
             <span>🎨</span>
             <span>Resim Çiz</span>
+          </button>
+          <button type="button" className={styles.menuBtn} onClick={handleRandomFunActivity}>
+            <span>🎭</span>
+            <span>Sürpriz Aktivite</span>
           </button>
           <button type="button" className={styles.menuBtn} onClick={() => triggerJump('Hoop! Zıpladım! 🍊')}>
             <span>🦘</span>
@@ -839,17 +1132,20 @@ export const MascotWindow: React.FC = () => {
         }}
         onPointerMove={handlePointerMove}
         onDoubleClick={handleDoubleClick}
-        title="Sürükle, fırlat, sev veya sağ tıkla!"
+        title={mood === 'climbing' ? 'İpe tıklayıp kesebilirsin! ✂️' : 'Sürükle, fırlat, sev veya sağ tıkla!'}
       >
         <DaliMascotCharacter
           mood={mood}
-          eyeOffset={eyeOffset}
           facing={facing}
           squash={squash}
           tiltDeg={tiltDeg}
           isBlinking={isBlinking}
           isAirborne={isAirborne}
           artworkIndex={artworkIndex}
+          scale={scale}
+          outfit={outfit}
+          ropeSnapped={ropeSnapped}
+          onRopeCut={() => cancelClimbAndFall(true)}
         />
       </div>
     </div>

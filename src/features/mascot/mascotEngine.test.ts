@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
-  computeEyeOffset,
+  clampMascotScale,
   computeThrowVelocity,
   getFloorY,
+  isPointInMascotHitbox,
+  pickNextActivity,
   stepMascotPhysics,
   type MascotPhysicsState,
   type WorkAreaBounds,
@@ -15,7 +17,7 @@ const BOUNDS: WorkAreaBounds = {
   workBottom: 1040,
 };
 
-describe('Mascot Physics & Eye Tracking Engine', () => {
+describe('Mascot Physics, Hitbox & Behavior Engine', () => {
   it('havadan bırakıldığında yerçekimiyle düşer ve görev çubuğundan seker', () => {
     const floorY = getFloorY(BOUNDS);
     let state: MascotPhysicsState = { x: 400, y: 200, vx: 120, vy: 0, grounded: false, facing: 1 };
@@ -51,14 +53,18 @@ describe('Mascot Physics & Eye Tracking Engine', () => {
     expect(vel.vy).toBeLessThan(-1000);
   });
 
-  it('göz bebeği ofseti maksimum yarıçapı aşmaz ve imleç yönüne bakar', () => {
-    const right = computeEyeOffset(500, 500, 1000, 500, 4);
-    expect(right.dx).toBeCloseTo(4, 2);
-    expect(right.dy).toBeCloseTo(0, 2);
+  it('tırmanma modunda üstteki ip alanını tıklanabilir hitbox içine alır', () => {
+    expect(isPointInMascotHitbox(110, 40, 0.85, 'climbing')).toBe(true);
+    expect(isPointInMascotHitbox(110, 40, 0.85, 'idle')).toBe(false);
+    expect(isPointInMascotHitbox(110, 210, 0.65, 'idle')).toBe(true);
+  });
 
-    const upLeft = computeEyeOffset(500, 500, 100, 100, 4);
-    expect(upLeft.dx).toBeLessThan(0);
-    expect(upLeft.dy).toBeLessThan(0);
-    expect(Math.hypot(upLeft.dx, upLeft.dy)).toBeLessThanOrEqual(4.01);
+  it('boyut ölçeğini güvenli sınırlar içinde tutar ve tekrar etmeyen aktiviteler seçer', () => {
+    expect(clampMascotScale(0.2)).toBe(0.55);
+    expect(clampMascotScale(2.5)).toBe(1.15);
+    expect(clampMascotScale(0.85)).toBe(0.85);
+
+    const next = pickNextActivity('coffee', true);
+    expect(next).not.toBe('coffee');
   });
 });

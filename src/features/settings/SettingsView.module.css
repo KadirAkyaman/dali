@@ -919,27 +919,90 @@
 }
 
 .mascotPreviewStage {
-  width: 96px;
-  height: 92px;
+  width: 110px;
+  height: 112px;
   flex-shrink: 0;
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-  border: 1px solid color-mix(in srgb, #fb923c 22%, var(--border));
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  border: 1px solid color-mix(in srgb, #fb923c 24%, var(--border));
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   overflow: hidden;
   cursor: pointer;
 }
 
 .mascotPreviewInner {
-  width: 112px;
-  height: 104px;
+  width: 220px;
+  height: 270px;
+  flex-shrink: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   transform: scale(0.56);
-  transform-origin: center center;
+  transform-origin: center bottom;
+}
+
+.mascotOutfitGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mascotOutfitCard {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px 9px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+}
+
+.mascotOutfitCard:hover {
+  border-color: color-mix(in srgb, #fb923c 55%, var(--border));
+  transform: translateY(-1px);
+}
+
+.mascotOutfitCardActive {
+  border-color: #fb923c;
+  background: color-mix(in srgb, #fb923c 13%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, #fb923c 45%, transparent);
+}
+
+.mascotOutfitThumb {
+  width: 72px;
+  height: 68px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.mascotOutfitThumbInner {
+  width: 220px;
+  height: 270px;
+  flex-shrink: 0;
+  transform: scale(0.36);
+  transform-origin: center bottom;
+}
+
+.mascotOutfitName {
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+}
+
+.mascotSizePresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
 }
 
 .mascotHeroText {

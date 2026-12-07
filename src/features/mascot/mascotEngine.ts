@@ -1,5 +1,9 @@
-export const MASCOT_WINDOW_SIZE = 200;
-export const MASCOT_FOOT_OFFSET = 18; // aligns character feet cleanly onto taskbar top edge
+export const MASCOT_WINDOW_WIDTH = 220;
+export const MASCOT_WINDOW_HEIGHT = 270;
+export const MASCOT_WINDOW_SIZE = MASCOT_WINDOW_WIDTH; // backward-compatible alias
+export const MASCOT_FOOT_OFFSET = 24; // aligns character feet cleanly onto taskbar top edge
+
+export type MascotOutfit = 'artist' | 'explorer' | 'wizard' | 'chef' | 'gentleman' | 'cyber';
 
 export interface WorkAreaBounds {
   workLeft: number;
@@ -30,6 +34,15 @@ export interface DragSample {
   t: number;
 }
 
+export type AutonomousActivity =
+  | 'coffee'
+  | 'reading'
+  | 'music'
+  | 'juggling'
+  | 'climbing'
+  | 'painting'
+  | 'stroll';
+
 const GRAVITY = 2100;
 const WALL_RESTITUTION = 0.68;
 const FLOOR_RESTITUTION = 0.44;
@@ -38,7 +51,12 @@ const MIN_BOUNCE_VY = 190;
 const MAX_THROW_SPEED = 1750;
 
 export function getFloorY(bounds: WorkAreaBounds): number {
-  return bounds.workBottom - MASCOT_WINDOW_SIZE + MASCOT_FOOT_OFFSET;
+  return bounds.workBottom - MASCOT_WINDOW_HEIGHT + MASCOT_FOOT_OFFSET;
+}
+
+export function clampMascotScale(scale: number): number {
+  if (!Number.isFinite(scale)) return 0.85;
+  return Math.max(0.55, Math.min(1.15, scale));
 }
 
 export function stepMascotPhysics(
@@ -47,9 +65,9 @@ export function stepMascotPhysics(
   dtRaw: number
 ): PhysicsStepResult {
   const dt = Math.max(0.001, Math.min(0.05, dtRaw));
-  const minX = bounds.workLeft - 12;
-  const maxX = Math.max(minX, bounds.workRight - MASCOT_WINDOW_SIZE + 12);
-  const minY = bounds.workTop - 10;
+  const minX = bounds.workLeft - 14;
+  const maxX = Math.max(minX, bounds.workRight - MASCOT_WINDOW_WIDTH + 14);
+  const minY = bounds.workTop - 16;
   const floorY = getFloorY(bounds);
 
   let x = prev.x;
@@ -142,39 +160,60 @@ export function computeThrowVelocity(samples: DragSample[]): { vx: number; vy: n
   };
 }
 
-export function computeEyeOffset(
-  anchorX: number,
-  anchorY: number,
-  cursorX: number,
-  cursorY: number,
-  maxRadius: number = 4.2
-): { dx: number; dy: number } {
-  const rx = cursorX - anchorX;
-  const ry = cursorY - anchorY;
-  const dist = Math.hypot(rx, ry);
-  if (dist < 1) return { dx: 0, dy: 0 };
-  const strength = Math.min(1, dist / 140);
-  return {
-    dx: (rx / dist) * maxRadius * strength,
-    dy: (ry / dist) * maxRadius * strength,
-  };
-}
-
 export function pickNextRoamTarget(
   currentX: number,
   bounds: WorkAreaBounds
 ): number {
   const minX = bounds.workLeft + 24;
-  const maxX = Math.max(minX, bounds.workRight - MASCOT_WINDOW_SIZE - 24);
+  const maxX = Math.max(minX, bounds.workRight - MASCOT_WINDOW_WIDTH - 24);
   const span = maxX - minX;
   if (span <= 80) return minX;
 
-  // Prefer strolling 180..480px away so movement looks lively and intentional
+  // Purposeful medium stroll (140..420px) to a fresh spot
   for (let i = 0; i < 6; i += 1) {
     const candidate = minX + Math.random() * span;
-    if (Math.abs(candidate - currentX) >= Math.min(160, span * 0.35)) {
+    const dist = Math.abs(candidate - currentX);
+    if (dist >= Math.min(140, span * 0.3) && dist <= Math.max(460, span * 0.65)) {
       return candidate;
     }
   }
-  return currentX > minX + span / 2 ? minX + 40 : maxX - 40;
+  return currentX > minX + span / 2 ? minX + 48 : maxX - 48;
+}
+
+export function pickNextActivity(
+  lastActivity: AutonomousActivity | null,
+  roamEnabled: boolean
+): AutonomousActivity {
+  const weighted: AutonomousActivity[] = roamEnabled
+    ? ['coffee', 'reading', 'music', 'juggling', 'climbing', 'climbing', 'painting', 'stroll', 'stroll']
+    : ['coffee', 'reading', 'music', 'juggling', 'climbing', 'painting'];
+
+  const candidates = weighted.filter((a) => a !== lastActivity);
+  const pool = candidates.length > 0 ? candidates : weighted;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+export function isPointInMascotHitbox(
+  relX: number,
+  relY: number,
+  scale: number,
+  mood: string
+): boolean {
+  const s = clampMascotScale(scale);
+  // Character is bottom-anchored at (110, 246)
+  const centerX = 110;
+  const footY = 248;
+
+  if (mood === 'climbing') {
+    // Generous hitbox for both the character AND the sliceable vertical rope above it!
+    const inRope = relX >= centerX - 24 && relX <= centerX + 24 && relY >= 4 && relY <= footY;
+    if (inRope) return true;
+  }
+
+  const halfW = (mood === 'painting' ? 92 : 60) * s + 12;
+  const height = 148 * s + 14;
+  const left = centerX - halfW;
+  const right = centerX + halfW;
+  const top = footY - height;
+  return relX >= left && relX <= right && relY >= top && relY <= footY + 12;
 }

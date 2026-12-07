@@ -14,7 +14,7 @@ import { NotificationService } from '../services/notificationService';
 import { PinLockOverlay } from '../components/security/PinLockOverlay';
 import { UpdaterService } from '../services/updaterService';
 import { contextualAssistantPrompt } from '../services/aiNavigation';
-import { syncMascotWindow } from '../services/mascotBridge';
+import { notifyMascot, syncMascotWindow } from '../services/mascotBridge';
 
 const AiAssistantView = lazy(() =>
   import('../features/assistant/AiAssistantView').then(({ AiAssistantView: view }) => ({ default: view }))
@@ -151,10 +151,49 @@ const DaliApp: React.FC = () => {
         enabled: settings.mascot_enabled ?? true,
         roam: settings.mascot_roam ?? true,
         bubbles: settings.mascot_bubbles ?? true,
+        scale: settings.mascot_scale ?? 0.85,
+        outfit: settings.mascot_outfit ?? 'artist',
       });
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [windowMode, isLoading, settings.mascot_enabled, settings.mascot_roam, settings.mascot_bubbles]);
+  }, [
+    windowMode,
+    isLoading,
+    settings.mascot_enabled,
+    settings.mascot_roam,
+    settings.mascot_bubbles,
+    settings.mascot_scale,
+    settings.mascot_outfit,
+  ]);
+
+  // Şifre alanlarına odaklanınca maskot gözlerini kapatır (privacy modu)
+  useEffect(() => {
+    if (windowMode !== 'main' || !isTauri()) return;
+    const isPasswordInput = (el: EventTarget | null) =>
+      el instanceof HTMLInputElement && el.type === 'password';
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (isPasswordInput(e.target)) {
+        void notifyMascot('password_focus');
+      }
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (isPasswordInput(e.target)) {
+        window.setTimeout(() => {
+          if (!isPasswordInput(document.activeElement)) {
+            void notifyMascot('password_blur');
+          }
+        }, 60);
+      }
+    };
+
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
+    };
+  }, [windowMode]);
 
   useEffect(() => {
     if (windowMode !== 'main' || !isTauri()) return;
