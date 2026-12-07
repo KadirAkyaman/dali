@@ -8,6 +8,7 @@ import { DetailedRecurrenceConfig, ModernRepeatSelect } from '../ui/ModernRepeat
 import { ModernIconPicker } from '../ui/ModernIconPicker';
 import { ModernPrioritySelect } from '../ui/ModernPrioritySelect';
 import { ModernProjectSelect } from '../ui/ModernProjectSelect';
+import { notifyMascot } from '../../services/mascotBridge';
 import styles from './TaskInput.module.css';
 
 interface TaskInputProps {
@@ -47,6 +48,7 @@ export const TaskInput: React.FC<TaskInputProps> = ({ onAddTask, isReadOnly }) =
   useEffect(() => {
     if (isOpen) {
       inputRef.current?.focus();
+      void notifyMascot('task_creating');
     }
   }, [isOpen]);
 

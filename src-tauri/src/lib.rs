@@ -2,6 +2,7 @@ mod activity_tracker;
 mod ai_storage;
 mod clipboard_capture;
 mod db;
+mod mascot;
 mod media;
 mod pdf_ocr;
 
@@ -1626,6 +1627,14 @@ pub fn run() {
             activity_tracker::get_activity_summary,
             activity_tracker::get_activity_dates,
             activity_tracker::clear_activity_day,
+            mascot::get_mascot_env,
+            mascot::set_mascot_position,
+            mascot::show_mascot_window,
+            mascot::hide_mascot_window,
+            mascot::set_mascot_ignore_cursor,
+            mascot::notify_mascot_hidden_by_user,
+            mascot::emit_mascot_event,
+            mascot::emit_mascot_config,
             exit_app
         ])
         .run(tauri::generate_context!())

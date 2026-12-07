@@ -14,6 +14,7 @@ import { NotificationService } from '../services/notificationService';
 import { PinLockOverlay } from '../components/security/PinLockOverlay';
 import { UpdaterService } from '../services/updaterService';
 import { contextualAssistantPrompt } from '../services/aiNavigation';
+import { syncMascotWindow } from '../services/mascotBridge';
 
 const AiAssistantView = lazy(() =>
   import('../features/assistant/AiAssistantView').then(({ AiAssistantView: view }) => ({ default: view }))
@@ -47,6 +48,7 @@ const OnboardingModal = lazy(() => import('../components/onboarding/OnboardingMo
 const DailyShutdownModal = lazy(() => import('../components/rituals/DailyShutdownModal').then(({ DailyShutdownModal: view }) => ({ default: view })));
 const WeeklyReviewModal = lazy(() => import('../components/rituals/WeeklyReviewModal').then(({ WeeklyReviewModal: view }) => ({ default: view })));
 const UpdatePromptModal = lazy(() => import('../components/ui/UpdatePromptModal').then(({ UpdatePromptModal: view }) => ({ default: view })));
+const MascotWindow = lazy(() => import('../features/mascot/MascotWindow').then(({ MascotWindow: view }) => ({ default: view })));
 
 const LoadingScreen: React.FC = () => (
   <div role="status" style={{ display: 'grid', placeItems: 'center', minHeight: '60vh', color: 'var(--text-secondary)' }}>
@@ -141,6 +143,30 @@ const DaliApp: React.FC = () => {
     notes?: string;
   } | null>(null);
   const isPinLocked = Boolean(settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked);
+
+  useEffect(() => {
+    if (windowMode !== 'main' || !isTauri()) return;
+    void syncMascotWindow({
+      enabled: settings.mascot_enabled ?? true,
+      roam: settings.mascot_roam ?? true,
+      bubbles: settings.mascot_bubbles ?? true,
+    });
+  }, [windowMode, settings.mascot_enabled, settings.mascot_roam, settings.mascot_bubbles]);
+
+  useEffect(() => {
+    if (windowMode !== 'main' || !isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    listen('dali://mascot-hidden-by-user', () => {
+      void updateSettings({ mascot_enabled: false });
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, [windowMode, updateSettings]);
 
   useEffect(() => {
     if (windowMode !== 'main' || !isTauri()) return;
@@ -598,6 +624,19 @@ const DaliApp: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'mascot' || params.get('window') === 'mascot') {
+      return (
+        <ErrorBoundary>
+          <Suspense fallback={null}>
+            <MascotWindow />
+          </Suspense>
+        </ErrorBoundary>
+      );
+    }
+  }
+
   return (
     <ErrorBoundary>
       <ThemeProvider>

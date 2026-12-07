@@ -17,6 +17,7 @@ import { ModernTimePicker } from '../ui/ModernTimePicker';
 import { ModernProjectSelect } from '../ui/ModernProjectSelect';
 import { formatDisplayDate } from '../../domain/date/dateService';
 import { persistCollection } from '../../services/storageBridge';
+import { notifyMascot } from '../../services/mascotBridge';
 import styles from './QuickCaptureModal.module.css';
 
 interface QuickCaptureModalProps {
@@ -67,6 +68,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       setProjectId(null);
       setIsDatePopoverOpen(false);
       setSubmitting(false);
+      void notifyMascot('task_creating');
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [isOpen, todayStr]);

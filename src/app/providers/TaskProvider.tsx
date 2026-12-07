@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { notifyMascot } from '../../services/mascotBridge';
 import { listen } from '@tauri-apps/api/event';
 import { Task, CreateTaskDTO, UpdateTaskDTO } from '../../types/task';
 import { Project } from '../../types/project';
@@ -644,6 +645,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createdTaskId = createdTask.id;
       }
       await loadTasksForDate(selectedDate);
+      void notifyMascot('task_created');
       return createdTaskId;
     } catch (err: any) {
       const msg = err.message.includes('Past days are read-only')
@@ -689,8 +691,13 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const toggleTask = async (id: string) => {
     try {
+      const existing = await taskRepo.findById(id);
+      const willComplete = existing ? existing.status !== 'completed' : false;
       await taskService.toggleTaskStatus(id, todayStr);
       await loadTasksForDate(selectedDate);
+      if (willComplete) {
+        void notifyMascot('task_completed');
+      }
     } catch (err: any) {
       const msg = err.message.includes('Past days are read-only')
         ? 'Geçmiş günler salt okunurdur. Durum değiştirilemez.'

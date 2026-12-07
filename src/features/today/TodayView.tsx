@@ -36,6 +36,7 @@ import { TimeboxView } from './TimeboxView';
 import { formatDisplayDate, isPastDate } from '../../domain/date/dateService';
 import { QuoteService, Quote } from '../../domain/quote/quoteService';
 import { localInstitutionContentRepository } from '../../repositories/localInstitutionContentRepository';
+import { notifyMascot } from '../../services/mascotBridge';
 import { localClientRepository } from '../../repositories/localClientRepository';
 import { InstitutionContent } from '../../types/institutionContent';
 import styles from './TodayView.module.css';
@@ -298,7 +299,11 @@ export const TodayView: React.FC<{ onOpenDailyShutdown?: () => void }> = ({
           className={styles.institutionTaskCheck}
           onClick={(e) => {
             e.stopPropagation();
+            const willComplete = !item.completed;
             localInstitutionContentRepository.toggleCompleted(item.id);
+            if (willComplete) {
+              void notifyMascot('task_completed');
+            }
             setInstitutionContents(
               localInstitutionContentRepository
                 .getAll()

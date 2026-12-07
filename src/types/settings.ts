@@ -123,6 +123,11 @@ export interface AppSettings {
   widget_show_routines: boolean;
   widget_only_pending: boolean;
 
+  // Masaüstü Maskotu Ayarları
+  mascot_enabled?: boolean;
+  mascot_roam?: boolean;
+  mascot_bubbles?: boolean;
+
   // Faz 2–6 Ayarları
   global_capture_shortcut: string;
   sidebar_collapsed: boolean;
@@ -157,6 +162,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   widget_size: 'standard',
   widget_show_routines: true,
   widget_only_pending: false,
+
+  // Masaüstü Maskotu Varsayılanları
+  mascot_enabled: true,
+  mascot_roam: true,
+  mascot_bubbles: true,
 
   global_capture_shortcut: 'Ctrl+Space',
   sidebar_collapsed: false,

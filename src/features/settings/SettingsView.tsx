@@ -58,6 +58,8 @@ import {
   hashPin,
   isEncryptedBackup,
 } from '../../services/cryptoBackupService';
+import { notifyMascot } from '../../services/mascotBridge';
+import { DaliMascotCharacter, MascotMood } from '../mascot/DaliMascotCharacter';
 import styles from './SettingsView.module.css';
 
 type SettingsCategory =
@@ -218,6 +220,27 @@ const MAX_BACKUP_IMPORT_BYTES = 100 * 1024 * 1024;
 export const SettingsView: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>('appearance');
+  const [mascotPreviewMood, setMascotPreviewMood] = useState<MascotMood>('idle');
+  const [mascotPreviewArt, setMascotPreviewArt] = useState(0);
+  const mascotPreviewTimerRef = useRef<number | null>(null);
+
+  const previewMascotReaction = (mood: MascotMood, eventType: 'test_celebrate' | 'test_paint' | 'test_excited' | 'test_jump' | 'reset_position') => {
+    if (mascotPreviewTimerRef.current) {
+      window.clearTimeout(mascotPreviewTimerRef.current);
+      mascotPreviewTimerRef.current = null;
+    }
+    if (mood === 'painting') {
+      setMascotPreviewArt((prev) => (prev + 1) % 4);
+    }
+    setMascotPreviewMood(mood);
+    void notifyMascot(eventType);
+    if (mood !== 'idle') {
+      mascotPreviewTimerRef.current = window.setTimeout(() => {
+        setMascotPreviewMood('idle');
+        mascotPreviewTimerRef.current = null;
+      }, mood === 'painting' ? 6500 : 3200);
+    }
+  };
   const { exportData, importData, settings, updateSettings, refreshProjects, refreshTasks, setFeedback } = useTasks();
   const { alert: showAlert, confirm } = useDialog();
   const [notificationPermission, setNotificationPermission] = useState<string>('default');
@@ -712,6 +735,151 @@ export const SettingsView: React.FC = () => {
           })}
         </div>
               </section>
+          )}
+
+          {/* Dali Masaüstü Maskotu */}
+          {activeCategory === 'appearance' && (
+            <section className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <span className={styles.sectionIcon}>
+                  <Sparkles size={17} />
+                </span>
+                <div className={styles.sectionHeaderText}>
+                  <h2 className={styles.sectionTitle} style={{ borderBottom: 'none', paddingBottom: 0 }}>
+                    Dali Masaüstü Maskotu
+                  </h2>
+                  <span className={styles.sectionHeaderSub}>
+                    Windows görev çubuğunda gezen, fareyi izleyen, sürüklenip fırlatılabilen ve görevlerine canlı tepki veren bıyıklı mandalina arkadaşın.
+                  </span>
+                </div>
+              </div>
+
+              <div className={styles.mascotHero}>
+                <div
+                  className={styles.mascotPreviewStage}
+                  onClick={() => previewMascotReaction('petted', 'test_excited')}
+                  title="Sevmek için tıkla!"
+                >
+                  <div className={styles.mascotPreviewInner}>
+                    <DaliMascotCharacter
+                      mood={mascotPreviewMood}
+                      eyeOffset={{ dx: 1.5, dy: 0.4 }}
+                      facing={1}
+                      squash={{ sx: 1, sy: 1 }}
+                      tiltDeg={0}
+                      isBlinking={false}
+                      isAirborne={false}
+                      artworkIndex={mascotPreviewArt}
+                    />
+                  </div>
+                </div>
+                <div className={styles.mascotHeroText}>
+                  <span className={styles.mascotHeroTitle}>Bıyıklı Mandalina · Etkileşim Rehberi</span>
+                  <span className={styles.mascotHeroDesc}>
+                    Üzerine tıklayarak veya başını okşayarak sevebilir, sürükleyip ekrana fırlatabilir, çift tıklayarak Hızlı Görev açabilir ve sağ tıklayarak resim çizdirebilirsin. Hareketsiz kaldığında sıkılıp tuvalini çıkarır ve sürreal tablolar çizer.
+                  </span>
+                  <div className={styles.mascotActionsRow}>
+                    <button
+                      type="button"
+                      className={styles.mascotActionChip}
+                      disabled={(settings.mascot_enabled ?? true) === false}
+                      onClick={() => previewMascotReaction('celebrating', 'test_celebrate')}
+                    >
+                      🎉 Sevin
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.mascotActionChip}
+                      disabled={(settings.mascot_enabled ?? true) === false}
+                      onClick={() => previewMascotReaction('painting', 'test_paint')}
+                    >
+                      🎨 Resim Çiz
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.mascotActionChip}
+                      disabled={(settings.mascot_enabled ?? true) === false}
+                      onClick={() => previewMascotReaction('excited', 'test_excited')}
+                    >
+                      ✨ Heyecanlan
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.mascotActionChip}
+                      disabled={(settings.mascot_enabled ?? true) === false}
+                      onClick={() => previewMascotReaction('falling', 'test_jump')}
+                    >
+                      🦘 Zıpla
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.mascotActionChip}
+                      disabled={(settings.mascot_enabled ?? true) === false}
+                      onClick={() => previewMascotReaction('idle', 'reset_position')}
+                    >
+                      🐾 Görev Çubuğuna Getir
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className={styles.row}>
+                <div className={styles.labelCol}>
+                  <span className={styles.label}>Masaüstü Maskotunu Aktif Et</span>
+                  <span className={styles.description}>
+                    Dali mandalina maskotu Windows görev çubuğunun üstünde ve uygulamaların önünde yaşar. İstediğin an kapatabilirsin.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`${styles.toggleSwitch} ${
+                    (settings.mascot_enabled ?? true) ? styles.toggleSwitchChecked : ''
+                  }`}
+                  onClick={() => updateSettings({ mascot_enabled: !(settings.mascot_enabled ?? true) })}
+                  aria-label="Masaüstü maskotunu aç veya kapat"
+                >
+                  <div className={styles.toggleThumb} />
+                </button>
+              </div>
+
+              <div className={styles.row}>
+                <div className={styles.labelCol}>
+                  <span className={styles.label}>Görev Çubuğunda Otomatik Gezinme</span>
+                  <span className={styles.description}>
+                    Açıkken maskot belirli aralıklarla görev çubuğu boyunca yürüyerek keşfe çıkar; kapalıyken bıraktığın yerde bekler.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`${styles.toggleSwitch} ${
+                    (settings.mascot_roam ?? true) ? styles.toggleSwitchChecked : ''
+                  }`}
+                  onClick={() => updateSettings({ mascot_roam: !(settings.mascot_roam ?? true) })}
+                  aria-label="Görev çubuğunda gezinmeyi aç veya kapat"
+                >
+                  <div className={styles.toggleThumb} />
+                </button>
+              </div>
+
+              <div className={styles.row}>
+                <div className={styles.labelCol}>
+                  <span className={styles.label}>Konuşma Baloncukları</span>
+                  <span className={styles.description}>
+                    Görev oluşturduğunda, tamamladığında veya sevdiğinde maskotun üzerindeki tatlı Türkçe tepki baloncuklarını gösterir.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`${styles.toggleSwitch} ${
+                    (settings.mascot_bubbles ?? true) ? styles.toggleSwitchChecked : ''
+                  }`}
+                  onClick={() => updateSettings({ mascot_bubbles: !(settings.mascot_bubbles ?? true) })}
+                  aria-label="Konuşma baloncuklarını aç veya kapat"
+                >
+                  <div className={styles.toggleThumb} />
+                </button>
+              </div>
+            </section>
           )}
 
       {/* Masaüstü Mini Widget Ayarları */}

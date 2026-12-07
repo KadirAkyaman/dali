@@ -13,7 +13,11 @@ import { initStorageBridge } from './services/storageBridge';
 import './styles/globals.css';
 
 async function bootstrap() {
-  await initStorageBridge();
+  const params = new URLSearchParams(window.location.search);
+  const isMascot = params.get('mode') === 'mascot' || params.get('window') === 'mascot';
+  if (!isMascot) {
+    await initStorageBridge();
+  }
 
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
