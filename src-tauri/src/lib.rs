@@ -1629,6 +1629,7 @@ pub fn run() {
             activity_tracker::clear_activity_day,
             mascot::get_mascot_env,
             mascot::set_mascot_position,
+            mascot::start_mascot_drag,
             mascot::show_mascot_window,
             mascot::hide_mascot_window,
             mascot::set_mascot_ignore_cursor,

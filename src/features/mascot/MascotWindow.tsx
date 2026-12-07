@@ -3,8 +3,6 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
   computeEyeOffset,
-  computeThrowVelocity,
-  DragSample,
   getFloorY,
   MASCOT_WINDOW_SIZE,
   MascotPhysicsState,
@@ -26,6 +24,14 @@ interface MascotEnvResponse {
   scale_factor: number;
   win_x: number;
   win_y: number;
+}
+
+interface MascotDragResult {
+  moved: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
 }
 
 interface MascotEventPayload {
@@ -120,8 +126,13 @@ export const MascotWindow: React.FC = () => {
   });
   const cursorRef = useRef({ x: 960, y: 540, idleMs: 0 });
   const eyeRef = useRef({ dx: 0, dy: 0 });
+  const committedEyeRef = useRef({ dx: 0, dy: 0 });
   const squashRef = useRef({ sx: 1, sy: 1 });
+  const committedSquashRef = useRef({ sx: 1, sy: 1 });
   const tiltRef = useRef(0);
+  const committedTiltRef = useRef(0);
+  const facingRef = useRef<1 | -1>(1);
+  const airborneRef = useRef(false);
   const moodRef = useRef<MascotMood>('idle');
   const moodLockUntilRef = useRef<number>(0);
   const manualPaintUntilRef = useRef<number>(0);
@@ -133,13 +144,7 @@ export const MascotWindow: React.FC = () => {
   const queuedPosRef = useRef<{ x: number; y: number } | null>(null);
   const lastIgnoreCursorRef = useRef<boolean | null>(null);
   const menuOpenRef = useRef(false);
-
-  // Drag state refs
   const isDraggingRef = useRef(false);
-  const dragStartScreenRef = useRef({ x: 0, y: 0 });
-  const grabOffsetRef = useRef({ x: 100, y: 120 });
-  const dragSamplesRef = useRef<DragSample[]>([]);
-  const dragMovedRef = useRef(false);
 
   // Hover rub petting refs
   const hoverPetRef = useRef({ lastX: 0, lastY: 0, distance: 0, windowStart: 0, cooldownUntil: 0 });
@@ -148,8 +153,21 @@ export const MascotWindow: React.FC = () => {
   const bubbleTimerRef = useRef<number | null>(null);
 
   const setMoodSync = useCallback((next: MascotMood) => {
+    if (moodRef.current === next) return;
     moodRef.current = next;
     setMood(next);
+  }, []);
+
+  const setFacingSync = useCallback((next: 1 | -1) => {
+    if (facingRef.current === next) return;
+    facingRef.current = next;
+    setFacing(next);
+  }, []);
+
+  const setAirborneSync = useCallback((next: boolean) => {
+    if (airborneRef.current === next) return;
+    airborneRef.current = next;
+    setIsAirborne(next);
   }, []);
 
   const showBubble = useCallback((text: string | null, durationMs = 3200) => {
@@ -171,15 +189,18 @@ export const MascotWindow: React.FC = () => {
   }, []);
 
   const pushWindowPosition = useCallback((x: number, y: number, force = false) => {
-    const rx = Math.round(x);
-    const ry = Math.round(y);
-    if (!force && rx === lastSentPosRef.current.x && ry === lastSentPosRef.current.y) {
+    if (isDraggingRef.current && !force) return;
+    if (
+      !force &&
+      Math.abs(x - lastSentPosRef.current.x) < 0.25 &&
+      Math.abs(y - lastSentPosRef.current.y) < 0.25
+    ) {
       return;
     }
-    lastSentPosRef.current = { x: rx, y: ry };
+    lastSentPosRef.current = { x, y };
     if (!isTauri()) return;
     if (posInFlightRef.current) {
-      queuedPosRef.current = { x: rx, y: ry };
+      queuedPosRef.current = { x, y };
       return;
     }
     const send = (tx: number, ty: number) => {
@@ -189,14 +210,14 @@ export const MascotWindow: React.FC = () => {
         .finally(() => {
           const next = queuedPosRef.current;
           queuedPosRef.current = null;
-          if (next) {
+          if (next && !isDraggingRef.current) {
             send(next.x, next.y);
           } else {
             posInFlightRef.current = false;
           }
         });
     };
-    send(rx, ry);
+    send(x, y);
   }, []);
 
   const setClickThrough = useCallback((ignore: boolean) => {
@@ -218,9 +239,9 @@ export const MascotWindow: React.FC = () => {
     squashRef.current = { sx: 0.84, sy: 1.22 };
     moodLockUntilRef.current = 0;
     setMoodSync('falling');
-    setIsAirborne(true);
+    setAirborneSync(true);
     showBubble(text, 2200);
-  }, [setMoodSync, showBubble]);
+  }, [setAirborneSync, setMoodSync, showBubble]);
 
   const triggerManualPaint = useCallback(() => {
     setMenuOpen(false);
@@ -235,9 +256,9 @@ export const MascotWindow: React.FC = () => {
     manualPaintUntilRef.current = Date.now() + 20_000;
     moodLockUntilRef.current = manualPaintUntilRef.current;
     setMoodSync('painting');
-    setIsAirborne(false);
+    setAirborneSync(false);
     showBubble(pick(PAINT_LINES), 4200);
-  }, [pushWindowPosition, setMoodSync, showBubble]);
+  }, [pushWindowPosition, setAirborneSync, setMoodSync, showBubble]);
 
   const triggerPet = useCallback(() => {
     manualPaintUntilRef.current = 0;
@@ -265,14 +286,14 @@ export const MascotWindow: React.FC = () => {
       grounded: true,
       facing: -1,
     };
-    setFacing(-1);
-    setIsAirborne(false);
+    setFacingSync(-1);
+    setAirborneSync(false);
     squashRef.current = { sx: 1.18, sy: 0.84 };
     moodLockUntilRef.current = Date.now() + 1200;
     setMoodSync('idle');
     pushWindowPosition(targetX, targetY, true);
     showBubble('Görev çubuğundayım! 🍊', 2200);
-  }, [pushWindowPosition, setMoodSync, showBubble]);
+  }, [pushWindowPosition, setAirborneSync, setFacingSync, setMoodSync, showBubble]);
 
   // Transparent background setup for Tauri frameless window
   useEffect(() => {
@@ -330,11 +351,12 @@ export const MascotWindow: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [mood]);
 
-  // Listen to Tauri mascot events & config
+  // Listen to Tauri mascot events, config & native drag-start signal
   useEffect(() => {
     if (!isTauri()) return;
     let unlistenEvent: (() => void) | null = null;
     let unlistenConfig: (() => void) | null = null;
+    let unlistenDragStart: (() => void) | null = null;
 
     void listen<MascotEventPayload>('dali://mascot-event', (event) => {
       const { type } = event.payload || {};
@@ -393,13 +415,23 @@ export const MascotWindow: React.FC = () => {
       unlistenConfig = fn;
     });
 
+    void listen('dali://mascot-drag-start', () => {
+      if (isDraggingRef.current) {
+        setMoodSync('grabbed');
+        setAirborneSync(true);
+      }
+    }).then((fn) => {
+      unlistenDragStart = fn;
+    });
+
     return () => {
       unlistenEvent?.();
       unlistenConfig?.();
+      unlistenDragStart?.();
     };
-  }, [resetToTaskbar, setMoodSync, showBubble, triggerJump, triggerManualPaint]);
+  }, [resetToTaskbar, setAirborneSync, setMoodSync, showBubble, triggerJump, triggerManualPaint]);
 
-  // Initial sync & 30Hz Win32 cursor / workArea / idle polling + click-through hit testing
+  // 25Hz Win32 cursor / workArea / idle polling + click-through hit testing
   useEffect(() => {
     if (!isTauri()) return;
     let alive = true;
@@ -434,39 +466,10 @@ export const MascotWindow: React.FC = () => {
           pushWindowPosition(env.win_x, floorY, true);
         }
 
-        // Handle smooth dragging directly from Win32 cursor coordinates (100% DPI-safe)
         if (isDraggingRef.current) {
-          const nextX = env.cursor_x - grabOffsetRef.current.x;
-          const nextY = env.cursor_y - grabOffsetRef.current.y;
-          const distFromStart = Math.hypot(
-            env.cursor_x - dragStartScreenRef.current.x,
-            env.cursor_y - dragStartScreenRef.current.y
-          );
-          if (distFromStart >= 7) {
-            dragMovedRef.current = true;
-            if (moodRef.current !== 'grabbed') {
-              setMoodSync('grabbed');
-              setIsAirborne(true);
-            }
-          }
-          if (dragMovedRef.current) {
-            const bounds = boundsRef.current;
-            const clampedX = Math.max(bounds.workLeft - 24, Math.min(bounds.workRight - MASCOT_WINDOW_SIZE + 24, nextX));
-            const clampedY = Math.max(bounds.workTop - 20, Math.min(getFloorY(bounds), nextY));
-            const prevX = physRef.current.x;
-            physRef.current.x = clampedX;
-            physRef.current.y = clampedY;
-            physRef.current.vx = 0;
-            physRef.current.vy = 0;
-            physRef.current.grounded = false;
-            tiltRef.current = Math.max(-24, Math.min(24, (clampedX - prevX) * 1.4));
-            const now = performance.now();
-            dragSamplesRef.current.push({ x: clampedX, y: clampedY, t: now });
-            if (dragSamplesRef.current.length > 10) {
-              dragSamplesRef.current.shift();
-            }
-            pushWindowPosition(clampedX, clampedY);
-          }
+          // Keep physRef synced with live native drag window position for eye tracking
+          physRef.current.x = env.win_x;
+          physRef.current.y = env.win_y;
           setClickThrough(false);
         } else if (menuOpenRef.current) {
           setClickThrough(false);
@@ -490,15 +493,15 @@ export const MascotWindow: React.FC = () => {
     void pollEnv();
     const timer = window.setInterval(() => {
       void pollEnv();
-    }, 33);
+    }, 40);
 
     return () => {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [pushWindowPosition, setClickThrough, setMoodSync]);
+  }, [pushWindowPosition, setClickThrough]);
 
-  // 60fps Animation, Eye-Tracking, Physics & Idle State Machine Loop
+  // 60fps Animation, Eye-Tracking, Physics & Idle State Machine Loop (never restarts on facing flip!)
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -521,197 +524,214 @@ export const MascotWindow: React.FC = () => {
         cursorRef.current.y,
         4.2
       );
-      eyeRef.current.dx += (targetEye.dx - eyeRef.current.dx) * Math.min(1, dt * 15);
-      eyeRef.current.dy += (targetEye.dy - eyeRef.current.dy) * Math.min(1, dt * 15);
+      const eyeLerp = Math.min(1, dt * 14);
+      eyeRef.current.dx += (targetEye.dx - eyeRef.current.dx) * eyeLerp;
+      eyeRef.current.dy += (targetEye.dy - eyeRef.current.dy) * eyeLerp;
 
       // 2. Squash & stretch spring return
-      squashRef.current.sx += (1 - squashRef.current.sx) * Math.min(1, dt * 11);
-      squashRef.current.sy += (1 - squashRef.current.sy) * Math.min(1, dt * 11);
+      const sqLerp = Math.min(1, dt * 11);
+      squashRef.current.sx += (1 - squashRef.current.sx) * sqLerp;
+      squashRef.current.sy += (1 - squashRef.current.sy) * sqLerp;
 
       // 3. Physics / Roaming / Idle behavior when not dragging
-      if (!isDraggingRef.current) {
-        if (!phys.grounded || Math.abs(phys.vx) > 8 || Math.abs(phys.vy) > 8) {
-          const step = stepMascotPhysics(phys, bounds, dt);
-          physRef.current = step.state;
-          pushWindowPosition(step.state.x, step.state.y);
+      if (isDraggingRef.current) {
+        // Smoothly return tilt to gentle zero during native drag so character never shakes
+        tiltRef.current *= Math.pow(0.84, dt * 60);
+      } else if (!phys.grounded || Math.abs(phys.vx) > 8 || Math.abs(phys.vy) > 8) {
+        const step = stepMascotPhysics(phys, bounds, dt);
+        physRef.current = step.state;
+        pushWindowPosition(step.state.x, step.state.y);
 
-          if (step.bouncedFloor || step.bouncedWall) {
-            const impact = step.impactStrength;
-            squashRef.current = {
-              sx: step.bouncedFloor ? 1 + impact * 0.34 : 1 - impact * 0.22,
-              sy: step.bouncedFloor ? 1 - impact * 0.28 : 1 + impact * 0.22,
-            };
-            if (step.bouncedFloor && impact > 0.62) {
-              moodLockUntilRef.current = wallNow + 2200;
-              setMoodSync('dizzy');
-              showBubble(pick(DIZZY_LINES), 2200);
-            }
+        if (step.bouncedFloor || step.bouncedWall) {
+          const impact = step.impactStrength;
+          squashRef.current = {
+            sx: step.bouncedFloor ? 1 + impact * 0.34 : 1 - impact * 0.22,
+            sy: step.bouncedFloor ? 1 - impact * 0.28 : 1 + impact * 0.22,
+          };
+          if (step.bouncedFloor && impact > 0.62) {
+            moodLockUntilRef.current = wallNow + 2200;
+            setMoodSync('dizzy');
+            showBubble(pick(DIZZY_LINES), 2200);
           }
+        }
 
-          if (!step.state.grounded) {
-            setIsAirborne(true);
-            tiltRef.current += (Math.max(-26, Math.min(26, step.state.vx * 0.03)) - tiltRef.current) * Math.min(1, dt * 10);
-            if (moodRef.current !== 'falling' && moodRef.current !== 'dizzy') {
-              setMoodSync('falling');
-            }
-          } else {
-            setIsAirborne(false);
-            tiltRef.current *= Math.pow(0.8, dt * 60);
-            if (moodRef.current === 'falling' && wallNow >= moodLockUntilRef.current) {
-              setMoodSync('idle');
-            }
-          }
-
-          if (step.state.facing !== facing) {
-            setFacing(step.state.facing);
+        if (!step.state.grounded) {
+          setAirborneSync(true);
+          const targetTilt = Math.max(-22, Math.min(22, step.state.vx * 0.025));
+          tiltRef.current += (targetTilt - tiltRef.current) * Math.min(1, dt * 10);
+          if (moodRef.current !== 'falling' && moodRef.current !== 'dizzy') {
+            setMoodSync('falling');
           }
         } else {
-          // Grounded and settled
-          setIsAirborne(false);
-          tiltRef.current *= Math.pow(0.82, dt * 60);
-
-          // Keep anchored to taskbar floor if monitor workArea changed
-          const floorY = getFloorY(bounds);
-          if (Math.abs(phys.y - floorY) > 1.5) {
-            phys.y = floorY;
-            pushWindowPosition(phys.x, floorY);
+          setAirborneSync(false);
+          tiltRef.current *= Math.pow(0.8, dt * 60);
+          if (moodRef.current === 'falling' && wallNow >= moodLockUntilRef.current) {
+            setMoodSync('idle');
           }
+        }
 
-          const locked = wallNow < moodLockUntilRef.current;
-          const manualPaintActive = wallNow < manualPaintUntilRef.current;
+        setFacingSync(step.state.facing);
+      } else {
+        // Grounded and settled
+        setAirborneSync(false);
+        tiltRef.current *= Math.pow(0.82, dt * 60);
 
-          if (manualPaintActive) {
+        // Keep anchored to taskbar floor if monitor workArea changed
+        const floorY = getFloorY(bounds);
+        if (Math.abs(phys.y - floorY) > 1.5) {
+          phys.y = floorY;
+          pushWindowPosition(phys.x, floorY);
+        }
+
+        const locked = wallNow < moodLockUntilRef.current;
+        const manualPaintActive = wallNow < manualPaintUntilRef.current;
+
+        if (manualPaintActive) {
+          setMoodSync('painting');
+        } else if (!locked) {
+          const idleMs = cursorRef.current.idleMs;
+
+          if (idleMs >= PAINT_IDLE_MS && !menuOpenRef.current) {
             if (moodRef.current !== 'painting') {
+              roamTargetRef.current = null;
+              wasIdlePaintingRef.current = true;
+              setArtworkIndex((prev) => (prev + 1) % 4);
               setMoodSync('painting');
+              showBubble(pick(PAINT_LINES), 4200);
             }
-          } else if (!locked) {
-            const idleMs = cursorRef.current.idleMs;
+          } else if (idleMs >= BORED_IDLE_MS && !menuOpenRef.current) {
+            if (moodRef.current !== 'bored') {
+              roamTargetRef.current = null;
+              setMoodSync('bored');
+              showBubble('Biraz sıkıldım sanki... 🥱', 3400);
+            }
+          } else {
+            // User is active!
+            if (wasIdlePaintingRef.current && idleMs < 2500) {
+              wasIdlePaintingRef.current = false;
+              setMoodSync('idle');
+              showBubble('Geri döndün! Neler yapıyoruz? 🍊', 2600);
+              nextRoamAtRef.current = wallNow + 5000;
+            } else if (
+              moodRef.current === 'bored' ||
+              moodRef.current === 'painting' ||
+              moodRef.current === 'dizzy' ||
+              moodRef.current === 'petted' ||
+              moodRef.current === 'excited' ||
+              moodRef.current === 'celebrating'
+            ) {
+              setMoodSync('idle');
+              nextRoamAtRef.current = wallNow + 3500;
+            }
 
-            if (idleMs >= PAINT_IDLE_MS && !menuOpenRef.current) {
-              if (moodRef.current !== 'painting') {
-                roamTargetRef.current = null;
-                wasIdlePaintingRef.current = true;
-                setArtworkIndex((prev) => (prev + 1) % 4);
-                setMoodSync('painting');
-                showBubble(pick(PAINT_LINES), 4200);
-              }
-            } else if (idleMs >= BORED_IDLE_MS && !menuOpenRef.current) {
-              if (moodRef.current !== 'bored') {
-                roamTargetRef.current = null;
-                setMoodSync('bored');
-                showBubble('Biraz sıkıldım sanki... 🥱', 3400);
-              }
-            } else {
-              // User is active!
-              if (wasIdlePaintingRef.current && idleMs < 2500) {
-                wasIdlePaintingRef.current = false;
-                setMoodSync('idle');
-                showBubble('Geri döndün! Neler yapıyoruz? 🍊', 2600);
-                nextRoamAtRef.current = wallNow + 5000;
-              } else if (moodRef.current === 'bored' || moodRef.current === 'painting' || moodRef.current === 'dizzy' || moodRef.current === 'petted' || moodRef.current === 'excited' || moodRef.current === 'celebrating') {
-                setMoodSync('idle');
-                nextRoamAtRef.current = wallNow + 3500;
-              }
-
-              // Taskbar Roaming
-              if (configRef.current.roam && !menuOpenRef.current) {
-                if (roamTargetRef.current !== null) {
-                  const dx = roamTargetRef.current - phys.x;
-                  if (Math.abs(dx) <= 4) {
-                    phys.x = roamTargetRef.current;
-                    roamTargetRef.current = null;
-                    nextRoamAtRef.current = wallNow + 4800 + Math.random() * 6800;
-                    setMoodSync('idle');
-                    pushWindowPosition(phys.x, floorY);
-                  } else {
-                    const speed = 74;
-                    const dir: 1 | -1 = dx > 0 ? 1 : -1;
-                    phys.x += dir * Math.min(Math.abs(dx), speed * dt);
-                    phys.facing = dir;
-                    if (facing !== dir) setFacing(dir);
-                    if (moodRef.current !== 'walking') {
-                      setMoodSync('walking');
-                    }
-                    pushWindowPosition(phys.x, floorY);
-                  }
-                } else if (wallNow >= nextRoamAtRef.current) {
-                  roamTargetRef.current = pickNextRoamTarget(phys.x, bounds);
+            // Taskbar Roaming
+            if (configRef.current.roam && !menuOpenRef.current) {
+              if (roamTargetRef.current !== null) {
+                const dx = roamTargetRef.current - phys.x;
+                if (Math.abs(dx) <= 3) {
+                  phys.x = roamTargetRef.current;
+                  roamTargetRef.current = null;
+                  nextRoamAtRef.current = wallNow + 4800 + Math.random() * 6800;
+                  setMoodSync('idle');
+                  pushWindowPosition(phys.x, floorY);
+                } else {
+                  const speed = 72;
+                  const dir: 1 | -1 = dx > 0 ? 1 : -1;
+                  phys.x += dir * Math.min(Math.abs(dx), speed * dt);
+                  phys.facing = dir;
+                  setFacingSync(dir);
+                  setMoodSync('walking');
+                  pushWindowPosition(phys.x, floorY);
                 }
+              } else if (wallNow >= nextRoamAtRef.current) {
+                roamTargetRef.current = pickNextRoamTarget(phys.x, bounds);
               }
             }
           }
         }
       }
 
-      // Commit React visual transforms
-      setEyeOffset({ dx: eyeRef.current.dx, dy: eyeRef.current.dy });
-      setSquash({ sx: squashRef.current.sx, sy: squashRef.current.sy });
-      setTiltDeg(tiltRef.current);
+      // Only trigger React state updates when visual transforms meaningfully change
+      if (
+        Math.abs(eyeRef.current.dx - committedEyeRef.current.dx) > 0.03 ||
+        Math.abs(eyeRef.current.dy - committedEyeRef.current.dy) > 0.03
+      ) {
+        committedEyeRef.current = { dx: eyeRef.current.dx, dy: eyeRef.current.dy };
+        setEyeOffset(committedEyeRef.current);
+      }
+
+      if (
+        Math.abs(squashRef.current.sx - committedSquashRef.current.sx) > 0.004 ||
+        Math.abs(squashRef.current.sy - committedSquashRef.current.sy) > 0.004
+      ) {
+        committedSquashRef.current = { sx: squashRef.current.sx, sy: squashRef.current.sy };
+        setSquash(committedSquashRef.current);
+      }
+
+      if (Math.abs(tiltRef.current - committedTiltRef.current) > 0.08) {
+        committedTiltRef.current = tiltRef.current;
+        setTiltDeg(tiltRef.current);
+      }
 
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [facing, pushWindowPosition, setMoodSync, showBubble]);
+  }, [pushWindowPosition, setAirborneSync, setFacingSync, setMoodSync, showBubble]);
 
-  // Pointer handlers: grab / drag / throw / click-pet / hover-pet
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+  // Native 125Hz Win32 Drag & Throw + Short Click Petting
+  const handlePointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || isDraggingRef.current) return;
     if (menuOpen) {
       setMenuOpen(false);
       return;
     }
-    e.currentTarget.setPointerCapture(e.pointerId);
-    isDraggingRef.current = true;
-    dragMovedRef.current = false;
-    roamTargetRef.current = null;
-    manualPaintUntilRef.current = 0;
-    wasIdlePaintingRef.current = false;
 
-    const clampedOffsetX = Math.max(48, Math.min(152, e.clientX));
-    const clampedOffsetY = Math.max(76, Math.min(168, e.clientY));
-    grabOffsetRef.current = { x: clampedOffsetX, y: clampedOffsetY };
-    dragStartScreenRef.current = { x: cursorRef.current.x, y: cursorRef.current.y };
-    dragSamplesRef.current = [
-      { x: physRef.current.x, y: physRef.current.y, t: performance.now() },
-    ];
-    setClickThrough(false);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current) return;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore
-    }
-    isDraggingRef.current = false;
-
-    if (!dragMovedRef.current) {
-      // Short click = pet!
+    if (!isTauri()) {
       triggerPet();
       return;
     }
 
-    const { vx, vy } = computeThrowVelocity(dragSamplesRef.current);
-    const speed = Math.hypot(vx, vy);
-    const floorY = getFloorY(boundsRef.current);
+    isDraggingRef.current = true;
+    queuedPosRef.current = null;
+    roamTargetRef.current = null;
+    manualPaintUntilRef.current = 0;
+    wasIdlePaintingRef.current = false;
+    setClickThrough(false);
 
-    physRef.current.vx = vx;
-    physRef.current.vy = vy;
-    physRef.current.grounded = physRef.current.y >= floorY - 2 && vy >= 0;
+    try {
+      const result = await invoke<MascotDragResult>('start_mascot_drag');
+      isDraggingRef.current = false;
+      lastSentPosRef.current = { x: result.x, y: result.y };
 
-    if (speed > 560) {
-      showBubble(pick(THROW_LINES), 2100);
-    }
+      if (!result.moved) {
+        triggerPet();
+        return;
+      }
 
-    if (!physRef.current.grounded) {
-      setMoodSync('falling');
-      setIsAirborne(true);
-    } else {
+      const floorY = getFloorY(boundsRef.current);
+      physRef.current.x = result.x;
+      physRef.current.y = result.y;
+      physRef.current.vx = result.vx;
+      physRef.current.vy = result.vy;
+      physRef.current.grounded = result.y >= floorY - 2 && result.vy >= 0;
+
+      const speed = Math.hypot(result.vx, result.vy);
+      if (speed > 560) {
+        showBubble(pick(THROW_LINES), 2100);
+      }
+
+      if (!physRef.current.grounded) {
+        setMoodSync('falling');
+        setAirborneSync(true);
+      } else {
+        setMoodSync('idle');
+        setAirborneSync(false);
+      }
+    } catch {
+      isDraggingRef.current = false;
       setMoodSync('idle');
-      setIsAirborne(false);
     }
   };
 
@@ -721,7 +741,7 @@ export const MascotWindow: React.FC = () => {
     const pet = hoverPetRef.current;
     if (now < pet.cooldownUntil) return;
 
-    // Only count gentle rubbing over the tangerine head/beret area
+    // Gentle rubbing over the tangerine head/beret area
     if (e.clientX < 52 || e.clientX > 148 || e.clientY < 70 || e.clientY > 155) {
       pet.distance = 0;
       return;
@@ -814,10 +834,10 @@ export const MascotWindow: React.FC = () => {
 
       <div
         className={`${styles.interactiveArea} ${mood === 'grabbed' ? styles.interactiveAreaGrabbed : ''}`}
-        onPointerDown={handlePointerDown}
+        onPointerDown={(e) => {
+          void handlePointerDown(e);
+        }}
         onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
         onDoubleClick={handleDoubleClick}
         title="Sürükle, fırlat, sev veya sağ tıkla!"
       >
