@@ -38,6 +38,7 @@ import { Button } from '../../components/ui/Button';
 import { AiAssistantDrawer } from '../../components/ai/AiAssistantDrawer';
 import { renderMarkdownSafe, toggleMarkdownCheckboxAtIndex } from './markdownEngine';
 import styles from './NotesView.module.css';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 
 const DEFAULT_INITIAL_NOTES: DaliNote[] = [
   {
@@ -530,33 +531,27 @@ export const NotesView: React.FC = () => {
         </div>
 
         <div className={styles.linksAndTagsRow}>
-          <select
-            className={styles.metaSelect}
+          <ModernSelect
+            size="sm"
+            ariaLabel="Notu projeye bağla"
             value={activeNote.project_id || ''}
-            onChange={(e) => updateActiveNote({ project_id: e.target.value || null })}
-            aria-label="Notu projeye bağla"
-          >
-            <option value="">Proje: Bağlı değil</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                Proje: {p.name}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => updateActiveNote({ project_id: val || null })}
+            options={[
+              { value: '', label: 'Proje: Bağlı değil' },
+              ...projects.map((p) => ({ value: p.id, label: `Proje: ${p.name}` })),
+            ]}
+          />
 
-          <select
-            className={styles.metaSelect}
+          <ModernSelect
+            size="sm"
+            ariaLabel="Notu müşteriye bağla"
             value={activeNote.client_id || ''}
-            onChange={(e) => updateActiveNote({ client_id: e.target.value || null })}
-            aria-label="Notu müşteriye bağla"
-          >
-            <option value="">Müşteri: Bağlı değil</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                Müşteri: {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => updateActiveNote({ client_id: val || null })}
+            options={[
+              { value: '', label: 'Müşteri: Bağlı değil' },
+              ...clients.map((c) => ({ value: c.id, label: `Müşteri: ${c.name}` })),
+            ]}
+          />
 
           {(activeNote.tags || []).map((tag) => (
             <span key={tag} className={styles.tagChip}>

@@ -58,6 +58,8 @@ pub struct TaskRecord {
     pub board_stage: Option<String>,
     #[serde(default)]
     pub subtasks: Option<Vec<Value>>,
+    #[serde(default)]
+    pub source_routine_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -359,6 +361,10 @@ pub struct DbFullState {
     pub special_days: Vec<SpecialDayRecord>,
     #[serde(default)]
     pub institution_contents: Vec<Value>,
+    #[serde(default)]
+    pub monthly_routines: Vec<Value>,
+    #[serde(default)]
+    pub receivables: Vec<Value>,
     pub settings: Option<Value>,
 }
 
@@ -390,6 +396,10 @@ pub struct MigrationPayload {
     pub special_days: Option<Vec<SpecialDayRecord>>,
     #[serde(default)]
     pub institution_contents: Option<Vec<Value>>,
+    #[serde(default)]
+    pub monthly_routines: Option<Vec<Value>>,
+    #[serde(default)]
+    pub receivables: Option<Vec<Value>>,
     #[serde(default)]
     pub settings: Option<Value>,
 }
@@ -488,6 +498,7 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     ensure_column(conn, "recurrence_rules", "icon", "TEXT")?;
     ensure_column(conn, "recurrence_rules", "estimated_minutes", "INTEGER")?;
     ensure_column(conn, "clients", "color", "TEXT")?;
+    ensure_column(conn, "tasks", "source_routine_id", "TEXT")?;
     ensure_column(conn, "ai_messages", "sources_json", "TEXT NOT NULL DEFAULT '[]'")?;
     ensure_column(conn, "ai_conversations", "summary", "TEXT NOT NULL DEFAULT ''")?;
     ensure_column(conn, "ai_conversations", "summary_message_count", "INTEGER NOT NULL DEFAULT 0")?;
@@ -510,8 +521,9 @@ fn replace_tasks(tx: &rusqlite::Transaction<'_>, items: &[TaskRecord]) -> Result
                 id, title, notes, scheduled_date, status, sort_order,
                 created_at, updated_at, completed_at, source_task_id, rollover_count,
                 reminder_at, remind_before_minutes, recurrence_rule_id, icon, priority,
-                project_id, estimated_minutes, actual_minutes, board_stage, subtasks_json
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
+                project_id, estimated_minutes, actual_minutes, board_stage, subtasks_json,
+                source_routine_id
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
         )
         .map_err(|e| e.to_string())?;
 
@@ -555,7 +567,8 @@ fn replace_tasks(tx: &rusqlite::Transaction<'_>, items: &[TaskRecord]) -> Result
             t.estimated_minutes,
             t.actual_minutes.unwrap_or(0),
             stage,
-            subtasks_json
+            subtasks_json,
+            t.source_routine_id
         ])
         .map_err(|e| e.to_string())?;
     }
@@ -1049,6 +1062,14 @@ pub fn save_collection(
             let items: Vec<Value> = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
             upsert_setting(&tx, "institution_contents", &serde_json::to_string(&items).map_err(|e| e.to_string())?)?;
         }
+        "monthly_routines" | "dali_monthly_routines" => {
+            let items: Vec<Value> = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
+            upsert_setting(&tx, "monthly_routines", &serde_json::to_string(&items).map_err(|e| e.to_string())?)?;
+        }
+        "receivables" | "dali_receivables" => {
+            let items: Vec<Value> = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
+            upsert_setting(&tx, "receivables", &serde_json::to_string(&items).map_err(|e| e.to_string())?)?;
+        }
         "settings" | "dali_settings" => {
             let _: Value = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
             upsert_setting(&tx, "app_settings", payload_json)?;
@@ -1119,6 +1140,12 @@ pub fn migrate_legacy_json(
     if let Some(institution_contents) = &payload.institution_contents {
         upsert_setting(&tx, "institution_contents", &serde_json::to_string(institution_contents).map_err(|e| e.to_string())?)?;
     }
+    if let Some(monthly_routines) = &payload.monthly_routines {
+        upsert_setting(&tx, "monthly_routines", &serde_json::to_string(monthly_routines).map_err(|e| e.to_string())?)?;
+    }
+    if let Some(receivables) = &payload.receivables {
+        upsert_setting(&tx, "receivables", &serde_json::to_string(receivables).map_err(|e| e.to_string())?)?;
+    }
     if let Some(settings) = &payload.settings {
         let serialized = serde_json::to_string(settings).map_err(|e| e.to_string())?;
         upsert_setting(&tx, "app_settings", &serialized)?;
@@ -1152,13 +1179,24 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
+    let monthly_routines: Vec<Value> = conn
+        .query_row("SELECT value FROM app_settings WHERE key = 'monthly_routines'", [], |row| row.get::<_, String>(0))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    let receivables: Vec<Value> = conn
+        .query_row("SELECT value FROM app_settings WHERE key = 'receivables'", [], |row| row.get::<_, String>(0))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
 
     let mut stmt = conn
         .prepare(
             "SELECT id, title, notes, scheduled_date, status, sort_order,
                     created_at, updated_at, completed_at, source_task_id, rollover_count,
                     reminder_at, remind_before_minutes, recurrence_rule_id, icon, priority,
-                    project_id, estimated_minutes, actual_minutes, board_stage, subtasks_json
+                    project_id, estimated_minutes, actual_minutes, board_stage, subtasks_json,
+                    source_routine_id
              FROM tasks
              ORDER BY CASE WHEN scheduled_date IS NULL OR scheduled_date = '' THEN 1 ELSE 0 END, scheduled_date ASC, sort_order ASC, created_at ASC",
         )
@@ -1190,6 +1228,7 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
                 actual_minutes: row.get(18)?,
                 board_stage: row.get(19)?,
                 subtasks,
+                source_routine_id: row.get(21)?,
             })
         })
         .map_err(|e| e.to_string())?
@@ -1578,6 +1617,8 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         focus_sessions,
         special_days,
         institution_contents,
+        monthly_routines,
+        receivables,
         settings,
     })
 }

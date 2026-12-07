@@ -34,6 +34,7 @@ export interface Task {
   actual_minutes?: number;
   board_stage?: TaskBoardStage;
   subtasks?: Subtask[];
+  source_routine_id?: string | null;
 }
 
 export type TaskEventType =
@@ -69,6 +70,7 @@ export interface CreateTaskDTO {
   estimated_minutes?: number | null;
   board_stage?: TaskBoardStage;
   subtasks?: Subtask[];
+  source_routine_id?: string | null;
 }
 
 export interface UpdateTaskDTO {

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { RecurrenceFrequency } from '../../types/recurrence';
 import { TaskPriority } from '../../types/task';
 import { ModernTimePicker } from '../ui/ModernTimePicker';
+import { ModernSelect } from '../ui/ModernSelect';
 import { DetailedRecurrenceConfig, ModernRepeatSelect } from '../ui/ModernRepeatSelect';
 import { ModernIconPicker } from '../ui/ModernIconPicker';
 import { ModernPrioritySelect } from '../ui/ModernPrioritySelect';
@@ -178,33 +179,35 @@ export const TaskInput: React.FC<TaskInputProps> = ({ onAddTask, isReadOnly }) =
             />
 
             {reminderTime && (
-              <select
-                className={styles.inlineSelect}
-                value={remindBefore}
-                onChange={(e) => setRemindBefore(Number(e.target.value))}
-                aria-label="Hatırlatma ön süresi"
-              >
-                <option value={0}>Tam vaktinde</option>
-                <option value={5}>5 dk önce</option>
-                <option value={15}>15 dk önce</option>
-                <option value={30}>30 dk önce</option>
-              </select>
+              <ModernSelect
+                size="sm"
+                ariaLabel="Hatırlatma ön süresi"
+                value={String(remindBefore)}
+                onChange={(val) => setRemindBefore(Number(val))}
+                options={[
+                  { value: '0', label: 'Tam vaktinde' },
+                  { value: '5', label: '5 dk önce' },
+                  { value: '15', label: '15 dk önce' },
+                  { value: '30', label: '30 dk önce' },
+                ]}
+              />
             )}
 
-            <select
-              className={styles.inlineSelect}
-              value={estimatedMinutes ?? ''}
-              onChange={(e) => setEstimatedMinutes(e.target.value ? Number(e.target.value) : null)}
-              aria-label="Tahmini süre"
-            >
-              <option value="">Süre: Opsiyonel</option>
-              <option value="15">15 dk</option>
-              <option value="30">30 dk</option>
-              <option value="45">45 dk</option>
-              <option value="60">60 dk</option>
-              <option value="90">90 dk</option>
-              <option value="120">120 dk</option>
-            </select>
+            <ModernSelect
+              size="sm"
+              ariaLabel="Tahmini süre"
+              value={estimatedMinutes ? String(estimatedMinutes) : ''}
+              onChange={(val) => setEstimatedMinutes(val ? Number(val) : null)}
+              options={[
+                { value: '', label: 'Süre: Opsiyonel' },
+                { value: '15', label: '15 dk' },
+                { value: '30', label: '30 dk' },
+                { value: '45', label: '45 dk' },
+                { value: '60', label: '60 dk' },
+                { value: '90', label: '90 dk' },
+                { value: '120', label: '120 dk' },
+              ]}
+            />
 
             <ModernRepeatSelect
               value={recurrence}

@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useTasks } from '../../app/providers/TaskProvider';
+import { useDialog } from '../../app/providers/DialogProvider';
 import styles from './InstitutionContentView.module.css';
 
 type StatusFilter = 'all' | 'open' | 'completed';
@@ -46,6 +47,7 @@ function csvDate(value: string): string {
 
 export const InstitutionContentView: React.FC = () => {
   const { setFeedback } = useTasks();
+  const { confirm } = useDialog();
   const [clients, setClients] = useState<Client[]>([]);
   const [items, setItems] = useState<InstitutionContent[]>([]);
   const [selectedInstitutionId, setSelectedInstitutionId] = useState('');
@@ -94,7 +96,19 @@ export const InstitutionContentView: React.FC = () => {
   };
   const edit = (item: InstitutionContent) => { setEditingId(item.id); setDate(item.date); setTitle(item.title); setContent(item.content); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const toggleCompleted = (item: InstitutionContent) => { localInstitutionContentRepository.toggleCompleted(item.id); refresh(); setFeedback(item.completed ? 'İçerik yapılacaklara alındı.' : 'İçerik tamamlandı olarak işaretlendi.'); };
-  const remove = (item: InstitutionContent) => { if (!window.confirm(`“${item.title}” içeriği silinsin mi?`)) return; localInstitutionContentRepository.delete(item.id); refresh(); setFeedback('İçerik silindi.'); };
+  const remove = async (item: InstitutionContent) => {
+    const ok = await confirm({
+      title: 'İçeriği Sil',
+      message: `“${item.title}” içeriği kalıcı olarak silinecek. Devam etmek istiyor musunuz?`,
+      confirmLabel: 'Sil',
+      cancelLabel: 'Vazgeç',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    localInstitutionContentRepository.delete(item.id);
+    refresh();
+    setFeedback('İçerik silindi.');
+  };
   const copy = async (item: InstitutionContent) => { try { await navigator.clipboard.writeText(item.content); setCopiedId(item.id); setFeedback('Prompt/içerik panoya kopyalandı.'); window.setTimeout(() => setCopiedId(null), 1800); } catch { setFeedback('Panoya kopyalanamadı.'); } };
 
   const downloadCsvExample = () => {

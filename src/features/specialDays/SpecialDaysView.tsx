@@ -35,6 +35,7 @@ import { Modal } from '../../components/ui/Modal';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { EmptyState } from '../../components/ui/EmptyState';
 import styles from './SpecialDaysView.module.css';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 
 const COLOR_PALETTE = [
   '#ec4899',
@@ -627,94 +628,86 @@ export const SpecialDaysView: React.FC = () => {
               <div className={styles.mapperGrid}>
                 <div className={styles.mapperField}>
                   <label>Başlık / İsim Sütunu</label>
-                  <select
-                    value={mapping.titleCol}
-                    onChange={(e) =>
-                      setMapping((m) => ({ ...m, titleCol: Number(e.target.value) }))
-                    }
-                  >
-                    {detectedCsv.headers.map((h, i) => (
-                      <option key={i} value={i}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
+                  <ModernSelect
+                    fullWidth
+                    size="sm"
+                    ariaLabel="Başlık veya İsim Sütunu"
+                    value={String(mapping.titleCol)}
+                    onChange={(val) => setMapping((m) => ({ ...m, titleCol: Number(val) }))}
+                    options={detectedCsv.headers.map((h, i) => ({ value: String(i), label: h }))}
+                  />
                 </div>
 
                 <div className={styles.mapperField}>
                   <label>Tarih Sütunu</label>
-                  <select
-                    value={mapping.dateCol}
-                    onChange={(e) =>
-                      setMapping((m) => ({ ...m, dateCol: Number(e.target.value) }))
-                    }
-                  >
-                    {detectedCsv.headers.map((h, i) => (
-                      <option key={i} value={i}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
+                  <ModernSelect
+                    fullWidth
+                    size="sm"
+                    ariaLabel="Tarih Sütunu"
+                    value={String(mapping.dateCol)}
+                    onChange={(val) => setMapping((m) => ({ ...m, dateCol: Number(val) }))}
+                    options={detectedCsv.headers.map((h, i) => ({ value: String(i), label: h }))}
+                  />
                 </div>
 
                 <div className={styles.mapperField}>
                   <label>Kategori Sütunu</label>
-                  <select
-                    value={mapping.categoryCol ?? ''}
-                    onChange={(e) =>
+                  <ModernSelect
+                    fullWidth
+                    size="sm"
+                    ariaLabel="Kategori Sütunu"
+                    value={mapping.categoryCol === null ? '' : String(mapping.categoryCol)}
+                    onChange={(val) =>
                       setMapping((m) => ({
                         ...m,
-                        categoryCol: e.target.value === '' ? null : Number(e.target.value),
+                        categoryCol: val === '' ? null : Number(val),
                       }))
                     }
-                  >
-                    <option value="">Otomatik Tahmin</option>
-                    {detectedCsv.headers.map((h, i) => (
-                      <option key={i} value={i}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: '', label: 'Otomatik Tahmin' },
+                      ...detectedCsv.headers.map((h, i) => ({ value: String(i), label: h })),
+                    ]}
+                  />
                 </div>
 
                 <div className={styles.mapperField}>
                   <label>Kişi / Etiket Sütunu</label>
-                  <select
-                    value={mapping.personCol ?? ''}
-                    onChange={(e) =>
+                  <ModernSelect
+                    fullWidth
+                    size="sm"
+                    ariaLabel="Kişi veya Etiket Sütunu"
+                    value={mapping.personCol === null ? '' : String(mapping.personCol)}
+                    onChange={(val) =>
                       setMapping((m) => ({
                         ...m,
-                        personCol: e.target.value === '' ? null : Number(e.target.value),
+                        personCol: val === '' ? null : Number(val),
                       }))
                     }
-                  >
-                    <option value="">Yok</option>
-                    {detectedCsv.headers.map((h, i) => (
-                      <option key={i} value={i}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: '', label: 'Yok' },
+                      ...detectedCsv.headers.map((h, i) => ({ value: String(i), label: h })),
+                    ]}
+                  />
                 </div>
 
                 <div className={styles.mapperField}>
                   <label>Not Sütunu</label>
-                  <select
-                    value={mapping.notesCol ?? ''}
-                    onChange={(e) =>
+                  <ModernSelect
+                    fullWidth
+                    size="sm"
+                    ariaLabel="Not Sütunu"
+                    value={mapping.notesCol === null ? '' : String(mapping.notesCol)}
+                    onChange={(val) =>
                       setMapping((m) => ({
                         ...m,
-                        notesCol: e.target.value === '' ? null : Number(e.target.value),
+                        notesCol: val === '' ? null : Number(val),
                       }))
                     }
-                  >
-                    <option value="">Yok</option>
-                    {detectedCsv.headers.map((h, i) => (
-                      <option key={i} value={i}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: '', label: 'Yok' },
+                      ...detectedCsv.headers.map((h, i) => ({ value: String(i), label: h })),
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -822,22 +815,22 @@ export const SpecialDaysView: React.FC = () => {
 
             <div className={styles.formField}>
               <label>Kategori</label>
-              <select
+              <ModernSelect
+                fullWidth
+                ariaLabel="Kategori"
                 value={formCategory}
-                onChange={(e) => {
-                  const next = e.target.value as SpecialDayCategory;
+                onChange={(val) => {
+                  const next = val as SpecialDayCategory;
                   setFormCategory(next);
                   setFormColor(SPECIAL_DAY_CATEGORIES[next].color);
                 }}
-              >
-                {(Object.entries(SPECIAL_DAY_CATEGORIES) as [SpecialDayCategory, { label: string }][]).map(
-                  ([key, meta]) => (
-                    <option key={key} value={key}>
-                      {meta.label}
-                    </option>
-                  )
+                options={(Object.entries(SPECIAL_DAY_CATEGORIES) as [SpecialDayCategory, { label: string }][]).map(
+                  ([key, meta]) => ({
+                    value: key,
+                    label: meta.label,
+                  })
                 )}
-              </select>
+              />
             </div>
           </div>
 

@@ -39,6 +39,7 @@ import { useTheme } from '../../app/providers/ThemeProvider';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { ThemeMode, OptionalModuleKey, DEFAULT_ENABLED_MODULES, DEFAULT_AI_SETTINGS, AiAssistantSettings } from '../../types/settings';
 import { UpdaterService, UpdateStatus } from '../../services/updaterService';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 import { getOllamaRuntimeStatus, OllamaRuntimeStatus } from '../../services/aiAssistantService';
 import { NotificationService } from '../../services/notificationService';
 import { useDialog } from '../../app/providers/DialogProvider';
@@ -191,17 +192,18 @@ const AiIndexScopeSettings: React.FC<{
       </div>
       <div className={styles.aiRuntimeHint}>
         Hassas geçmişin indeks saklama süresi
-        <select
-          className={styles.textInput}
-          aria-label="AI kişisel indeks saklama süresi"
-          value={aiSettings.index_retention_days ?? 0}
-          onChange={(event) => onUpdate({ index_retention_days: Number(event.target.value) as 0 | 30 | 90 | 365 })}
-        >
-          <option value={0}>Süresiz · tüm yerel geçmiş</option>
-          <option value={30}>Son 30 gün</option>
-          <option value={90}>Son 90 gün</option>
-          <option value={365}>Son 1 yıl</option>
-        </select>
+        <ModernSelect
+          size="sm"
+          ariaLabel="AI kişisel indeks saklama süresi"
+          value={String(aiSettings.index_retention_days ?? 0)}
+          onChange={(val) => onUpdate({ index_retention_days: Number(val) as 0 | 30 | 90 | 365 })}
+          options={[
+            { value: '0', label: 'Süresiz · tüm yerel geçmiş' },
+            { value: '30', label: 'Son 30 gün' },
+            { value: '90', label: 'Son 90 gün' },
+            { value: '365', label: 'Son 1 yıl' },
+          ]}
+        />
         <span>Yalnızca pano, ekran görüntüsü OCR’ı ve uygulama kullanım kayıtlarının arama indeksini etkiler. Kaynak kayıtların kendisi silinmez.</span>
       </div>
       <div className={styles.aiRuntimeHint}>
@@ -1218,18 +1220,18 @@ export const SettingsView: React.FC = () => {
             </span>
           </div>
 
-          <select
-            aria-label="Global hızlı yakalama kısayolu"
-            className={styles.textInput}
+          <ModernSelect
+            ariaLabel="Global hızlı yakalama kısayolu"
             value={settings.global_capture_shortcut || 'Ctrl+Space'}
-            onChange={(e) => void handleShortcutChange(e.target.value)}
-          >
-            <option value="Ctrl+Space">Ctrl + Space</option>
-            <option value="Ctrl+Shift+Space">Ctrl + Shift + Space</option>
-            <option value="Alt+Space">Alt + Space</option>
-            <option value="Ctrl+Period">Ctrl + .</option>
-            <option value="Ctrl+Shift+D">Ctrl + Shift + D</option>
-          </select>
+            onChange={(val) => void handleShortcutChange(val)}
+            options={[
+              { value: 'Ctrl+Space', label: 'Ctrl + Space' },
+              { value: 'Ctrl+Shift+Space', label: 'Ctrl + Shift + Space' },
+              { value: 'Alt+Space', label: 'Alt + Space' },
+              { value: 'Ctrl+Period', label: 'Ctrl + .' },
+              { value: 'Ctrl+Shift+D', label: 'Ctrl + Shift + D' },
+            ]}
+          />
         </div>
       </section>
       )}
@@ -1397,12 +1399,11 @@ export const SettingsView: React.FC = () => {
                   Ücretsiz çevrimdışı kullanım için Ollama veya harici uyumlu uç nokta seçin.
                 </span>
               </div>
-              <select
-                aria-label="AI Sağlayıcı"
-                className={styles.textInput}
+              <ModernSelect
+                ariaLabel="AI Sağlayıcı"
                 value={settings.ai_settings.provider}
-                onChange={(e) => {
-                  const provider = e.target.value as 'ollama' | 'openai_compatible';
+                onChange={(val) => {
+                  const provider = val as 'ollama' | 'openai_compatible';
                   updateSettings({
                     ai_settings: {
                       ...settings.ai_settings,
@@ -1425,10 +1426,11 @@ export const SettingsView: React.FC = () => {
                     },
                   });
                 }}
-              >
-                <option value="ollama">Yerel Ollama (Offline)</option>
-                <option value="openai_compatible">OpenAI Uyumlu (BYOK)</option>
-              </select>
+                options={[
+                  { value: 'ollama', label: 'Yerel Ollama (Offline)' },
+                  { value: 'openai_compatible', label: 'OpenAI Uyumlu (BYOK)' },
+                ]}
+              />
             </div>
 
             <div className={styles.row}>
@@ -1611,23 +1613,23 @@ export const SettingsView: React.FC = () => {
                       Sohbet belleği ve RAG kaynakları için Ollama’nın kullanacağı üst sınır.
                     </span>
                   </div>
-                  <select
-                    aria-label="AI bağlam boyutu"
-                    className={styles.textInput}
-                    value={settings.ai_settings.context_window ?? 8192}
-                    onChange={(e) =>
+                  <ModernSelect
+                    ariaLabel="AI bağlam boyutu"
+                    value={String(settings.ai_settings.context_window ?? 8192)}
+                    onChange={(val) =>
                       updateSettings({
                         ai_settings: {
                           ...settings.ai_settings,
-                          context_window: Number(e.target.value),
+                          context_window: Number(val),
                         },
                       })
                     }
-                  >
-                    <option value={4096}>4K · Daha az VRAM</option>
-                    <option value={8192}>8K · Önerilen</option>
-                    <option value={16384}>16K · Daha uzun sohbet</option>
-                  </select>
+                    options={[
+                      { value: '4096', label: '4K · Daha az VRAM' },
+                      { value: '8192', label: '8K · Önerilen' },
+                      { value: '16384', label: '16K · Daha uzun sohbet' },
+                    ]}
+                  />
                 </div>
 
               </>

@@ -1,4 +1,5 @@
 import { CreateReceivableDTO, Receivable } from '../types/receivable';
+import { persistCollection } from '../services/storageBridge';
 
 const STORAGE_KEY = 'dali_receivables';
 
@@ -17,7 +18,7 @@ function readAll(): Receivable[] {
 function writeAll(items: Receivable[]): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    persistCollection(STORAGE_KEY, items);
     window.dispatchEvent(new CustomEvent('dali:receivables-changed'));
   } catch {
     // ignore

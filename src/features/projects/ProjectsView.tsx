@@ -38,6 +38,7 @@ import { ModernIconPicker } from '../../components/ui/ModernIconPicker';
 import { ProjectTimelineView } from './ProjectTimelineView';
 import { CapturesView } from '../captures/CapturesView';
 import styles from './ProjectsView.module.css';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 
 const projectRepo = new LocalProjectRepository();
 
@@ -561,18 +562,19 @@ export const ProjectsView: React.FC = () => {
                                 <span className={styles.taskDateBadge}>
                                   {t.scheduled_date || 'Havuz'}
                                 </span>
-                                <select
-                                  className={styles.stageSelect}
+                                <ModernSelect
+                                  size="sm"
                                   disabled={pastLocked}
+                                  ariaLabel="Aşama değiştir"
                                   value={t.board_stage || (t.status === 'completed' ? 'done' : 'todo')}
-                                  onChange={(e) => handleMoveStage(t.id, e.target.value as TaskBoardStage)}
-                                  aria-label="Aşama değiştir"
-                                >
-                                  <option value="todo">Yapılacak</option>
-                                  <option value="in_progress">Devam Ediyor</option>
-                                  <option value="on_hold">Beklemede</option>
-                                  <option value="done">Tamamlandı</option>
-                                </select>
+                                  onChange={(val) => handleMoveStage(t.id, val as TaskBoardStage)}
+                                  options={[
+                                    { value: 'todo', label: 'Yapılacak' },
+                                    { value: 'in_progress', label: 'Devam Ediyor' },
+                                    { value: 'on_hold', label: 'Beklemede' },
+                                    { value: 'done', label: 'Tamamlandı' },
+                                  ]}
+                                />
                               </div>
                             </div>
                           );
@@ -724,33 +726,27 @@ export const ProjectsView: React.FC = () => {
           <div className={styles.formRow}>
             <div className={styles.formGroup} style={{ flex: 1 }}>
               <label className={styles.formLabel}>Odak Alanı</label>
-              <select
-                className={styles.formSelect}
+              <ModernSelect
+                fullWidth
+                ariaLabel="Odak Alanı"
                 value={formArea}
-                onChange={(e) => setFormArea(e.target.value as Project['area'])}
-              >
-                {DEFAULT_PROJECT_AREAS.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFormArea(val as Project['area'])}
+                options={DEFAULT_PROJECT_AREAS.map((a) => ({ value: a, label: a }))}
+              />
             </div>
 
             <div className={styles.formGroup} style={{ flex: 1 }}>
               <label className={styles.formLabel}>Bağlı Kurum / Müşteri</label>
-              <select
-                className={styles.formSelect}
+              <ModernSelect
+                fullWidth
+                ariaLabel="Bağlı Kurum / Müşteri"
                 value={formClientId || ''}
-                onChange={(e) => setFormClientId(e.target.value || null)}
-              >
-                <option value="">Bağlı müşteri yok</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setFormClientId(val || null)}
+                options={[
+                  { value: '', label: 'Bağlı müşteri yok' },
+                  ...clients.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
             </div>
           </div>
 

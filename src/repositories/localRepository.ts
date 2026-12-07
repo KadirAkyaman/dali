@@ -125,6 +125,7 @@ export class LocalTaskRepository implements ITaskRepository {
       actual_minutes: 0,
       board_stage: taskData.board_stage ?? 'todo',
       subtasks: taskData.subtasks || [],
+      source_routine_id: taskData.source_routine_id ?? null,
     };
     tasks.push(newTask);
     this.saveTasks(tasks);

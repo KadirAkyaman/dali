@@ -21,6 +21,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
 import styles from './CapturesView.module.css';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 
 interface CapturesViewProps {
   embeddedProjectId?: string;
@@ -266,22 +267,20 @@ export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId, o
         </div>
 
         {!embeddedProjectId && (
-          <select
-            className={styles.projectSelect}
+          <ModernSelect
+            size="sm"
+            ariaLabel="Proje filtresi"
             value={selectedProjectFilter}
-            onChange={(e) => {
-              setSelectedProjectFilter(e.target.value);
+            onChange={(val) => {
+              setSelectedProjectFilter(val);
               setSelectedSection('all');
             }}
-          >
-            <option value="all">Tüm Projeler ({captures.length})</option>
-            <option value="general">Genel Arşiv</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: 'all', label: `Tüm Projeler (${captures.length})` },
+              { value: 'general', label: 'Genel Arşiv' },
+              ...projects.map((p) => ({ value: p.id, label: p.name })),
+            ]}
+          />
         )}
 
         {embeddedProjectId && (
@@ -502,18 +501,16 @@ export const CapturesView: React.FC<CapturesViewProps> = ({ embeddedProjectId, o
           <div className={styles.formRow}>
             <label className={styles.formField}>
               <span>Proje / Kurum</span>
-              <select
-                className={styles.formInput}
+              <ModernSelect
+                fullWidth
+                ariaLabel="Proje veya Kurum"
                 value={editProjectId}
-                onChange={(e) => setEditProjectId(e.target.value)}
-              >
-                <option value="">Genel Arşiv</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setEditProjectId}
+                options={[
+                  { value: '', label: 'Genel Arşiv' },
+                  ...projects.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
             </label>
             <label className={styles.formField}>
               <span>Bölüm</span>

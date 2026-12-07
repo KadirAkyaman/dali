@@ -19,6 +19,7 @@ import { FocusSession } from '../../types/focus';
 import { computeBillableHoursAmount } from '../../domain/finance/financeService';
 import { useDialog } from '../../app/providers/DialogProvider';
 import styles from './PaymentRecordModal.module.css';
+import { ModernSelect } from '../ui/ModernSelect';
 
 interface PaymentRecordModalProps {
   client: Client;
@@ -349,17 +350,19 @@ export const PaymentRecordModal: React.FC<PaymentRecordModalProps> = ({
 
             <div className={styles.field}>
               <label>Ödeme Yöntemi</label>
-              <select
+              <ModernSelect
+                fullWidth
+                ariaLabel="Ödeme Yöntemi"
                 value={method}
-                onChange={(e) => setMethod(e.target.value)}
-                className={styles.select}
-              >
-                <option value="Havale/EFT">Havale / EFT</option>
-                <option value="Kredi Kartı">Kredi Kartı</option>
-                <option value="Nakit">Nakit</option>
-                <option value="Wise / Payoneer">Wise / Payoneer</option>
-                <option value="Kripto">Kripto</option>
-              </select>
+                onChange={setMethod}
+                options={[
+                  { value: 'Havale/EFT', label: 'Havale / EFT' },
+                  { value: 'Kredi Kartı', label: 'Kredi Kartı' },
+                  { value: 'Nakit', label: 'Nakit' },
+                  { value: 'Wise / Payoneer', label: 'Wise / Payoneer' },
+                  { value: 'Kripto', label: 'Kripto' },
+                ]}
+              />
             </div>
           </div>
 
@@ -408,18 +411,20 @@ export const PaymentRecordModal: React.FC<PaymentRecordModalProps> = ({
                           onChange={(e) => setEditDate(e.target.value)}
                           className={styles.input}
                         />
-                        <select
+                        <ModernSelect
+                          size="sm"
+                          fullWidth
+                          ariaLabel="Ödeme yöntemi"
                           value={editMethod}
-                          onChange={(e) => setEditMethod(e.target.value)}
-                          className={styles.select}
-                          aria-label="Ödeme yöntemi"
-                        >
-                          <option value="Havale/EFT">Havale / EFT</option>
-                          <option value="Kredi Kartı">Kredi Kartı</option>
-                          <option value="Nakit">Nakit</option>
-                          <option value="Wise / Payoneer">Wise / Payoneer</option>
-                          <option value="Kripto">Kripto</option>
-                        </select>
+                          onChange={setEditMethod}
+                          options={[
+                            { value: 'Havale/EFT', label: 'Havale / EFT' },
+                            { value: 'Kredi Kartı', label: 'Kredi Kartı' },
+                            { value: 'Nakit', label: 'Nakit' },
+                            { value: 'Wise / Payoneer', label: 'Wise / Payoneer' },
+                            { value: 'Kripto', label: 'Kripto' },
+                          ]}
+                        />
                       </div>
                       <input
                         type="text"

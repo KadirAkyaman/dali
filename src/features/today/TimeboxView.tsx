@@ -10,6 +10,7 @@ import {
   snapMinutesToQuarterHour,
 } from '../../domain/timebox/timeboxLayout';
 import styles from './TimeboxView.module.css';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 
 interface TimeboxViewProps {
   tasks: Task[];
@@ -228,19 +229,20 @@ export const TimeboxView: React.FC<TimeboxViewProps> = ({
                 onChange={(e) => setInlineTitle(e.target.value)}
                 className={styles.inlineInput}
               />
-              <select
-                value={inlineDuration}
-                onChange={(e) => setInlineDuration(Number(e.target.value))}
-                className={styles.inlineSelect}
-                aria-label="Süre seçimi"
-              >
-                <option value={15}>15 dk</option>
-                <option value={30}>30 dk</option>
-                <option value={45}>45 dk</option>
-                <option value={60}>60 dk</option>
-                <option value={90}>90 dk</option>
-                <option value={120}>120 dk</option>
-              </select>
+              <ModernSelect
+                size="sm"
+                ariaLabel="Süre seçimi"
+                value={String(inlineDuration)}
+                onChange={(val) => setInlineDuration(Number(val))}
+                options={[
+                  { value: '15', label: '15 dk' },
+                  { value: '30', label: '30 dk' },
+                  { value: '45', label: '45 dk' },
+                  { value: '60', label: '60 dk' },
+                  { value: '90', label: '90 dk' },
+                  { value: '120', label: '120 dk' },
+                ]}
+              />
               <Button type="submit" size="sm" variant="primary" icon={<Plus size={12} />}>
                 Ekle
               </Button>

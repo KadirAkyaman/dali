@@ -267,6 +267,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const matchingDay = routinesList.find((r) => r.dayNumber === dayNumber);
           if (matchingDay && matchingDay.tasks.length > 0) {
             const currentExisting = await taskService.getTasksForDate(date);
+            const existingByRoutineId = new Map(
+              currentExisting
+                .filter((t) => t.source_routine_id)
+                .map((t) => [t.source_routine_id as string, t])
+            );
             const existingByTitle = new Map(
               currentExisting.map((t) => [t.title.trim().toLowerCase(), t])
             );
@@ -275,7 +280,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             for (const t of matchingDay.tasks) {
               const key = t.title.trim().toLowerCase();
-              const existingTask = existingByTitle.get(key);
+              const existingTask = existingByRoutineId.get(t.id) ?? existingByTitle.get(key);
               const nextSubtasks = buildSubtasksFromRoutine(t.subtasks);
               if (!existingTask) {
                 await taskService.createTask(
@@ -286,6 +291,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     icon: t.icon || null,
                     priority: t.priority || null,
                     subtasks: nextSubtasks,
+                    source_routine_id: t.id,
                   },
                   currentToday
                 );
@@ -329,6 +335,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const matchingMonthly = monthlyList.filter((m) => doesMonthlyRoutineMatchDate(m, date));
           if (matchingMonthly.length > 0) {
             const currentExisting = await taskService.getTasksForDate(date);
+            const existingByRoutineId = new Map(
+              currentExisting
+                .filter((t) => t.source_routine_id)
+                .map((t) => [t.source_routine_id as string, t])
+            );
             const existingByTitle = new Map(
               currentExisting.map((t) => [t.title.trim().toLowerCase(), t])
             );
@@ -341,7 +352,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 continue;
               }
               const key = m.title.trim().toLowerCase();
-              const existingTask = existingByTitle.get(key);
+              const existingTask = existingByRoutineId.get(m.id) ?? existingByTitle.get(key);
               const nextSubtasks = buildSubtasksFromRoutine(m.subtasks);
               if (!existingTask) {
                 await taskService.createTask(
@@ -352,6 +363,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     icon: m.icon || null,
                     priority: m.priority || null,
                     subtasks: nextSubtasks,
+                    source_routine_id: m.id,
                   },
                   currentToday
                 );
@@ -374,7 +386,7 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
 
             if (monthlyModified) {
-              localStorage.setItem('dali_monthly_routines', JSON.stringify(remainingMonthly));
+              persistCollection('dali_monthly_routines', remainingMonthly);
               window.dispatchEvent(new CustomEvent('dali:monthly-routines-changed'));
             }
           }

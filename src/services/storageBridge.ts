@@ -14,6 +14,8 @@ export type StorageCollectionKey =
   | 'dali_notes_collection'
   | 'dali_habits'
   | 'dali_weekly_routines'
+  | 'dali_monthly_routines'
+  | 'dali_receivables'
   | 'dali_focus_session_records'
   | 'dali_special_days'
   | 'dali_settings';
@@ -30,6 +32,8 @@ const COLLECTION_NAME_MAP: Record<StorageCollectionKey, string> = {
   dali_notes_collection: 'notes',
   dali_habits: 'habits',
   dali_weekly_routines: 'routines',
+  dali_monthly_routines: 'monthly_routines',
+  dali_receivables: 'receivables',
   dali_focus_session_records: 'focus_sessions',
   dali_special_days: 'special_days',
   dali_settings: 'settings',
@@ -48,6 +52,8 @@ export interface DbFullState {
   notes: unknown[];
   habits: unknown[];
   routines: unknown[];
+  monthly_routines?: unknown[];
+  receivables?: unknown[];
   focus_sessions: unknown[];
   special_days?: unknown[];
   settings: Record<string, unknown> | null;
@@ -121,6 +127,8 @@ export function buildLegacyMigrationPayload(): Record<string, unknown> {
     notes: safeReadJsonArray('dali_notes_collection'),
     habits: safeReadJsonArray('dali_habits'),
     routines: safeReadJsonArray('dali_weekly_routines'),
+    monthly_routines: safeReadJsonArray('dali_monthly_routines'),
+    receivables: safeReadJsonArray('dali_receivables'),
     focus_sessions: safeReadJsonArray('dali_focus_session_records'),
     special_days: safeReadJsonArray('dali_special_days'),
     settings: safeReadJsonObject('dali_settings'),
@@ -142,6 +150,18 @@ export function hydrateFromFullState(state: DbFullState): void {
     localStorage.setItem('dali_notes_collection', JSON.stringify(state.notes || []));
     localStorage.setItem('dali_habits', JSON.stringify(state.habits || []));
     localStorage.setItem('dali_weekly_routines', JSON.stringify(state.routines || []));
+    const localMonthly = safeReadJsonArray('dali_monthly_routines');
+    if (Array.isArray(state.monthly_routines) && state.monthly_routines.length > 0) {
+      localStorage.setItem('dali_monthly_routines', JSON.stringify(state.monthly_routines));
+    } else if (localMonthly.length > 0 && activeTransport) {
+      void activeTransport.saveCollection('monthly_routines', JSON.stringify(localMonthly)).catch(() => {});
+    }
+    const localReceivables = safeReadJsonArray('dali_receivables');
+    if (Array.isArray(state.receivables) && state.receivables.length > 0) {
+      localStorage.setItem('dali_receivables', JSON.stringify(state.receivables));
+    } else if (localReceivables.length > 0 && activeTransport) {
+      void activeTransport.saveCollection('receivables', JSON.stringify(localReceivables)).catch(() => {});
+    }
     localStorage.setItem('dali_focus_session_records', JSON.stringify(state.focus_sessions || []));
     if (Array.isArray(state.special_days)) {
       localStorage.setItem('dali_special_days', JSON.stringify(state.special_days));

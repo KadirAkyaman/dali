@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from './Button';
@@ -27,6 +27,18 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        onConfirm();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onConfirm]);
+
   return (
     <Modal
       isOpen={isOpen}
@@ -43,6 +55,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             variant={tone === 'danger' ? 'danger' : 'primary'}
             size="sm"
             onClick={onConfirm}
+            autoFocus
           >
             {confirmLabel}
           </Button>

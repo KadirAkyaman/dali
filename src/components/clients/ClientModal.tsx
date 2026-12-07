@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, Clock, FileText, Mail, Phone, User, X } from 'lucide-react';
 import { Client, CURRENCY_SYMBOLS, CurrencyCode, getInstitutionColor, INSTITUTION_PALETTE } from '../../types/client';
+import { ModernSelect } from '../ui/ModernSelect';
 import styles from './ClientModal.module.css';
 
 interface ClientModalProps {
@@ -194,16 +195,18 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
 
             <div className={styles.formGroup} style={{ flex: 1 }}>
               <label>Para Birimi</label>
-              <select
+              <ModernSelect
+                fullWidth
+                ariaLabel="Para Birimi"
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className={styles.select}
-              >
-                <option value="TRY">TRY (₺)</option>
-                <option value="USD">USD ($)</option>
-                <option value="EUR">EUR (€)</option>
-                <option value="GBP">GBP (£)</option>
-              </select>
+                onChange={(val) => setCurrency(val as CurrencyCode)}
+                options={[
+                  { value: 'TRY', label: 'TRY (₺)' },
+                  { value: 'USD', label: 'USD ($)' },
+                  { value: 'EUR', label: 'EUR (€)' },
+                  { value: 'GBP', label: 'GBP (£)' },
+                ]}
+              />
             </div>
           </div>
 
@@ -302,15 +305,17 @@ export const ClientModal: React.FC<ClientModalProps> = ({ client, onClose, onSav
 
             <div className={styles.formGroup} style={{ flex: 1 }}>
               <label>Çalışma Durumu</label>
-              <select
+              <ModernSelect
+                fullWidth
+                ariaLabel="Çalışma Durumu"
                 value={status}
-                onChange={(e) => setStatus(e.target.value as Client['status'])}
-                className={styles.select}
-              >
-                <option value="active">Aktif</option>
-                <option value="paused">Durduruldu</option>
-                <option value="archived">Arşivlendi</option>
-              </select>
+                onChange={(val) => setStatus(val as Client['status'])}
+                options={[
+                  { value: 'active', label: 'Aktif' },
+                  { value: 'paused', label: 'Durduruldu' },
+                  { value: 'archived', label: 'Arşivlendi' },
+                ]}
+              />
             </div>
           </div>
 

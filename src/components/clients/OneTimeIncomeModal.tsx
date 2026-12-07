@@ -3,6 +3,7 @@ import { Sparkles, X } from 'lucide-react';
 import { CURRENCY_SYMBOLS, CurrencyCode } from '../../types/client';
 import { IncomeCategory, INCOME_CATEGORY_LABELS, OneTimeIncome } from '../../types/income';
 import styles from './ExpenseModal.module.css';
+import { ModernSelect } from '../ui/ModernSelect';
 
 interface OneTimeIncomeModalProps {
   todayStr: string;
@@ -111,31 +112,34 @@ export const OneTimeIncomeModal: React.FC<OneTimeIncomeModalProps> = ({
             </label>
             <label className={styles.field}>
               <span>Para birimi</span>
-              <select
+              <ModernSelect
+                fullWidth
+                ariaLabel="Para birimi"
                 value={currency}
-                onChange={(event) => setCurrency(event.target.value as CurrencyCode)}
-              >
-                <option value="TRY">TRY (₺)</option>
-                <option value="USD">USD ($)</option>
-                <option value="EUR">EUR (€)</option>
-                <option value="GBP">GBP (£)</option>
-              </select>
+                onChange={(val) => setCurrency(val as CurrencyCode)}
+                options={[
+                  { value: 'TRY', label: 'TRY (₺)' },
+                  { value: 'USD', label: 'USD ($)' },
+                  { value: 'EUR', label: 'EUR (€)' },
+                  { value: 'GBP', label: 'GBP (£)' },
+                ]}
+              />
             </label>
           </div>
 
           <div className={styles.row}>
             <label className={styles.field}>
               <span>Kategori</span>
-              <select
+              <ModernSelect
+                fullWidth
+                ariaLabel="Kategori"
                 value={category}
-                onChange={(event) => setCategory(event.target.value as IncomeCategory)}
-              >
-                {Object.entries(INCOME_CATEGORY_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCategory(val as IncomeCategory)}
+                options={Object.entries(INCOME_CATEGORY_LABELS).map(([key, label]) => ({
+                  value: key,
+                  label,
+                }))}
+              />
             </label>
             <label className={styles.field}>
               <span>Tahsilat tarihi</span>

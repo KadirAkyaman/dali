@@ -57,6 +57,7 @@ import { PaymentRecordModal } from '../../components/clients/PaymentRecordModal'
 import { OverdueAlertBanner } from '../../components/clients/OverdueAlertBanner';
 import { CashflowAreaChart } from '../../components/charts/CashflowAreaChart';
 import styles from './ClientsView.module.css';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 
 export const ClientsView: React.FC = () => {
   const { settings, updateSettings, setFeedback } = useTasks();
@@ -1084,16 +1085,18 @@ export const ClientsView: React.FC = () => {
             </label>
             <label className={styles.fieldLabel}>
               <span>Para Birimi</span>
-              <select
-                className={styles.input}
+              <ModernSelect
+                fullWidth
+                ariaLabel="Para Birimi"
                 value={recCurrency}
-                onChange={(e) => setRecCurrency(e.target.value as CurrencyCode)}
-              >
-                <option value="TRY">TRY (₺)</option>
-                <option value="USD">USD ($)</option>
-                <option value="EUR">EUR (€)</option>
-                <option value="GBP">GBP (£)</option>
-              </select>
+                onChange={(val) => setRecCurrency(val as CurrencyCode)}
+                options={[
+                  { value: 'TRY', label: 'TRY (₺)' },
+                  { value: 'USD', label: 'USD ($)' },
+                  { value: 'EUR', label: 'EUR (€)' },
+                  { value: 'GBP', label: 'GBP (£)' },
+                ]}
+              />
             </label>
           </div>
           <label className={styles.fieldLabel}>
@@ -1207,15 +1210,18 @@ export const ClientsView: React.FC = () => {
         >
           <div className={styles.settingsField}>
             <label>Ana Raporlama Para Birimi</label>
-            <select
+            <ModernSelect
+              fullWidth
+              ariaLabel="Ana Raporlama Para Birimi"
               value={draftBaseCurrency}
-              onChange={(e) => setDraftBaseCurrency(e.target.value as CurrencyCode)}
-            >
-              <option value="TRY">TRY (₺)</option>
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
+              onChange={(val) => setDraftBaseCurrency(val as CurrencyCode)}
+              options={[
+                { value: 'TRY', label: 'TRY (₺)' },
+                { value: 'USD', label: 'USD ($)' },
+                { value: 'EUR', label: 'EUR (€)' },
+                { value: 'GBP', label: 'GBP (£)' },
+              ]}
+            />
           </div>
 
           <div className={styles.settingsGrid}>

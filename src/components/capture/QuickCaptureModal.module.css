@@ -1,230 +1,356 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(6, 8, 12, 0.72);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  background-color: rgba(6, 9, 15, 0.56);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   z-index: 99999;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 16vh 16px 16px;
-  animation: fadeIn 80ms ease-out;
+  padding: 15vh 16px 16px;
+  animation: fadeIn 120ms ease-out;
 }
 
 .standaloneBackdrop {
-  background-color: rgba(6, 8, 14, 0.72);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  padding: 18vh 16px 16px;
-  align-items: flex-start;
-}
-
-.modeTabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 16px 0;
-  background-color: var(--surface-subtle);
-  border-bottom: 1px solid var(--border);
-}
-
-.modeTab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.modeTab:hover {
-  color: var(--text-primary);
-}
-
-.modeTabActive {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-  background-color: var(--surface);
-  font-weight: 600;
+  background-color: rgba(6, 9, 15, 0.64);
+  padding: 16vh 16px 16px;
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: scale(0.98);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
 .modal {
   width: 100%;
-  max-width: 560px;
-  background-color: var(--glass-elevated);
-  backdrop-filter: var(--blur-glass);
-  -webkit-backdrop-filter: var(--blur-glass);
-  border: 1px solid var(--glass-border-strong);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--glass-specular), var(--shadow-modal);
+  max-width: 580px;
+  background: var(--glass-elevated, var(--surface));
+  backdrop-filter: var(--blur-glass, blur(22px));
+  -webkit-backdrop-filter: var(--blur-glass, blur(22px));
+  border: 1px solid var(--glass-border-strong, var(--border));
+  border-radius: 18px;
+  box-shadow: var(--glass-specular, none), 0 24px 64px rgba(0, 0, 0, 0.34);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  user-select: none;
-  animation: applePopIn 100ms var(--ease-apple);
+  animation: popIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.inputSection {
+.topBar {
   display: flex;
   align-items: center;
-  padding: 18px 20px;
-  gap: 12px;
+  justify-content: space-between;
+  padding: 12px 16px 10px;
   border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-subtle) 65%, transparent);
 }
 
-.inputIcon {
+.modeSegmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.modePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.modePill:hover {
+  color: var(--text-primary);
+}
+
+.modePillActive {
+  background: var(--surface);
   color: var(--accent);
-  flex-shrink: 0;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
-.inputField {
-  flex: 1;
+.closeBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-tertiary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 130ms ease;
+}
+
+.closeBtn:hover {
+  background: var(--surface-subtle);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.composerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px 14px;
+}
+
+.titleInput {
+  width: 100%;
   background: transparent;
   border: none;
   outline: none;
   font-family: var(--font-sans);
-  font-size: var(--text-base);
-  font-weight: var(--font-medium);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
 }
 
-.inputField::placeholder {
+.titleInput::placeholder {
   color: var(--text-tertiary);
-  font-weight: var(--font-regular);
+  font-weight: 400;
 }
 
-.optionsRow {
-  padding: 10px 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background-color: var(--surface-subtle);
-  font-size: var(--text-xs);
+.notesInput {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
-.toolsGroup {
+.notesInput::placeholder {
+  color: var(--text-tertiary);
+}
+
+.noteTextarea {
+  width: 100%;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  outline: none;
+  resize: vertical;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.noteTextarea:focus {
+  border-color: var(--accent);
+}
+
+.toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 0 20px 14px;
 }
 
 .dateTrigger {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border-radius: var(--radius-xs);
-  background-color: var(--surface);
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
   border: 1px solid var(--border);
-  color: var(--text-primary);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
   font-size: 12px;
-  font-weight: var(--font-medium);
+  font-weight: 500;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: all 140ms ease;
 }
 
 .dateTrigger:hover {
-  border-color: var(--accent);
-  background-color: var(--surface-hover);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--text-primary);
 }
 
 .dateTriggerActive {
-  background-color: var(--accent-soft);
-  border-color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   color: var(--accent);
+  font-weight: 600;
 }
 
 .datePopoverContent {
-  width: 260px;
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  box-shadow: var(--shadow-popover);
+  width: 248px;
+  background: var(--glass-elevated, var(--surface));
+  backdrop-filter: var(--blur-glass, blur(18px));
+  -webkit-backdrop-filter: var(--blur-glass, blur(18px));
+  border: 1px solid var(--glass-border-strong, var(--border));
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: var(--shadow-popover, 0 14px 36px rgba(0, 0, 0, 0.28));
+  z-index: 100060;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  z-index: 10000;
+  gap: 8px;
+}
+
+.datePopoverTitle {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  padding: 0 4px;
 }
 
 .quickDateList {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .quickDateBtn {
-  font-size: 11px;
-  padding: 6px 8px;
-  border-radius: var(--radius-xs);
-  background-color: var(--surface-subtle);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  text-align: center;
-  transition: all var(--transition-fast);
+  text-align: left;
+  transition: background 120ms ease;
 }
 
 .quickDateBtn:hover {
-  background-color: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--surface-subtle);
 }
 
 .quickDateBtnActive {
-  background-color: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.customDateSection {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.customDateLabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-tertiary);
 }
 
 .customDateInput {
-  font-size: 12px;
-  padding: 6px 8px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border);
-  background-color: var(--surface-subtle);
-  color: var(--text-primary);
-  outline: none;
   width: 100%;
-  box-sizing: border-box;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  outline: none;
 }
 
 .customDateInput:focus {
   border-color: var(--accent);
 }
 
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-subtle) 72%, transparent);
+}
+
 .keyboardHints {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   font-size: 11px;
   color: var(--text-tertiary);
 }
 
 .keyKbd {
-  background-color: var(--surface);
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
   border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 1px 5px;
+  background: var(--surface);
+  font-family: var(--font-mono);
   font-size: 10px;
-  font-family: inherit;
-  font-weight: var(--font-medium);
   color: var(--text-secondary);
+  margin-right: 4px;
+}
+
+.submitBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 140ms ease, transform 120ms ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.submitBtn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }

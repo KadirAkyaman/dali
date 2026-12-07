@@ -3,6 +3,7 @@ import { Receipt, X } from 'lucide-react';
 import { Client, CURRENCY_SYMBOLS, CurrencyCode } from '../../types/client';
 import { Expense, ExpenseCategory, EXPENSE_CATEGORY_LABELS } from '../../types/expense';
 import styles from './ExpenseModal.module.css';
+import { ModernSelect } from '../ui/ModernSelect';
 
 interface ExpenseModalProps {
   todayStr: string;
@@ -132,31 +133,34 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
             </label>
             <label className={styles.field}>
               <span>Para birimi</span>
-              <select
+              <ModernSelect
+                fullWidth
+                ariaLabel="Para birimi"
                 value={currency}
-                onChange={(event) => setCurrency(event.target.value as CurrencyCode)}
-              >
-                <option value="TRY">TRY (₺)</option>
-                <option value="USD">USD ($)</option>
-                <option value="EUR">EUR (€)</option>
-                <option value="GBP">GBP (£)</option>
-              </select>
+                onChange={(val) => setCurrency(val as CurrencyCode)}
+                options={[
+                  { value: 'TRY', label: 'TRY (₺)' },
+                  { value: 'USD', label: 'USD ($)' },
+                  { value: 'EUR', label: 'EUR (€)' },
+                  { value: 'GBP', label: 'GBP (£)' },
+                ]}
+              />
             </label>
           </div>
 
           <div className={styles.row}>
             <label className={styles.field}>
               <span>Kategori</span>
-              <select
+              <ModernSelect
+                fullWidth
+                ariaLabel="Kategori"
                 value={category}
-                onChange={(event) => setCategory(event.target.value as ExpenseCategory)}
-              >
-                {Object.entries(EXPENSE_CATEGORY_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCategory(val as ExpenseCategory)}
+                options={Object.entries(EXPENSE_CATEGORY_LABELS).map(([key, label]) => ({
+                  value: key,
+                  label,
+                }))}
+              />
             </label>
             <label className={styles.field}>
               <span>Tarih</span>
@@ -199,14 +203,16 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
               <span>
                 İlişkili Kurum <small>(opsiyonel)</small>
               </span>
-              <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                <option value="">Genel işletme gideri</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <ModernSelect
+                fullWidth
+                ariaLabel="İlişkili Kurum"
+                value={clientId}
+                onChange={setClientId}
+                options={[
+                  { value: '', label: 'Genel işletme gideri' },
+                  ...clients.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
             </label>
           )}
 
@@ -224,13 +230,16 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({
               <div className={styles.row}>
                 <label className={styles.field}>
                   <span>Döngü</span>
-                  <select
+                  <ModernSelect
+                    fullWidth
+                    ariaLabel="Döngü"
                     value={recurrenceCycle}
-                    onChange={(e) => setRecurrenceCycle(e.target.value as 'monthly' | 'yearly')}
-                  >
-                    <option value="monthly">Aylık</option>
-                    <option value="yearly">Yıllık</option>
-                  </select>
+                    onChange={(val) => setRecurrenceCycle(val as 'monthly' | 'yearly')}
+                    options={[
+                      { value: 'monthly', label: 'Aylık' },
+                      { value: 'yearly', label: 'Yıllık' },
+                    ]}
+                  />
                 </label>
                 <label className={styles.field}>
                   <span>Sonraki Yenileme Tarihi</span>

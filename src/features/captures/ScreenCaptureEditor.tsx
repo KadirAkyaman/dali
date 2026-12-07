@@ -23,6 +23,7 @@ import { LocalProjectRepository } from '../../repositories/localProjectRepositor
 import { persistCollection } from '../../services/storageBridge';
 import { Project } from '../../types/project';
 import styles from './ScreenCaptureEditor.module.css';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 
 type ToolKind = 'crop' | 'arrow' | 'rect' | 'pen' | 'text' | 'blur';
 
@@ -788,18 +789,16 @@ export const ScreenCaptureEditor: React.FC = () => {
             <div className={styles.rowTwo}>
               <label className={styles.field}>
                 <span>Proje / Kurum</span>
-                <select
-                  className={styles.select}
+                <ModernSelect
+                  fullWidth
+                  ariaLabel="Proje veya Kurum"
                   value={projectId}
-                  onChange={(e) => setProjectId(e.target.value)}
-                >
-                  <option value="">Genel Arşiv</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setProjectId}
+                  options={[
+                    { value: '', label: 'Genel Arşiv' },
+                    ...projects.map((p) => ({ value: p.id, label: p.name })),
+                  ]}
+                />
               </label>
 
               <label className={styles.field}>

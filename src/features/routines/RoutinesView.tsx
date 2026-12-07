@@ -37,6 +37,7 @@ import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import { ModernPrioritySelect } from '../../components/ui/ModernPrioritySelect';
 import { ModernIconPicker } from '../../components/ui/ModernIconPicker';
 import { ModernTimePicker } from '../../components/ui/ModernTimePicker';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import styles from './RoutinesView.module.css';
 
@@ -196,10 +197,10 @@ export const RoutinesView: React.FC = () => {
     }
   }, [routines]);
 
-  // Sync monthly to localStorage
+  // Sync monthly to localStorage & SQLite
   useEffect(() => {
     try {
-      localStorage.setItem('dali_monthly_routines', JSON.stringify(monthlyRoutines));
+      persistCollection('dali_monthly_routines', monthlyRoutines);
     } catch (e) {
       console.error('Aylık rutinler kaydedilemedi:', e);
     }
@@ -302,6 +303,7 @@ export const RoutinesView: React.FC = () => {
         const matchKey = (prevTask?.title || trimmed).trim().toLowerCase();
         const existingToday = todayTasks.find(
           (t) =>
+            t.source_routine_id === editingWeeklyTaskId ||
             t.title.trim().toLowerCase() === matchKey ||
             t.title.trim().toLowerCase() === trimmed.toLowerCase()
         );
@@ -460,6 +462,7 @@ export const RoutinesView: React.FC = () => {
         const matchKey = (prevMonthly?.title || trimmed).trim().toLowerCase();
         const existingToday = todayTasks.find(
           (t) =>
+            t.source_routine_id === editingMonthlyId ||
             t.title.trim().toLowerCase() === matchKey ||
             t.title.trim().toLowerCase() === trimmed.toLowerCase()
         );
@@ -858,31 +861,27 @@ export const RoutinesView: React.FC = () => {
                     <span className={styles.repeatOptionHint} style={{ fontSize: 12, fontWeight: 600 }}>
                       Her ayın
                     </span>
-                    <select
-                      className={styles.monthlyDaySelect}
-                      value={mWeekOrdinal}
-                      onChange={(e) => setMWeekOrdinal(Number(e.target.value) as MonthlyWeekOrdinal)}
-                      aria-label="Hafta sırası"
-                    >
-                      {MONTHLY_WEEK_ORDINALS.map((ord) => (
-                        <option key={ord.value} value={ord.value}>
-                          {ord.label}
-                        </option>
-                      ))}
-                    </select>
+                    <ModernSelect
+                      size="sm"
+                      ariaLabel="Hafta sırası"
+                      value={String(mWeekOrdinal)}
+                      onChange={(val) => setMWeekOrdinal(Number(val) as MonthlyWeekOrdinal)}
+                      options={MONTHLY_WEEK_ORDINALS.map((ord) => ({
+                        value: String(ord.value),
+                        label: ord.label,
+                      }))}
+                    />
 
-                    <select
-                      className={styles.monthlyDaySelect}
-                      value={mWeekday}
-                      onChange={(e) => setMWeekday(Number(e.target.value))}
-                      aria-label="Haftanın günü"
-                    >
-                      {DAYS_OF_WEEK.map((d) => (
-                        <option key={d.dayNumber} value={d.dayNumber}>
-                          {d.dayName}
-                        </option>
-                      ))}
-                    </select>
+                    <ModernSelect
+                      size="sm"
+                      ariaLabel="Haftanın günü"
+                      value={String(mWeekday)}
+                      onChange={(val) => setMWeekday(Number(val))}
+                      options={DAYS_OF_WEEK.map((d) => ({
+                        value: String(d.dayNumber),
+                        label: d.dayName,
+                      }))}
+                    />
                     <span className={styles.repeatOptionHint} style={{ fontSize: 12 }}>
                       günü
                     </span>
@@ -892,19 +891,17 @@ export const RoutinesView: React.FC = () => {
                     <span className={styles.repeatOptionHint} style={{ fontSize: 12, fontWeight: 600 }}>
                       Her ayın
                     </span>
-                    <select
-                      className={styles.monthlyDaySelect}
+                    <ModernSelect
+                      size="sm"
+                      ariaLabel="Ayın günü"
                       disabled={mLastDayOfMonth}
-                      value={mDayOfMonth}
-                      onChange={(e) => setMDayOfMonth(Number(e.target.value))}
-                      aria-label="Ayın günü"
-                    >
-                      {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
-                        <option key={day} value={day}>
-                          {day}. günü
-                        </option>
-                      ))}
-                    </select>
+                      value={String(mDayOfMonth)}
+                      onChange={(val) => setMDayOfMonth(Number(val))}
+                      options={Array.from({ length: 31 }, (_, i) => ({
+                        value: String(i + 1),
+                        label: `${i + 1}. günü`,
+                      }))}
+                    />
 
                     <label className={styles.repeatOptionLabel}>
                       <input

@@ -21,6 +21,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Badge } from '../../components/ui/Badge';
 import { CircularProgressRing } from '../../components/charts/CircularProgressRing';
 import styles from './FocusView.module.css';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 
 const FOCUS_PRESETS = [15, 25, 45, 60] as const;
 
@@ -225,19 +226,16 @@ export const FocusView: React.FC = () => {
               </button>
 
               {billable && clients.length > 0 && (
-                <select
-                  className={styles.clientSelect}
+                <ModernSelect
+                  size="sm"
+                  ariaLabel="Müşteri seçimi"
                   value={clientId || ''}
-                  onChange={(e) => setClientId(e.target.value || null)}
-                  aria-label="Müşteri seçimi"
-                >
-                  <option value="">Müşteri seç...</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setClientId(val || null)}
+                  options={[
+                    { value: '', label: 'Müşteri seç...' },
+                    ...clients.map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                />
               )}
             </>
           )}

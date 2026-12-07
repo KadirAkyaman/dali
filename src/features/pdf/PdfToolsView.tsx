@@ -22,6 +22,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { ModernSelect } from '../../components/ui/ModernSelect';
 import { EmptyState } from '../../components/ui/EmptyState';
 import styles from './PdfToolsView.module.css';
 
@@ -409,19 +410,17 @@ export const PdfToolsView: React.FC = () => {
               <span className={styles.subLabel}>
                 <Camera size={13} /> Dali Ekran Yakalamalarından Ekle ({filteredCaptures.length})
               </span>
-              <select
-                className={styles.miniSelect}
+              <ModernSelect
+                size="sm"
+                ariaLabel="Proje filtresi"
                 value={capProjectFilter}
-                onChange={(e) => setCapProjectFilter(e.target.value)}
-              >
-                <option value="all">Tüm Projeler</option>
-                <option value="general">Genel Arşiv</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setCapProjectFilter}
+                options={[
+                  { value: 'all', label: 'Tüm Projeler' },
+                  { value: 'general', label: 'Genel Arşiv' },
+                  ...projects.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
             </div>
 
             {filteredCaptures.length === 0 ? (
@@ -514,27 +513,31 @@ export const PdfToolsView: React.FC = () => {
             <div className={styles.optionsGrid}>
               <label className={styles.field}>
                 <span>Sayfa Boyutu</span>
-                <select
-                  className={styles.input}
+                <ModernSelect
+                  fullWidth
+                  ariaLabel="Sayfa Boyutu"
                   value={pageMode}
-                  onChange={(e) => setPageMode(e.target.value as 'a4' | 'fit')}
-                >
-                  <option value="a4">A4 (Otomatik Dikey/Yatay)</option>
-                  <option value="fit">Görsel Boyutuna Tam Sığdır</option>
-                </select>
+                  onChange={(val) => setPageMode(val as 'a4' | 'fit')}
+                  options={[
+                    { value: 'a4', label: 'A4 (Otomatik Dikey/Yatay)' },
+                    { value: 'fit', label: 'Görsel Boyutuna Tam Sığdır' },
+                  ]}
+                />
               </label>
 
               <label className={styles.field}>
                 <span>Kenar Boşluğu</span>
-                <select
-                  className={styles.input}
-                  value={marginMm}
-                  onChange={(e) => setMarginMm(Number(e.target.value))}
-                >
-                  <option value={0}>Kenar Boşluğu Yok (0 mm)</option>
-                  <option value={8}>İnce Boşluk (8 mm)</option>
-                  <option value={16}>Geniş Boşluk (16 mm)</option>
-                </select>
+                <ModernSelect
+                  fullWidth
+                  ariaLabel="Kenar Boşluğu"
+                  value={String(marginMm)}
+                  onChange={(val) => setMarginMm(Number(val))}
+                  options={[
+                    { value: '0', label: 'Kenar Boşluğu Yok (0 mm)' },
+                    { value: '8', label: 'İnce Boşluk (8 mm)' },
+                    { value: '16', label: 'Geniş Boşluk (16 mm)' },
+                  ]}
+                />
               </label>
             </div>
 
