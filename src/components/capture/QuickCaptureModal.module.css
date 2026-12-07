@@ -142,6 +142,15 @@
   font-weight: 400;
 }
 
+.titleInput:focus,
+.titleInput:focus-visible,
+.notesInput:focus,
+.notesInput:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+
 .notesInput {
   width: 100%;
   background: transparent;

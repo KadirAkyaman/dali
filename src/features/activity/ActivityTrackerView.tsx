@@ -5,9 +5,12 @@ import {
   Activity,
   AppWindow,
   Clock,
+  Flame,
+  Gauge,
   Monitor,
   RefreshCw,
   Search,
+  ShieldAlert,
   Trash2,
 } from 'lucide-react';
 import { useTasks } from '../../app/providers/TaskProvider';
@@ -15,6 +18,14 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import {
+  AppFocusCategory,
+  computeDailyFocusScore,
+  loadAppCategoryOverrides,
+  normalizeAppKey,
+  resolveAppCategory,
+  saveAppCategoryOverrides,
+} from '../../domain/activity/focusScoreService';
 import styles from './ActivityTrackerView.module.css';
 
 interface AppUsageEntry {
@@ -56,6 +67,23 @@ export const ActivityTrackerView: React.FC = () => {
   const [summary, setSummary] = useState<DailyActivitySummary | null>(null);
   const [windowSearch, setWindowSearch] = useState('');
   const [loading, setLoading] = useState(false);
+  const [categoryOverrides, setCategoryOverrides] = useState<Record<string, AppFocusCategory>>(
+    () => loadAppCategoryOverrides()
+  );
+
+  const handleSetAppCategory = (appName: string, category: AppFocusCategory) => {
+    const key = normalizeAppKey(appName);
+    setCategoryOverrides((prev) => {
+      const next = { ...prev, [key]: category };
+      saveAppCategoryOverrides(next);
+      return next;
+    });
+  };
+
+  const focusScore = useMemo(
+    () => computeDailyFocusScore(summary?.apps || [], categoryOverrides),
+    [summary?.apps, categoryOverrides]
+  );
 
   const loadSummary = useCallback(async () => {
     if (!isTauri()) return;
@@ -215,6 +243,113 @@ export const ActivityTrackerView: React.FC = () => {
         />
       ) : (
         <>
+          {/* Günlük Odak Skoru & Kategori Özeti */}
+          <Card padding="md" className={styles.focusScoreCard}>
+            <div className={styles.focusScoreLeft}>
+              <div className={styles.scoreRingWrap}>
+                <svg viewBox="0 0 100 100" className={styles.scoreRingSvg} aria-hidden="true">
+                  <circle cx="50" cy="50" r="42" className={styles.scoreRingTrack} />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="42"
+                    className={`${styles.scoreRingFill} ${styles[`scoreTone_${focusScore.tone}`]}`}
+                    strokeDasharray={2 * Math.PI * 42}
+                    strokeDashoffset={
+                      2 * Math.PI * 42 * (1 - Math.max(0, Math.min(100, focusScore.score)) / 100)
+                    }
+                  />
+                </svg>
+                <div className={styles.scoreRingCenter}>
+                  <strong className={styles.scoreNumber}>{focusScore.score}</strong>
+                  <span className={styles.scoreUnit}>/ 100</span>
+                </div>
+              </div>
+
+              <div className={styles.scoreCopy}>
+                <div className={styles.scoreTitleRow}>
+                  <Gauge size={15} color="var(--accent)" />
+                  <h3 className={styles.cardTitle}>Günlük Odak Skoru</h3>
+                  <span className={`${styles.gradePill} ${styles[`gradeTone_${focusScore.tone}`]}`}>
+                    {focusScore.grade}
+                  </span>
+                </div>
+                <p className={styles.scoreSub}>
+                  Uygulama kategorilerine göre hesaplanır. Aşağıdaki listeden herhangi bir uygulamanın kategorisini tek tıkla değiştirebilirsin.
+                </p>
+
+                <div className={styles.categoryBarTrack} aria-label="Kategori dağılımı">
+                  {focusScore.productivePercent > 0 && (
+                    <div
+                      className={styles.catSegProductive}
+                      style={{ width: `${focusScore.productivePercent}%` }}
+                      title={`Verimli: %${focusScore.productivePercent}`}
+                    />
+                  )}
+                  {focusScore.neutralPercent > 0 && (
+                    <div
+                      className={styles.catSegNeutral}
+                      style={{ width: `${focusScore.neutralPercent}%` }}
+                      title={`Nötr: %${focusScore.neutralPercent}`}
+                    />
+                  )}
+                  {focusScore.distractingPercent > 0 && (
+                    <div
+                      className={styles.catSegDistracting}
+                      style={{ width: `${focusScore.distractingPercent}%` }}
+                      title={`Dikkat Dağıtıcı: %${focusScore.distractingPercent}`}
+                    />
+                  )}
+                </div>
+
+                <div className={styles.categoryLegend}>
+                  <span className={styles.legendItem}>
+                    <i className={styles.dotProductive} />
+                    Verimli: <strong>{formatDurationHuman(focusScore.productiveSeconds)}</strong> (%{focusScore.productivePercent})
+                  </span>
+                  <span className={styles.legendItem}>
+                    <i className={styles.dotNeutral} />
+                    Nötr: <strong>{formatDurationHuman(focusScore.neutralSeconds)}</strong> (%{focusScore.neutralPercent})
+                  </span>
+                  <span className={styles.legendItem}>
+                    <i className={styles.dotDistracting} />
+                    Dikkat Dağıtıcı: <strong>{formatDurationHuman(focusScore.distractingSeconds)}</strong> (%{focusScore.distractingPercent})
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className={styles.focusHighlights}>
+              <div className={styles.highlightItem}>
+                <span className={styles.highlightLabel}>
+                  <Flame size={12} color="#10b981" /> En Verimli Uygulama
+                </span>
+                <strong className={styles.highlightValue}>
+                  {focusScore.topProductive ? focusScore.topProductive.display_name : '—'}
+                </strong>
+                <span className={styles.highlightSub}>
+                  {focusScore.topProductive
+                    ? formatDurationHuman(focusScore.topProductive.seconds)
+                    : 'Henüz verimli kayıt yok'}
+                </span>
+              </div>
+
+              <div className={styles.highlightItem}>
+                <span className={styles.highlightLabel}>
+                  <ShieldAlert size={12} color="#ef4444" /> En Çok Dikkat Dağıtan
+                </span>
+                <strong className={styles.highlightValue}>
+                  {focusScore.topDistraction ? focusScore.topDistraction.display_name : 'Yok'}
+                </strong>
+                <span className={styles.highlightSub}>
+                  {focusScore.topDistraction
+                    ? formatDurationHuman(focusScore.topDistraction.seconds)
+                    : 'Harika, dikkat dağıtan kayıt yok'}
+                </span>
+              </div>
+            </div>
+          </Card>
+
           <Card padding="md" className={styles.hourlyCard}>
             <div className={styles.cardTitleRow}>
               <h3 className={styles.cardTitle}>Saatlik Çalışma Yoğunluğu</h3>
@@ -256,16 +391,42 @@ export const ActivityTrackerView: React.FC = () => {
                     summary.total_active_seconds > 0
                       ? Math.round((app.seconds / summary.total_active_seconds) * 100)
                       : 0;
+                  const cat = resolveAppCategory(app.app_name, app.display_name, categoryOverrides);
                   return (
                     <div key={app.app_name} className={styles.appRow}>
                       <div className={styles.appRowTop}>
                         <span className={styles.appName}>{app.display_name}</span>
-                        <span className={styles.appTime}>
-                          {formatDurationHuman(app.seconds)} ({pct}%)
-                        </span>
+                        <div className={styles.appRowRight}>
+                          <div className={styles.catPills} role="group" aria-label={`${app.display_name} kategorisi`}>
+                            {(
+                              [
+                                { id: 'productive', label: 'Verimli' },
+                                { id: 'neutral', label: 'Nötr' },
+                                { id: 'distracting', label: 'Dikkat' },
+                              ] as { id: AppFocusCategory; label: string }[]
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                className={`${styles.catPill} ${
+                                  cat === opt.id ? styles[`catPillActive_${opt.id}`] : ''
+                                }`}
+                                onClick={() => handleSetAppCategory(app.app_name, opt.id)}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                          <span className={styles.appTime}>
+                            {formatDurationHuman(app.seconds)} ({pct}%)
+                          </span>
+                        </div>
                       </div>
                       <div className={styles.appTrack}>
-                        <div className={styles.appFill} style={{ width: `${pct}%` }} />
+                        <div
+                          className={`${styles.appFill} ${styles[`appFill_${cat}`]}`}
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
                     </div>
                   );
