@@ -365,6 +365,8 @@ pub struct DbFullState {
     pub monthly_routines: Vec<Value>,
     #[serde(default)]
     pub receivables: Vec<Value>,
+    #[serde(default)]
+    pub workspace_packs: Vec<Value>,
     pub settings: Option<Value>,
 }
 
@@ -400,6 +402,8 @@ pub struct MigrationPayload {
     pub monthly_routines: Option<Vec<Value>>,
     #[serde(default)]
     pub receivables: Option<Vec<Value>>,
+    #[serde(default)]
+    pub workspace_packs: Option<Vec<Value>>,
     #[serde(default)]
     pub settings: Option<Value>,
 }
@@ -1070,6 +1074,10 @@ pub fn save_collection(
             let items: Vec<Value> = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
             upsert_setting(&tx, "receivables", &serde_json::to_string(&items).map_err(|e| e.to_string())?)?;
         }
+        "workspace_packs" | "dali_workspace_packs" => {
+            let items: Vec<Value> = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
+            upsert_setting(&tx, "workspace_packs", &serde_json::to_string(&items).map_err(|e| e.to_string())?)?;
+        }
         "settings" | "dali_settings" => {
             let _: Value = serde_json::from_str(payload_json).map_err(|e| e.to_string())?;
             upsert_setting(&tx, "app_settings", payload_json)?;
@@ -1146,6 +1154,9 @@ pub fn migrate_legacy_json(
     if let Some(receivables) = &payload.receivables {
         upsert_setting(&tx, "receivables", &serde_json::to_string(receivables).map_err(|e| e.to_string())?)?;
     }
+    if let Some(workspace_packs) = &payload.workspace_packs {
+        upsert_setting(&tx, "workspace_packs", &serde_json::to_string(workspace_packs).map_err(|e| e.to_string())?)?;
+    }
     if let Some(settings) = &payload.settings {
         let serialized = serde_json::to_string(settings).map_err(|e| e.to_string())?;
         upsert_setting(&tx, "app_settings", &serialized)?;
@@ -1186,6 +1197,11 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         .unwrap_or_default();
     let receivables: Vec<Value> = conn
         .query_row("SELECT value FROM app_settings WHERE key = 'receivables'", [], |row| row.get::<_, String>(0))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    let workspace_packs: Vec<Value> = conn
+        .query_row("SELECT value FROM app_settings WHERE key = 'workspace_packs'", [], |row| row.get::<_, String>(0))
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
@@ -1619,6 +1635,7 @@ pub fn get_full_state(conn: &Connection) -> Result<DbFullState, String> {
         institution_contents,
         monthly_routines,
         receivables,
+        workspace_packs,
         settings,
     })
 }

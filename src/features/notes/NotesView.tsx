@@ -60,7 +60,12 @@ const DEFAULT_INITIAL_NOTES: DaliNote[] = [
   },
 ];
 
-export const NotesView: React.FC = () => {
+interface NotesViewProps {
+  initialNoteId?: string | null;
+  onNoteOpened?: () => void;
+}
+
+export const NotesView: React.FC<NotesViewProps> = ({ initialNoteId, onNoteOpened }) => {
   const { todayStr, addTask, tasks, projects, settings, setFeedback } = useTasks();
   const { confirm } = useDialog();
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
@@ -78,7 +83,15 @@ export const NotesView: React.FC = () => {
     }
   });
 
-  const [activeNoteId, setActiveNoteId] = useState<string>(() => notes[0]?.id || '');
+  const [activeNoteId, setActiveNoteId] = useState<string>(() => initialNoteId || notes[0]?.id || '');
+
+  useEffect(() => {
+    if (!initialNoteId) return;
+    if (notes.some((n) => n.id === initialNoteId)) {
+      setActiveNoteId(initialNoteId);
+      onNoteOpened?.();
+    }
+  }, [initialNoteId, notes, onNoteOpened]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isPreview, setIsPreview] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);

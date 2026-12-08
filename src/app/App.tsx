@@ -60,6 +60,8 @@ const DaliApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [assistantArchiveSource, setAssistantArchiveSource] = useState<{ type: string; id: string } | null>(null);
   const [assistantInitialPrompt, setAssistantInitialPrompt] = useState('');
+  const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
+  const [pendingNoteId, setPendingNoteId] = useState<string | null>(null);
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isShutdownOpen, setIsShutdownOpen] = useState(false);
@@ -192,6 +194,37 @@ const DaliApp: React.FC = () => {
     return () => {
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('focusout', onFocusOut, true);
+    };
+  }, [windowMode]);
+
+  // Çalışma Paketi & Kurumlar -> Proje / Not / Odak doğrudan geçiş olayları
+  useEffect(() => {
+    if (windowMode !== 'main') return;
+    const onOpenProject = (e: Event) => {
+      const projectId = (e as CustomEvent<{ projectId?: string }>).detail?.projectId;
+      if (projectId) {
+        setPendingProjectId(projectId);
+      }
+      setActiveTab('projects');
+    };
+    const onOpenNote = (e: Event) => {
+      const noteId = (e as CustomEvent<{ noteId?: string }>).detail?.noteId;
+      if (noteId) {
+        setPendingNoteId(noteId);
+      }
+      setActiveTab('notes');
+    };
+    const onOpenFocus = () => {
+      setActiveTab('focus');
+    };
+
+    window.addEventListener('dali:open-project', onOpenProject);
+    window.addEventListener('dali:open-note', onOpenNote);
+    window.addEventListener('dali:open-focus', onOpenFocus);
+    return () => {
+      window.removeEventListener('dali:open-project', onOpenProject);
+      window.removeEventListener('dali:open-note', onOpenNote);
+      window.removeEventListener('dali:open-focus', onOpenFocus);
     };
   }, [windowMode]);
 
@@ -591,13 +624,23 @@ const DaliApp: React.FC = () => {
       {activeTab === 'pdf_tools' && <PdfToolsView />}
       {activeTab === 'image_tools' && <ImageToolsView />}
       {activeTab === 'time_tracker' && <ActivityTrackerView />}
-      {activeTab === 'projects' && <ProjectsView />}
+      {activeTab === 'projects' && (
+        <ProjectsView
+          initialProjectId={pendingProjectId}
+          onProjectOpened={() => setPendingProjectId(null)}
+        />
+      )}
       {activeTab === 'clients' && <ClientsView />}
       {activeTab === 'institutions' && <InstitutionsView />}
       {activeTab === 'institution_content' && <InstitutionContentView />}
       {activeTab === 'focus' && <FocusView />}
       {activeTab === 'habits' && <HabitsView />}
-      {activeTab === 'notes' && <NotesView />}
+      {activeTab === 'notes' && (
+        <NotesView
+          initialNoteId={pendingNoteId}
+          onNoteOpened={() => setPendingNoteId(null)}
+        />
+      )}
       {activeTab === 'routines' && <RoutinesView />}
       {activeTab === 'analytics' && <AnalyticsView />}
       {activeTab === 'completed' && <CompletedView />}

@@ -16,6 +16,7 @@ export type StorageCollectionKey =
   | 'dali_weekly_routines'
   | 'dali_monthly_routines'
   | 'dali_receivables'
+  | 'dali_workspace_packs'
   | 'dali_focus_session_records'
   | 'dali_special_days'
   | 'dali_settings';
@@ -34,6 +35,7 @@ const COLLECTION_NAME_MAP: Record<StorageCollectionKey, string> = {
   dali_weekly_routines: 'routines',
   dali_monthly_routines: 'monthly_routines',
   dali_receivables: 'receivables',
+  dali_workspace_packs: 'workspace_packs',
   dali_focus_session_records: 'focus_sessions',
   dali_special_days: 'special_days',
   dali_settings: 'settings',
@@ -54,6 +56,7 @@ export interface DbFullState {
   routines: unknown[];
   monthly_routines?: unknown[];
   receivables?: unknown[];
+  workspace_packs?: unknown[];
   focus_sessions: unknown[];
   special_days?: unknown[];
   settings: Record<string, unknown> | null;
@@ -129,6 +132,7 @@ export function buildLegacyMigrationPayload(): Record<string, unknown> {
     routines: safeReadJsonArray('dali_weekly_routines'),
     monthly_routines: safeReadJsonArray('dali_monthly_routines'),
     receivables: safeReadJsonArray('dali_receivables'),
+    workspace_packs: safeReadJsonArray('dali_workspace_packs'),
     focus_sessions: safeReadJsonArray('dali_focus_session_records'),
     special_days: safeReadJsonArray('dali_special_days'),
     settings: safeReadJsonObject('dali_settings'),
@@ -161,6 +165,12 @@ export function hydrateFromFullState(state: DbFullState): void {
       localStorage.setItem('dali_receivables', JSON.stringify(state.receivables));
     } else if (localReceivables.length > 0 && activeTransport) {
       void activeTransport.saveCollection('receivables', JSON.stringify(localReceivables)).catch(() => {});
+    }
+    const localPacks = safeReadJsonArray('dali_workspace_packs');
+    if (Array.isArray(state.workspace_packs) && state.workspace_packs.length > 0) {
+      localStorage.setItem('dali_workspace_packs', JSON.stringify(state.workspace_packs));
+    } else if (localPacks.length > 0 && activeTransport) {
+      void activeTransport.saveCollection('workspace_packs', JSON.stringify(localPacks)).catch(() => {});
     }
     localStorage.setItem('dali_focus_session_records', JSON.stringify(state.focus_sessions || []));
     if (Array.isArray(state.special_days)) {

@@ -18,6 +18,7 @@ import {
   Minimize2,
   MoonStar,
   Plus,
+  Rocket,
   RotateCw,
   Search,
   Settings2,
@@ -28,11 +29,13 @@ import { ActiveTab } from '../layout/Sidebar';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { Client } from '../../types/client';
 import { DaliNote } from '../../types/note';
+import { localWorkspacePackRepository } from '../../repositories/localWorkspacePackRepository';
+import { launchWorkspacePack } from '../../services/workspacePackService';
 import styles from './CommandPalette.module.css';
 
 export interface CommandItem {
   id: string;
-  group: 'Sayfalar' | 'Hızlı İşlemler' | 'Görevler' | 'Projeler' | 'Müşteriler' | 'Notlar';
+  group: 'Çalışma Paketleri' | 'Sayfalar' | 'Hızlı İşlemler' | 'Görevler' | 'Projeler' | 'Müşteriler' | 'Notlar';
   title: string;
   subtitle?: string;
   badge?: string;
@@ -326,7 +329,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       title: p.name,
       subtitle: p.area,
       icon: <FolderKanban size={15} style={{ color: p.color }} />,
-      run: () => onNavigate('projects'),
+      run: () => {
+        window.dispatchEvent(new CustomEvent('dali:open-project', { detail: { projectId: p.id } }));
+        onNavigate('projects');
+      },
+    }));
+
+    const packItems: CommandItem[] = localWorkspacePackRepository.getPacks().map((pack) => ({
+      id: `wpack-${pack.id}`,
+      group: 'Çalışma Paketleri',
+      title: `İşe Başla · ${pack.name}`,
+      subtitle: `${pack.items.length} öğe${pack.default_profile_label ? ` · ${pack.default_profile_label}` : ''}`,
+      badge: 'Başlat',
+      icon: <Rocket size={15} />,
+      run: () => {
+        void launchWorkspacePack(pack);
+      },
     }));
 
     let clientItems: CommandItem[] = [];
@@ -356,15 +374,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           title: n.title || 'Başlıksız Not',
           subtitle: n.dateStr,
           icon: <FileText size={15} />,
-          run: () => onNavigate('notes'),
+          run: () => {
+            window.dispatchEvent(new CustomEvent('dali:open-note', { detail: { noteId: n.id } }));
+            onNavigate('notes');
+          },
         }));
       }
     } catch {}
 
-    const all = [...views, ...quickActions, ...taskItems, ...projectItems, ...clientItems, ...noteItems];
+    const all = [...packItems, ...views, ...quickActions, ...taskItems, ...projectItems, ...clientItems, ...noteItems];
     const q = query.trim().toLowerCase();
     if (!q) {
-      return [...views.slice(0, 7), ...quickActions, ...taskItems.slice(0, 5)];
+      return [...packItems.slice(0, 4), ...views.slice(0, 7), ...quickActions, ...taskItems.slice(0, 5)];
     }
     return all
       .filter(

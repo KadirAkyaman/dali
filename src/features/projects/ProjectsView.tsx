@@ -1,17 +1,30 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
-  Briefcase,
+  Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Compass,
   Circle,
   Edit2,
+  ExternalLink,
+  FileSpreadsheet,
   FileText,
   FolderKanban,
+  FolderOpen,
+  Globe,
+  Link2,
+  ListChecks,
   Milestone,
+  Package,
   Plus,
+  Rocket,
+  Search,
   Timer,
   Trash2,
+  Unlink,
 } from 'lucide-react';
 import {
   DEFAULT_PROJECT_AREAS,
@@ -19,11 +32,17 @@ import {
   Project,
   ProjectMilestone,
 } from '../../types/project';
-import { TaskBoardStage } from '../../types/task';
+import { Subtask, Task, TaskBoardStage, TaskPriority } from '../../types/task';
 import { DaliNote } from '../../types/note';
+import { Client } from '../../types/client';
+import { WorkspacePack } from '../../types/workspacePack';
 import { LocalProjectRepository } from '../../repositories/localProjectRepository';
 import { localClientRepository } from '../../repositories/localClientRepository';
 import { localFocusRepository } from '../../repositories/localFocusRepository';
+import { localInstitutionContentRepository } from '../../repositories/localInstitutionContentRepository';
+import { localWorkspacePackRepository } from '../../repositories/localWorkspacePackRepository';
+import { launchSingleWorkspaceItem, launchWorkspacePack } from '../../services/workspacePackService';
+import { addDays, format, parseISO } from 'date-fns';
 import { isPastDate } from '../../domain/date/dateService';
 import { useTasks } from '../../app/providers/TaskProvider';
 import { useDialog } from '../../app/providers/DialogProvider';
@@ -35,10 +54,11 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
 import { DynamicIcon } from '../../components/ui/DynamicIcon';
 import { ModernIconPicker } from '../../components/ui/ModernIconPicker';
+import { ModernSelect } from '../../components/ui/ModernSelect';
+import { WorkspacePackModal } from '../../components/workspace/WorkspacePackModal';
 import { ProjectTimelineView } from './ProjectTimelineView';
 import { CapturesView } from '../captures/CapturesView';
 import styles from './ProjectsView.module.css';
-import { ModernSelect } from '../../components/ui/ModernSelect';
 
 const projectRepo = new LocalProjectRepository();
 
@@ -49,7 +69,21 @@ const BOARD_COLUMNS: { id: TaskBoardStage; label: string }[] = [
   { id: 'done', label: 'Tamamlandı' },
 ];
 
-export const ProjectsView: React.FC = () => {
+const PRIORITY_COLOR: Record<TaskPriority, string> = {
+  high: '#ef4444',
+  medium: '#f59e0b',
+  low: '#38bdf8',
+};
+
+interface ProjectsViewProps {
+  initialProjectId?: string | null;
+  onProjectOpened?: () => void;
+}
+
+export const ProjectsView: React.FC<ProjectsViewProps> = ({
+  initialProjectId,
+  onProjectOpened,
+}) => {
   const {
     allTasks,
     addTask,
@@ -63,9 +97,14 @@ export const ProjectsView: React.FC = () => {
   const { confirm } = useDialog();
 
   const [projects, setProjects] = useState<Project[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [packsVersion, setPacksVersion] = useState(0);
   const [archiveFilter, setArchiveFilter] = useState<'active' | 'archived'>('active');
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [detailTab, setDetailTab] = useState<'list' | 'kanban' | 'timeline' | 'captures' | 'milestones'>('list');
+  const [clientFilter, setClientFilter] = useState<string>('');
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProjectId || null);
+  const [detailTab, setDetailTab] = useState<
+    'list' | 'kanban' | 'pack' | 'timeline' | 'captures' | 'milestones'
+  >('list');
 
   // Form modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -77,42 +116,83 @@ export const ProjectsView: React.FC = () => {
   const [formClientId, setFormClientId] = useState<string | null>(null);
   const [formDesc, setFormDesc] = useState('');
 
-  // Inline add task & milestone
+  // Enhanced Project Task Composer
   const [newProjectTaskTitle, setNewProjectTaskTitle] = useState('');
+  const [newTaskDateMode, setNewTaskDateMode] = useState<'today' | 'tomorrow' | 'backlog' | 'custom'>('today');
+  const [newTaskCustomDate, setNewTaskCustomDate] = useState(todayStr);
+  const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority | ''>('');
+
+  // Inline Subtask management
+  const [expandedTaskIds, setExpandedTaskIds] = useState<Record<string, boolean>>({});
+  const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
+
+  // Assign Existing Task modal
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [assignQuery, setAssignQuery] = useState('');
+
+  // Workspace Pack modal
+  const [isPackModalOpen, setIsPackModalOpen] = useState(false);
+  const [launchingPack, setLaunchingPack] = useState(false);
+
+  // Milestones
   const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
   const [newMilestoneDue, setNewMilestoneDue] = useState('');
 
-  const clients = useMemo(() => localClientRepository.getClients(), []);
+  const refreshAll = useCallback(() => {
+    const list = projectRepo.getProjects();
+    setProjects(list);
+    setClients(localClientRepository.getClients());
+    setPacksVersion((v) => v + 1);
+    refreshContextProjects();
+    setSelectedProjectId((prev) => {
+      if (prev && list.some((p) => p.id === prev)) return prev;
+      const firstActive = list.find((p) => !p.archived) || list[0];
+      return firstActive?.id || null;
+    });
+  }, [refreshContextProjects]);
+
+  useEffect(() => {
+    refreshAll();
+    const syncHandler = () => refreshAll();
+    window.addEventListener('dali:storage-synced', syncHandler);
+    window.addEventListener('dali:collection-persisted', syncHandler);
+    return () => {
+      window.removeEventListener('dali:storage-synced', syncHandler);
+      window.removeEventListener('dali:collection-persisted', syncHandler);
+    };
+  }, [refreshAll]);
+
+  useEffect(() => {
+    if (!initialProjectId) return;
+    const match = projects.find((p) => p.id === initialProjectId);
+    if (match) {
+      setArchiveFilter(match.archived ? 'archived' : 'active');
+      setClientFilter('');
+      setSelectedProjectId(match.id);
+      onProjectOpened?.();
+    }
+  }, [initialProjectId, projects, onProjectOpened]);
+
   const clientsById = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const c of clients) map[c.id] = c.name;
+    const map: Record<string, Client> = {};
+    for (const c of clients) map[c.id] = c;
     return map;
   }, [clients]);
 
-  const refreshProjects = () => {
-    const list = projectRepo.getProjects();
-    setProjects(list);
-    refreshContextProjects();
-    if (!selectedProjectId && list.length > 0) {
-      const firstActive = list.find((p) => !p.archived) || list[0];
-      setSelectedProjectId(firstActive.id);
-    }
-  };
-
-  useEffect(() => {
-    refreshProjects();
-    const syncHandler = () => refreshProjects();
-    window.addEventListener('dali:storage-synced', syncHandler);
-    return () => window.removeEventListener('dali:storage-synced', syncHandler);
-  }, []);
-
   const filteredProjects = useMemo(
-    () => projects.filter((p) => (archiveFilter === 'archived' ? Boolean(p.archived) : !p.archived)),
-    [projects, archiveFilter]
+    () =>
+      projects.filter((p) => {
+        if (archiveFilter === 'archived' ? !p.archived : Boolean(p.archived)) return false;
+        if (clientFilter && p.client_id !== clientFilter) return false;
+        return true;
+      }),
+    [projects, archiveFilter, clientFilter]
   );
 
   const selectedProject =
     filteredProjects.find((p) => p.id === selectedProjectId) || filteredProjects[0] || null;
+
+  const selectedClient = selectedProject?.client_id ? clientsById[selectedProject.client_id] || null : null;
 
   const projectTasks = useMemo(
     () => (selectedProject ? allTasks.filter((t) => t.project_id === selectedProject.id) : []),
@@ -121,7 +201,40 @@ export const ProjectsView: React.FC = () => {
 
   const completedCount = projectTasks.filter((t) => t.status === 'completed').length;
   const totalCount = projectTasks.length;
-  const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const subtaskTotals = useMemo(() => {
+    let total = 0;
+    let done = 0;
+    for (const t of projectTasks) {
+      if (t.subtasks && t.subtasks.length > 0) {
+        total += t.subtasks.length;
+        done += t.subtasks.filter((s) => s.completed).length;
+      }
+    }
+    return { total, done };
+  }, [projectTasks]);
+
+  const progressPercent = useMemo(() => {
+    const denom = totalCount + subtaskTotals.total;
+    if (denom === 0) return 0;
+    return Math.round(((completedCount + subtaskTotals.done) / denom) * 100);
+  }, [completedCount, totalCount, subtaskTotals]);
+
+  const activePack = useMemo<WorkspacePack | null>(() => {
+    if (!selectedProject) return null;
+    void packsVersion;
+    return localWorkspacePackRepository.getPackForProject(selectedProject.id, selectedProject.client_id);
+  }, [selectedProject, packsVersion]);
+
+  const isInheritedClientPack = Boolean(
+    activePack && selectedProject && activePack.project_id !== selectedProject.id
+  );
+
+  const institutionOpenContentCount = useMemo(() => {
+    if (!selectedProject?.client_id) return 0;
+    return localInstitutionContentRepository
+      .getAll()
+      .filter((c) => c.institution_id === selectedProject.client_id && !c.completed).length;
+  }, [selectedProject, packsVersion]);
 
   const projectFocusMinutes = useMemo(() => {
     if (!selectedProject) return 0;
@@ -142,7 +255,16 @@ export const ProjectsView: React.FC = () => {
     } catch {
       return [];
     }
-  }, [selectedProject]);
+  }, [selectedProject, packsVersion]);
+
+  const assignableTasks = useMemo(() => {
+    if (!selectedProject || !isAssignModalOpen) return [];
+    const q = assignQuery.trim().toLowerCase();
+    return allTasks
+      .filter((t) => t.project_id !== selectedProject.id && !isPastDate(t.scheduled_date, todayStr))
+      .filter((t) => (!q ? true : t.title.toLowerCase().includes(q)))
+      .slice(0, 40);
+  }, [allTasks, selectedProject, isAssignModalOpen, assignQuery, todayStr]);
 
   const handleOpenCreateModal = () => {
     setEditingProject(null);
@@ -150,7 +272,7 @@ export const ProjectsView: React.FC = () => {
     setFormArea('İş');
     setFormColor(DEFAULT_PROJECT_COLORS[0]);
     setFormIcon('');
-    setFormClientId(null);
+    setFormClientId(clientFilter || null);
     setFormDesc('');
     setIsModalOpen(true);
   };
@@ -196,14 +318,14 @@ export const ProjectsView: React.FC = () => {
       setSelectedProjectId(created.id);
     }
 
-    refreshProjects();
+    refreshAll();
     setIsModalOpen(false);
   };
 
   const handleToggleArchive = (proj: Project, e: React.MouseEvent) => {
     e.stopPropagation();
     projectRepo.updateProject(proj.id, { archived: !proj.archived });
-    refreshProjects();
+    refreshAll();
   };
 
   const handleDeleteProject = async (id: string, e: React.MouseEvent) => {
@@ -216,12 +338,7 @@ export const ProjectsView: React.FC = () => {
     });
     if (ok) {
       projectRepo.deleteProject(id);
-      const list = projectRepo.getProjects();
-      setProjects(list);
-      refreshContextProjects();
-      if (selectedProjectId === id) {
-        setSelectedProjectId(list[0]?.id || null);
-      }
+      refreshAll();
     }
   };
 
@@ -230,14 +347,68 @@ export const ProjectsView: React.FC = () => {
     const trimmed = newProjectTaskTitle.trim();
     if (!trimmed || !selectedProject) return;
 
+    const targetDate =
+      newTaskDateMode === 'backlog'
+        ? null
+        : newTaskDateMode === 'tomorrow'
+          ? format(addDays(parseISO(todayStr), 1), 'yyyy-MM-dd')
+          : newTaskDateMode === 'custom'
+            ? newTaskCustomDate || todayStr
+            : todayStr;
+
     await addTask({
       title: trimmed,
-      scheduled_date: todayStr,
+      scheduled_date: targetDate,
       project_id: selectedProject.id,
+      priority: newTaskPriority || null,
       board_stage: 'todo',
+      subtasks: [],
     });
 
     setNewProjectTaskTitle('');
+    setNewTaskPriority('');
+  };
+
+  const handleAssignExistingTask = async (task: Task) => {
+    if (!selectedProject) return;
+    await updateTask(task.id, {
+      project_id: selectedProject.id,
+      board_stage: task.status === 'completed' ? 'done' : task.board_stage || 'todo',
+    });
+    setFeedback(`"${task.title}" projeye bağlandı.`);
+  };
+
+  const handleUnlinkTask = async (task: Task) => {
+    await updateTask(task.id, { project_id: null });
+    setFeedback(`"${task.title}" projeden ayrıldı (görev silinmedi).`);
+  };
+
+  const handleToggleSubtask = async (task: Task, subtaskId: string) => {
+    const next: Subtask[] = (task.subtasks || []).map((st) =>
+      st.id === subtaskId ? { ...st, completed: !st.completed } : st
+    );
+    await updateTask(task.id, { subtasks: next });
+  };
+
+  const handleAddSubtask = async (task: Task) => {
+    const title = (subtaskDrafts[task.id] || '').trim();
+    if (!title) return;
+    const next: Subtask[] = [
+      ...(task.subtasks || []),
+      {
+        id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        title,
+        completed: false,
+      },
+    ];
+    await updateTask(task.id, { subtasks: next });
+    setSubtaskDrafts((prev) => ({ ...prev, [task.id]: '' }));
+    setExpandedTaskIds((prev) => ({ ...prev, [task.id]: true }));
+  };
+
+  const handleDeleteSubtask = async (task: Task, subtaskId: string) => {
+    const next = (task.subtasks || []).filter((st) => st.id !== subtaskId);
+    await updateTask(task.id, { subtasks: next });
   };
 
   const handleMoveStage = async (taskId: string, nextStage: TaskBoardStage) => {
@@ -255,6 +426,26 @@ export const ProjectsView: React.FC = () => {
     await updateTask(taskId, { board_stage: nextStage });
   };
 
+  const handleLaunchPack = async () => {
+    if (!activePack || launchingPack) return;
+    setLaunchingPack(true);
+    try {
+      const res = await launchWorkspacePack(activePack);
+      setPacksVersion((v) => v + 1);
+      if (res.failed.length > 0) {
+        setFeedback(
+          `${res.opened_count} öğe açıldı, ${res.failed.length} öğe açılamadı (${res.failed[0].label}: ${res.failed[0].reason}).`
+        );
+      } else {
+        setFeedback(`"${activePack.name}" başlatıldı · ${res.opened_count} öğe açıldı.`);
+      }
+    } catch (err) {
+      setFeedback(String(err));
+    } finally {
+      setLaunchingPack(false);
+    }
+  };
+
   const handleAddMilestone = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProject || !newMilestoneTitle.trim()) return;
@@ -269,7 +460,7 @@ export const ProjectsView: React.FC = () => {
     });
     setNewMilestoneTitle('');
     setNewMilestoneDue('');
-    refreshProjects();
+    refreshAll();
   };
 
   const handleToggleMilestone = (msId: string) => {
@@ -278,22 +469,22 @@ export const ProjectsView: React.FC = () => {
       m.id === msId ? { ...m, completed: !m.completed } : m
     );
     projectRepo.updateProject(selectedProject.id, { milestones: nextList });
-    refreshProjects();
+    refreshAll();
   };
 
   const handleDeleteMilestone = (msId: string) => {
     if (!selectedProject) return;
     const nextList = (selectedProject.milestones || []).filter((m) => m.id !== msId);
     projectRepo.updateProject(selectedProject.id, { milestones: nextList });
-    refreshProjects();
+    refreshAll();
   };
 
   return (
     <div className={styles.container}>
       <PageHeader
         eyebrow="Çalışma Alanı"
-        title="Projeler & Odak Alanları"
-        subtitle="Liste, Kanban panosu ve kilometre taşlarıyla projelerini baştan sona yönet."
+        title="Projeler & Çalışma Paketleri"
+        subtitle="Projelerine görev ve alt görev ata, kurumlarla bağla ve tek tıkla Çalışma Paketi ile işe başla."
         icon={<FolderKanban size={18} />}
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -315,9 +506,25 @@ export const ProjectsView: React.FC = () => {
 
       <div className={styles.layout}>
         <aside className={styles.projectList}>
+          {clients.length > 0 && (
+            <div className={styles.clientFilterWrap}>
+              <ModernSelect
+                fullWidth
+                size="sm"
+                ariaLabel="Kuruma göre filtrele"
+                value={clientFilter}
+                onChange={setClientFilter}
+                options={[
+                  { value: '', label: `Tüm Kurumlar (${clients.length})` },
+                  ...clients.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
+            </div>
+          )}
+
           {filteredProjects.length === 0 ? (
             <div className={styles.areaTitle} style={{ padding: '12px 4px', textTransform: 'none' }}>
-              {archiveFilter === 'archived' ? 'Arşivlenmiş proje yok.' : 'Henüz aktif proje yok.'}
+              {archiveFilter === 'archived' ? 'Arşivlenmiş proje yok.' : 'Eşleşen aktif proje yok.'}
             </div>
           ) : (
             DEFAULT_PROJECT_AREAS.map((area) => {
@@ -332,6 +539,10 @@ export const ProjectsView: React.FC = () => {
                       const isSelected = proj.id === selectedProject?.id;
                       const pTasks = allTasks.filter((t) => t.project_id === proj.id);
                       const pCompleted = pTasks.filter((t) => t.status === 'completed').length;
+                      const linkedClient = proj.client_id ? clientsById[proj.client_id] : null;
+                      const hasPack = Boolean(
+                        localWorkspacePackRepository.getPackForProject(proj.id, proj.client_id)
+                      );
 
                       return (
                         <div
@@ -346,7 +557,15 @@ export const ProjectsView: React.FC = () => {
                           ) : (
                             <span className={styles.projectDot} style={{ backgroundColor: proj.color }} />
                           )}
-                          <span className={styles.projectName}>{proj.name}</span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <span className={styles.projectName}>{proj.name}</span>
+                            {linkedClient && (
+                              <span className={styles.projectMetaSub}>
+                                {linkedClient.name}
+                                {hasPack ? ' · 🚀 Paket' : ''}
+                              </span>
+                            )}
+                          </div>
                           <span className={styles.projectCountBadge}>
                             {pCompleted}/{pTasks.length}
                           </span>
@@ -402,9 +621,10 @@ export const ProjectsView: React.FC = () => {
                     )}
                     <h2 className={styles.detailTitle}>{selectedProject.name}</h2>
                     <Badge tone="accent">{selectedProject.area}</Badge>
-                    {selectedProject.client_id && clientsById[selectedProject.client_id] && (
-                      <Badge tone="neutral" icon={<Briefcase size={11} />}>
-                        {clientsById[selectedProject.client_id]}
+                    {selectedClient && (
+                      <Badge tone="neutral" icon={<Building2 size={11} />}>
+                        {selectedClient.name}
+                        {institutionOpenContentCount > 0 ? ` · ${institutionOpenContentCount} içerik` : ''}
                       </Badge>
                     )}
                     {projectFocusMinutes > 0 && (
@@ -414,13 +634,75 @@ export const ProjectsView: React.FC = () => {
                     )}
                   </div>
 
+                  <div className={styles.detailActionsRow}>
+                    {activePack && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        icon={<Rocket size={13} />}
+                        onClick={() => void handleLaunchPack()}
+                        disabled={launchingPack}
+                      >
+                        {launchingPack ? 'Açılıyor...' : 'İşe Başla'}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      icon={<Package size={13} />}
+                      onClick={() => setIsPackModalOpen(true)}
+                    >
+                      {activePack ? 'Paketi Düzenle' : 'Çalışma Paketi Bağla'}
+                    </Button>
+                  </div>
+                </div>
+
+                {selectedProject.description && (
+                  <p className={styles.detailDesc}>{selectedProject.description}</p>
+                )}
+
+                {/* Quick Workspace Pack Status Strip */}
+                {activePack && (
+                  <div className={styles.workspaceBanner}>
+                    <div className={styles.workspaceBannerInfo}>
+                      <span className={styles.workspaceBannerTitle}>
+                        <Rocket size={13} style={{ color: 'var(--accent)' }} />
+                        {activePack.name}
+                        {isInheritedClientPack && <Badge tone="neutral">Kurum Paketi</Badge>}
+                      </span>
+                      <span className={styles.workspaceBannerSub}>
+                        {activePack.items.length} öğe hazır
+                        {activePack.default_profile_label ? ` · ${activePack.default_profile_label}` : ''}
+                        {activePack.launch_count ? ` · ${activePack.launch_count} kez başlatıldı` : ''}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      icon={<Rocket size={12} />}
+                      onClick={() => void handleLaunchPack()}
+                      disabled={launchingPack}
+                    >
+                      Tümünü Aç ({activePack.items.length})
+                    </Button>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                   <SegmentedControl
                     ariaLabel="Proje görünüm modu"
                     value={detailTab}
                     onChange={setDetailTab}
                     options={[
-                      { value: 'list', label: 'Liste' },
+                      { value: 'list', label: `Görevler (${totalCount})` },
                       { value: 'kanban', label: 'Kanban' },
+                      {
+                        value: 'pack',
+                        label: `Çalışma Paketi${activePack ? ` (${activePack.items.length})` : ''}`,
+                      },
                       { value: 'timeline', label: 'Zaman Çizelgesi' },
                       { value: 'captures', label: 'Ekran Görüntüleri' },
                       {
@@ -431,14 +713,11 @@ export const ProjectsView: React.FC = () => {
                   />
                 </div>
 
-                {selectedProject.description && (
-                  <p className={styles.detailDesc}>{selectedProject.description}</p>
-                )}
-
                 <div className={styles.progressContainer}>
                   <div className={styles.progressTextRow}>
                     <span>
-                      Görev İlerlemesi ({completedCount} / {totalCount} tamamlandı)
+                      İlerleme: {completedCount}/{totalCount} görev
+                      {subtaskTotals.total > 0 ? ` · ${subtaskTotals.done}/${subtaskTotals.total} alt görev` : ''}
                     </span>
                     <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>%{progressPercent}</span>
                   </div>
@@ -451,18 +730,74 @@ export const ProjectsView: React.FC = () => {
                 </div>
               </div>
 
-              {detailTab !== 'milestones' && detailTab !== 'captures' && (
-                <form onSubmit={handleAddProjectTask} className={styles.taskAddForm}>
-                  <input
-                    type="text"
-                    className={styles.taskAddInput}
-                    placeholder={`"${selectedProject.name}" projesine görev ekle (Enter)...`}
-                    value={newProjectTaskTitle}
-                    onChange={(e) => setNewProjectTaskTitle(e.target.value)}
-                  />
-                  <Button type="submit" variant="primary" size="md" disabled={!newProjectTaskTitle.trim()} icon={<Plus size={13} />}>
-                    Ekle
-                  </Button>
+              {(detailTab === 'list' || detailTab === 'kanban' || detailTab === 'timeline') && (
+                <form onSubmit={handleAddProjectTask} className={styles.taskComposerCard}>
+                  <div className={styles.taskAddForm}>
+                    <input
+                      type="text"
+                      className={styles.taskAddInput}
+                      placeholder={`"${selectedProject.name}" projesine yeni görev ekle (Enter)...`}
+                      value={newProjectTaskTitle}
+                      onChange={(e) => setNewProjectTaskTitle(e.target.value)}
+                    />
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="md"
+                      disabled={!newProjectTaskTitle.trim()}
+                      icon={<Plus size={13} />}
+                    >
+                      Görev Ekle
+                    </Button>
+                  </div>
+                  <div className={styles.taskComposerControls}>
+                    <ModernSelect
+                      size="sm"
+                      ariaLabel="Görev tarihi"
+                      value={newTaskDateMode}
+                      onChange={(v) => setNewTaskDateMode(v as typeof newTaskDateMode)}
+                      options={[
+                        { value: 'today', label: 'Bugün' },
+                        { value: 'tomorrow', label: 'Yarın' },
+                        { value: 'backlog', label: 'Havuz (Tarihsiz)' },
+                        { value: 'custom', label: 'Tarih Seç...' },
+                      ]}
+                    />
+                    {newTaskDateMode === 'custom' && (
+                      <input
+                        type="date"
+                        className={styles.formInput}
+                        style={{ width: 145, height: 30, padding: '0 8px' }}
+                        value={newTaskCustomDate}
+                        onChange={(e) => setNewTaskCustomDate(e.target.value)}
+                      />
+                    )}
+                    <ModernSelect
+                      size="sm"
+                      ariaLabel="Görev önceliği"
+                      value={newTaskPriority}
+                      onChange={(v) => setNewTaskPriority(v as TaskPriority | '')}
+                      options={[
+                        { value: '', label: 'Öncelik: Normal' },
+                        { value: 'high', label: '🔴 Yüksek' },
+                        { value: 'medium', label: '🟡 Orta' },
+                        { value: 'low', label: '🔵 Düşük' },
+                      ]}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      icon={<Link2 size={12} />}
+                      onClick={() => {
+                        setAssignQuery('');
+                        setIsAssignModalOpen(true);
+                      }}
+                      style={{ marginLeft: 'auto' }}
+                    >
+                      Mevcut Görev Bağla
+                    </Button>
+                  </div>
                 </form>
               )}
 
@@ -470,37 +805,142 @@ export const ProjectsView: React.FC = () => {
                 <div className={styles.tasksList}>
                   {projectTasks.map((t) => {
                     const pastLocked = isPastDate(t.scheduled_date, todayStr);
+                    const subtasks = t.subtasks || [];
+                    const doneSub = subtasks.filter((s) => s.completed).length;
+                    const isExpanded = Boolean(expandedTaskIds[t.id]);
+
                     return (
                       <div
                         key={t.id}
-                        className={`${styles.taskRow} ${t.status === 'completed' ? styles.taskRowCompleted : ''}`}
+                        className={`${styles.taskCardBlock} ${t.status === 'completed' ? styles.taskRowCompleted : ''}`}
                       >
-                        <button
-                          type="button"
-                          className={styles.taskCheck}
-                          disabled={pastLocked}
-                          title={pastLocked ? 'Geçmiş gün görevi salt okunur' : undefined}
-                          onClick={() => !pastLocked && toggleTask(t.id)}
-                        >
-                          {t.status === 'completed' ? (
-                            <CheckCircle2 size={16} color="var(--success)" />
-                          ) : (
-                            <Circle size={16} />
-                          )}
-                        </button>
-                        <span className={styles.taskTitleText}>{t.title}</span>
-                        <span className={styles.taskDateBadge}>
-                          {t.scheduled_date || 'Havuz'}
-                        </span>
-                        {!pastLocked && (
+                        <div className={styles.taskCardMain}>
                           <button
                             type="button"
-                            className={styles.iconBtn}
-                            onClick={() => deleteTask(t.id)}
-                            title="Görevi sil"
+                            className={styles.taskCheck}
+                            disabled={pastLocked}
+                            title={pastLocked ? 'Geçmiş gün görevi salt okunur' : undefined}
+                            onClick={() => !pastLocked && toggleTask(t.id)}
                           >
-                            <Trash2 size={12} />
+                            {t.status === 'completed' ? (
+                              <CheckCircle2 size={16} color="var(--success)" />
+                            ) : (
+                              <Circle size={16} />
+                            )}
                           </button>
+
+                          {t.priority && (
+                            <span
+                              className={styles.priorityDot}
+                              style={{ backgroundColor: PRIORITY_COLOR[t.priority] }}
+                              title={`Öncelik: ${t.priority}`}
+                            />
+                          )}
+
+                          <span className={styles.taskTitleText}>{t.title}</span>
+
+                          <button
+                            type="button"
+                            className={styles.subtaskToggleBtn}
+                            onClick={() =>
+                              setExpandedTaskIds((prev) => ({ ...prev, [t.id]: !prev[t.id] }))
+                            }
+                            title="Alt görevleri aç / ekle"
+                          >
+                            {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                            <ListChecks size={11} />
+                            {subtasks.length > 0 ? `${doneSub}/${subtasks.length} alt görev` : 'Alt görev'}
+                          </button>
+
+                          <span className={styles.taskDateBadge}>{t.scheduled_date || 'Havuz'}</span>
+
+                          {!pastLocked && (
+                            <>
+                              <button
+                                type="button"
+                                className={styles.iconBtn}
+                                onClick={() => void handleUnlinkTask(t)}
+                                title="Projeden ayır (görev silinmez)"
+                              >
+                                <Unlink size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.iconBtn}
+                                onClick={() => void deleteTask(t.id)}
+                                title="Görevi sil"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+
+                        {isExpanded && (
+                          <div className={styles.subtaskPanel}>
+                            {subtasks.map((st) => (
+                              <div key={st.id} className={styles.subtaskRow}>
+                                <button
+                                  type="button"
+                                  className={styles.taskCheck}
+                                  disabled={pastLocked}
+                                  onClick={() => !pastLocked && void handleToggleSubtask(t, st.id)}
+                                >
+                                  {st.completed ? (
+                                    <CheckCircle2 size={14} color="var(--success)" />
+                                  ) : (
+                                    <Circle size={14} />
+                                  )}
+                                </button>
+                                <span
+                                  style={{ flex: 1 }}
+                                  className={st.completed ? styles.subtaskTitleDone : undefined}
+                                >
+                                  {st.title}
+                                </span>
+                                {!pastLocked && (
+                                  <button
+                                    type="button"
+                                    className={styles.iconBtn}
+                                    onClick={() => void handleDeleteSubtask(t, st.id)}
+                                    title="Alt görevi sil"
+                                  >
+                                    <Trash2 size={11} />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+
+                            {!pastLocked && (
+                              <div className={styles.subtaskAddRow}>
+                                <input
+                                  type="text"
+                                  className={styles.subtaskInput}
+                                  placeholder="Yeni alt görev ekle (Enter)..."
+                                  value={subtaskDrafts[t.id] || ''}
+                                  onChange={(e) =>
+                                    setSubtaskDrafts((prev) => ({ ...prev, [t.id]: e.target.value }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      void handleAddSubtask(t);
+                                    }
+                                  }}
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  icon={<Plus size={12} />}
+                                  disabled={!(subtaskDrafts[t.id] || '').trim()}
+                                  onClick={() => void handleAddSubtask(t)}
+                                >
+                                  Ekle
+                                </Button>
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
                     );
@@ -509,7 +949,7 @@ export const ProjectsView: React.FC = () => {
                     <EmptyState
                       icon={<FolderKanban size={18} />}
                       title="Bu projede henüz görev yok"
-                      description="Yukarıdaki kutudan projeye doğrudan görev ekleyebilirsin."
+                      description="Yukarıdan yeni görev ekleyebilir veya mevcut günlük görevlerinden birini bu projeye bağlayabilirsin."
                     />
                   )}
                 </div>
@@ -546,6 +986,8 @@ export const ProjectsView: React.FC = () => {
 
                         {colTasks.map((t) => {
                           const pastLocked = isPastDate(t.scheduled_date, todayStr);
+                          const subLen = t.subtasks?.length || 0;
+                          const subDone = t.subtasks?.filter((s) => s.completed).length || 0;
                           return (
                             <div
                               key={t.id}
@@ -557,7 +999,20 @@ export const ProjectsView: React.FC = () => {
                               }}
                               className={styles.kanbanCard}
                             >
-                              <span className={styles.kanbanCardTitle}>{t.title}</span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                {t.priority && (
+                                  <span
+                                    className={styles.priorityDot}
+                                    style={{ backgroundColor: PRIORITY_COLOR[t.priority] }}
+                                  />
+                                )}
+                                <span className={styles.kanbanCardTitle}>{t.title}</span>
+                              </div>
+                              {subLen > 0 && (
+                                <span className={styles.taskDateBadge}>
+                                  ✓ {subDone}/{subLen} alt görev
+                                </span>
+                              )}
                               <div className={styles.kanbanCardFooter}>
                                 <span className={styles.taskDateBadge}>
                                   {t.scheduled_date || 'Havuz'}
@@ -582,6 +1037,90 @@ export const ProjectsView: React.FC = () => {
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {detailTab === 'pack' && (
+                <div className={styles.milestoneCard}>
+                  {!activePack ? (
+                    <EmptyState
+                      icon={<Rocket size={20} />}
+                      title="Henüz Çalışma Paketi bağlanmadı"
+                      description="Bu projenin web portallarını (özel Chrome oturumuyla), yerel klasörünü, Excel dosyalarını ve Dali notunu bir pakette topla; tek tıkla hepsini aynı anda aç."
+                      action={
+                        <Button
+                          type="button"
+                          variant="primary"
+                          icon={<Plus size={14} />}
+                          onClick={() => setIsPackModalOpen(true)}
+                        >
+                          Çalışma Paketi Oluştur
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                        <div>
+                          <strong style={{ fontSize: 13 }}>{activePack.name}</strong>
+                          <div className={styles.detailDesc}>
+                            {activePack.default_profile_label ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <Compass size={12} /> {activePack.default_profile_label}
+                              </span>
+                            ) : (
+                              'Varsayılan sistem tarayıcısı'
+                            )}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            icon={<Edit2 size={12} />}
+                            onClick={() => setIsPackModalOpen(true)}
+                          >
+                            Paketi Düzenle
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            icon={<Rocket size={13} />}
+                            onClick={() => void handleLaunchPack()}
+                            disabled={launchingPack}
+                          >
+                            İşe Başla ({activePack.items.length} öğe)
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className={styles.packItemsGrid}>
+                        {activePack.items.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={styles.packItemCard}
+                            onClick={() => void launchSingleWorkspaceItem(activePack, item)}
+                            title="Sadece bu öğeyi aç"
+                          >
+                            {item.kind === 'url' && <Globe size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />}
+                            {item.kind === 'folder' && <FolderOpen size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />}
+                            {item.kind === 'file' && <FileSpreadsheet size={16} style={{ color: '#10b981', flexShrink: 0 }} />}
+                            {item.kind === 'dali_note' && <FileText size={16} style={{ color: '#38bdf8', flexShrink: 0 }} />}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div className={styles.projectName}>{item.label}</div>
+                              <div className={styles.projectMetaSub}>
+                                {item.kind === 'dali_note' ? 'Dali Notu' : item.target}
+                              </div>
+                            </div>
+                            <ExternalLink size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -646,7 +1185,11 @@ export const ProjectsView: React.FC = () => {
                           </button>
                           <span
                             className={styles.taskTitleText}
-                            style={ms.completed ? { textDecoration: 'line-through', color: 'var(--text-muted)' } : undefined}
+                            style={
+                              ms.completed
+                                ? { textDecoration: 'line-through', color: 'var(--text-muted)' }
+                                : undefined
+                            }
                           >
                             {ms.title}
                           </span>
@@ -670,12 +1213,28 @@ export const ProjectsView: React.FC = () => {
                       Projeye Bağlı Notlar ({projectNotes.length})
                     </span>
                     {projectNotes.length === 0 ? (
-                      <span className={styles.detailDesc}>Notlar sekmesinden bir notu bu projeye bağlayabilirsiniz.</span>
+                      <span className={styles.detailDesc}>
+                        Notlar sekmesinden bir notu bu projeye bağlayabilirsiniz.
+                      </span>
                     ) : (
                       projectNotes.map((n) => (
                         <div key={n.id} className={styles.milestoneRow}>
                           <span className={styles.taskTitleText}>{n.title || 'Başlıksız Not'}</span>
-                          <span className={styles.taskDateBadge}>{n.dateStr}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span className={styles.taskDateBadge}>{n.dateStr}</span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                window.dispatchEvent(
+                                  new CustomEvent('dali:open-note', { detail: { noteId: n.id } })
+                                )
+                              }
+                            >
+                              Aç
+                            </Button>
+                          </div>
                         </div>
                       ))
                     )}
@@ -693,6 +1252,7 @@ export const ProjectsView: React.FC = () => {
         </main>
       </div>
 
+      {/* Create / Edit Project Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
@@ -709,7 +1269,11 @@ export const ProjectsView: React.FC = () => {
           </>
         }
       >
-        <form id="project-editor-form" onSubmit={handleSaveProject} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form
+          id="project-editor-form"
+          onSubmit={handleSaveProject}
+          style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
           <div className={styles.formGroup}>
             <label className={styles.formLabel}>Proje Adı *</label>
             <input
@@ -736,14 +1300,14 @@ export const ProjectsView: React.FC = () => {
             </div>
 
             <div className={styles.formGroup} style={{ flex: 1 }}>
-              <label className={styles.formLabel}>Bağlı Kurum / Müşteri</label>
+              <label className={styles.formLabel}>Bağlı Kurum</label>
               <ModernSelect
                 fullWidth
-                ariaLabel="Bağlı Kurum / Müşteri"
+                ariaLabel="Bağlı Kurum"
                 value={formClientId || ''}
                 onChange={(val) => setFormClientId(val || null)}
                 options={[
-                  { value: '', label: 'Bağlı müşteri yok' },
+                  { value: '', label: 'Bağlı kurum yok' },
                   ...clients.map((c) => ({ value: c.id, label: c.name })),
                 ]}
               />
@@ -782,6 +1346,86 @@ export const ProjectsView: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Assign Existing Task Modal */}
+      <Modal
+        isOpen={isAssignModalOpen}
+        onClose={() => setIsAssignModalOpen(false)}
+        title={`"${selectedProject?.name || ''}" Projesine Mevcut Görev Bağla`}
+        size="md"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <Search size={14} style={{ position: 'absolute', left: 10, color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              className={styles.formInput}
+              style={{ paddingLeft: 32 }}
+              placeholder="Günlük veya havuz görevlerinde ara..."
+              value={assignQuery}
+              onChange={(e) => setAssignQuery(e.target.value)}
+              autoFocus
+            />
+          </div>
+
+          {assignableTasks.length === 0 ? (
+            <EmptyState
+              icon={<Link2 size={18} />}
+              title="Bağlanabilecek uygun görev bulunamadı"
+              description="Yeni görev eklemek için proje ekranındaki görev kutusunu kullanabilirsin."
+            />
+          ) : (
+            <div className={styles.assignModalList}>
+              {assignableTasks.map((task) => {
+                const currentProj = task.project_id
+                  ? projects.find((p) => p.id === task.project_id)
+                  : null;
+                return (
+                  <div key={task.id} className={styles.assignTaskRow}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className={styles.projectName}>{task.title}</div>
+                      <div className={styles.projectMetaSub}>
+                        {task.scheduled_date || 'Havuz'}
+                        {currentProj ? ` · Şu an: ${currentProj.name}` : ' · Projesiz'}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      icon={<Plus size={12} />}
+                      onClick={() => void handleAssignExistingTask(task)}
+                    >
+                      Bağla
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* Workspace Pack Modal */}
+      {selectedProject && (
+        <WorkspacePackModal
+          isOpen={isPackModalOpen}
+          onClose={() => setIsPackModalOpen(false)}
+          existingPack={isInheritedClientPack ? null : activePack}
+          defaultName={selectedProject.name}
+          projectId={selectedProject.id}
+          clientId={selectedProject.client_id || null}
+          onSaved={(saved) => {
+            setPacksVersion((v) => v + 1);
+            setFeedback(`"${saved.name}" kaydedildi.`);
+          }}
+          onDeleted={() => {
+            setPacksVersion((v) => v + 1);
+            setFeedback('Çalışma paketi silindi.');
+          }}
+          onFeedback={setFeedback}
+        />
+      )}
     </div>
   );
 };

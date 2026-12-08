@@ -3,6 +3,7 @@ mod ai_storage;
 mod clipboard_capture;
 mod db;
 mod mascot;
+mod workspace_launcher;
 mod media;
 mod pdf_ocr;
 
@@ -1636,6 +1637,8 @@ pub fn run() {
             mascot::notify_mascot_hidden_by_user,
             mascot::emit_mascot_event,
             mascot::emit_mascot_config,
+            workspace_launcher::list_browser_profiles,
+            workspace_launcher::launch_workspace_pack,
             exit_app
         ])
         .run(tauri::generate_context!())
