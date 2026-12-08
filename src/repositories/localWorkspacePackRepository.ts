@@ -23,14 +23,22 @@ export class LocalWorkspacePackRepository {
     return this.getPacks().find((p) => p.id === id) || null;
   }
 
-  getPackForProject(projectId: string, clientId?: string | null): WorkspacePack | null {
+  getPacksForClient(clientId: string): WorkspacePack[] {
+    return this.getPacks().filter((p) => p.client_id === clientId);
+  }
+
+  getPacksForProject(projectId: string, clientId?: string | null): WorkspacePack[] {
     const packs = this.getPacks();
-    const direct = packs.find((p) => p.project_id === projectId);
-    if (direct) return direct;
-    if (clientId) {
-      return packs.find((p) => p.client_id === clientId && !p.project_id) || packs.find((p) => p.client_id === clientId) || null;
-    }
-    return null;
+    const direct = packs.filter((p) => p.project_id === projectId);
+    const inherited = clientId
+      ? packs.filter((p) => p.client_id === clientId && !p.project_id)
+      : [];
+    return [...direct, ...inherited];
+  }
+
+  getPackForProject(projectId: string, clientId?: string | null): WorkspacePack | null {
+    const list = this.getPacksForProject(projectId, clientId);
+    return list[0] || null;
   }
 
   getPackForClient(clientId: string): WorkspacePack | null {
@@ -74,6 +82,28 @@ export class LocalWorkspacePackRepository {
     };
     this.savePacks([created, ...packs]);
     return created;
+  }
+
+  duplicatePack(id: string): WorkspacePack | null {
+    const src = this.getPackById(id);
+    if (!src) return null;
+    return this.upsertPack({
+      name: `${src.name} (Kopya)`,
+      description: src.description ?? null,
+      color: src.color ?? null,
+      project_id: src.project_id ?? null,
+      client_id: src.client_id ?? null,
+      default_browser: src.default_browser,
+      default_profile_dir: src.default_profile_dir ?? null,
+      default_profile_label: src.default_profile_label ?? null,
+      items: src.items.map((item, idx) => ({
+        ...item,
+        id: `wpi-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+      })),
+      auto_open_focus: src.auto_open_focus,
+      launch_count: 0,
+      last_launched_at: null,
+    });
   }
 
   recordLaunch(id: string): WorkspacePack | null {

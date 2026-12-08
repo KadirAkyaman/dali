@@ -27,7 +27,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ClientModal } from '../../components/clients/ClientModal';
-import { WorkspacePackModal } from '../../components/workspace/WorkspacePackModal';
+import { WorkspacePacksHubModal } from '../../components/workspace/WorkspacePacksHubModal';
 import styles from './InstitutionsView.module.css';
 
 const projectRepo = new LocalProjectRepository();
@@ -198,6 +198,7 @@ export const InstitutionsView: React.FC = () => {
             const openContentsCount = localInstitutionContentRepository
               .getAll()
               .filter((c) => c.institution_id === client.id && !c.completed).length;
+            const clientPacks = localWorkspacePackRepository.getPacksForClient(client.id);
             const pack = localWorkspacePackRepository.getPackForClient(client.id);
 
             return (
@@ -293,12 +294,13 @@ export const InstitutionsView: React.FC = () => {
                     </div>
                   )}
 
-                  {pack && (
-                    <span className={styles.packChip} title={pack.default_profile_label || pack.name}>
-                      {pack.default_profile_label ? <Compass size={11} /> : <Rocket size={11} />}
+                  {clientPacks.length > 0 && (
+                    <span className={styles.packChip} title={pack?.default_profile_label || pack?.name}>
+                      {pack?.default_profile_label ? <Compass size={11} /> : <Rocket size={11} />}
                       <span>
-                        {pack.items.length} öğe
-                        {pack.default_profile_label ? ` · ${pack.default_profile_label}` : ''}
+                        {clientPacks.length > 1 ? `${clientPacks.length} paket · ` : ''}
+                        {pack ? `${pack.items.filter((i) => i.enabled !== false).length} öğe` : ''}
+                        {pack?.default_profile_label ? ` · ${pack.default_profile_label}` : ''}
                       </span>
                     </span>
                   )}
@@ -322,9 +324,9 @@ export const InstitutionsView: React.FC = () => {
                     size="sm"
                     icon={<Package size={13} />}
                     onClick={() => setPackTargetClient(client)}
-                    title="Çalışma Paketi ayarla"
+                    title="Çalışma Paketlerini yönet"
                   >
-                    {pack ? 'Paket' : 'Paket Bağla'}
+                    {clientPacks.length > 0 ? `Paketler (${clientPacks.length})` : 'Paket Bağla'}
                   </Button>
                   <Button
                     variant="ghost"
@@ -371,21 +373,15 @@ export const InstitutionsView: React.FC = () => {
       )}
 
       {packTargetClient && (
-        <WorkspacePackModal
+        <WorkspacePacksHubModal
           isOpen={Boolean(packTargetClient)}
           onClose={() => setPackTargetClient(null)}
-          existingPack={localWorkspacePackRepository.getPackForClient(packTargetClient.id)}
-          defaultName={packTargetClient.name}
+          title={`${packTargetClient.name} · Çalışma Paketleri`}
+          defaultPackName={packTargetClient.name}
           clientId={packTargetClient.id}
           projectId={null}
-          onSaved={(saved) => {
-            refresh();
-            setFeedback(`"${saved.name}" kaydedildi.`);
-          }}
-          onDeleted={() => {
-            refresh();
-            setFeedback('Çalışma paketi silindi.');
-          }}
+          packs={localWorkspacePackRepository.getPacksForClient(packTargetClient.id)}
+          onChanged={() => refresh()}
           onFeedback={setFeedback}
         />
       )}

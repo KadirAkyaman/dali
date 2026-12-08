@@ -217,14 +217,22 @@ const DaliApp: React.FC = () => {
     const onOpenFocus = () => {
       setActiveTab('focus');
     };
+    const onNavigateTab = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: ActiveTab }>).detail?.tab;
+      if (tab) {
+        setActiveTab(tab);
+      }
+    };
 
     window.addEventListener('dali:open-project', onOpenProject);
     window.addEventListener('dali:open-note', onOpenNote);
     window.addEventListener('dali:open-focus', onOpenFocus);
+    window.addEventListener('dali:navigate-tab', onNavigateTab);
     return () => {
       window.removeEventListener('dali:open-project', onOpenProject);
       window.removeEventListener('dali:open-note', onOpenNote);
       window.removeEventListener('dali:open-focus', onOpenFocus);
+      window.removeEventListener('dali:navigate-tab', onNavigateTab);
     };
   }, [windowMode]);
 

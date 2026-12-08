@@ -1638,6 +1638,7 @@ pub fn run() {
             mascot::emit_mascot_event,
             mascot::emit_mascot_config,
             workspace_launcher::list_browser_profiles,
+            workspace_launcher::list_installed_apps,
             workspace_launcher::launch_workspace_pack,
             exit_app
         ])

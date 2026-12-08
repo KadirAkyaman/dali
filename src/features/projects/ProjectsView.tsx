@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AppWindow,
   Archive,
   ArchiveRestore,
   Building2,
@@ -15,13 +16,16 @@ import {
   FolderKanban,
   FolderOpen,
   Globe,
+  LayoutGrid,
   Link2,
   ListChecks,
   Milestone,
+  NotebookPen,
   Package,
   Plus,
   Rocket,
   Search,
+  Terminal,
   Timer,
   Trash2,
   Unlink,
@@ -1102,17 +1106,22 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                             key={item.id}
                             type="button"
                             className={styles.packItemCard}
+                            style={item.enabled === false ? { opacity: 0.45 } : undefined}
                             onClick={() => void launchSingleWorkspaceItem(activePack, item)}
                             title="Sadece bu öğeyi aç"
                           >
                             {item.kind === 'url' && <Globe size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />}
+                            {item.kind === 'app' && <AppWindow size={16} style={{ color: '#a78bfa', flexShrink: 0 }} />}
                             {item.kind === 'folder' && <FolderOpen size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />}
                             {item.kind === 'file' && <FileSpreadsheet size={16} style={{ color: '#10b981', flexShrink: 0 }} />}
+                            {item.kind === 'pc_note' && <NotebookPen size={16} style={{ color: '#fb923c', flexShrink: 0 }} />}
                             {item.kind === 'dali_note' && <FileText size={16} style={{ color: '#38bdf8', flexShrink: 0 }} />}
+                            {item.kind === 'dali_tab' && <LayoutGrid size={16} style={{ color: '#f472b6', flexShrink: 0 }} />}
+                            {item.kind === 'command' && <Terminal size={16} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />}
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div className={styles.projectName}>{item.label}</div>
                               <div className={styles.projectMetaSub}>
-                                {item.kind === 'dali_note' ? 'Dali Notu' : item.target}
+                                {item.kind === 'dali_note' ? 'Dali Notu' : item.kind === 'dali_tab' ? `Dali Ekranı` : item.target}
                               </div>
                             </div>
                             <ExternalLink size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />

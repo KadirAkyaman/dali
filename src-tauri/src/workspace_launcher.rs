@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -19,6 +19,13 @@ pub struct BrowserProfileInfo {
     pub display_label: String, // Ready-to-show label in dropdown
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstalledAppInfo {
+    pub name: String,
+    pub path: String,
+    pub source: String, // "Başlat Menüsü" | "Uygulama"
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct WorkspaceUrlLaunch {
     pub label: String,
@@ -33,6 +40,8 @@ pub struct WorkspaceUrlLaunch {
 pub struct WorkspacePathLaunch {
     pub label: String,
     pub path: String,
+    #[serde(default)]
+    pub args: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -43,6 +52,10 @@ pub struct WorkspaceLaunchRequest {
     pub folders: Vec<WorkspacePathLaunch>,
     #[serde(default)]
     pub files: Vec<WorkspacePathLaunch>,
+    #[serde(default)]
+    pub apps: Vec<WorkspacePathLaunch>,
+    #[serde(default)]
+    pub commands: Vec<WorkspacePathLaunch>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -201,6 +214,85 @@ pub async fn list_browser_profiles() -> Vec<BrowserProfileInfo> {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn collect_lnk_shortcuts(dir: &Path, depth: usize, out: &mut Vec<InstalledAppInfo>) {
+    if depth > 3 || !dir.is_dir() {
+        return;
+    }
+    let entries = match std::fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(_) => return,
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_lnk_shortcuts(&path, depth + 1, out);
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            if ext.eq_ignore_ascii_case("lnk") || ext.eq_ignore_ascii_case("appref-ms") {
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    let lower = stem.to_lowercase();
+                    if lower.contains("uninstall")
+                        || lower.contains("kaldır")
+                        || lower.contains("readme")
+                        || lower.contains("help")
+                        || lower.contains("yardım")
+                        || lower.contains("updater")
+                    {
+                        continue;
+                    }
+                    out.push(InstalledAppInfo {
+                        name: stem.trim().to_string(),
+                        path: path.to_string_lossy().to_string(),
+                        source: "Başlat Menüsü".to_string(),
+                    });
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn list_installed_apps() -> Vec<InstalledAppInfo> {
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            let mut raw_apps = Vec::new();
+            if let Ok(app_data) = std::env::var("APPDATA") {
+                collect_lnk_shortcuts(
+                    &PathBuf::from(app_data).join(r"Microsoft\Windows\Start Menu\Programs"),
+                    0,
+                    &mut raw_apps,
+                );
+            }
+            if let Ok(program_data) = std::env::var("ProgramData") {
+                collect_lnk_shortcuts(
+                    &PathBuf::from(program_data).join(r"Microsoft\Windows\Start Menu\Programs"),
+                    0,
+                    &mut raw_apps,
+                );
+            }
+
+            let mut seen = HashSet::new();
+            let mut deduped = Vec::new();
+            for item in raw_apps {
+                let key = item.name.to_lowercase();
+                if seen.insert(key) {
+                    deduped.push(item);
+                }
+            }
+            deduped.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+            deduped
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Vec::new()
+    }
+}
+
 fn normalize_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -219,7 +311,7 @@ fn normalize_url(raw: &str) -> Result<String, String> {
 }
 
 #[cfg(target_os = "windows")]
-fn shell_open_target(target: &str) -> Result<(), String> {
+fn shell_open_target_with_args(target: &str, args: Option<&str>) -> Result<(), String> {
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
 
@@ -243,13 +335,27 @@ fn shell_open_target(target: &str) -> Result<(), String> {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
+    let params_vec: Option<Vec<u16>> = args
+        .map(|a| a.trim())
+        .filter(|a| !a.is_empty())
+        .map(|a| {
+            std::ffi::OsStr::new(a)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        });
+
+    let params_ptr = params_vec
+        .as_ref()
+        .map(|v| v.as_ptr())
+        .unwrap_or(std::ptr::null());
 
     let code = unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
             op.as_ptr(),
             file.as_ptr(),
-            std::ptr::null(),
+            params_ptr,
             std::ptr::null(),
             1, // SW_SHOWNORMAL
         )
@@ -262,7 +368,7 @@ fn shell_open_target(target: &str) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn shell_open_target(_target: &str) -> Result<(), String> {
+fn shell_open_target_with_args(_target: &str, _args: Option<&str>) -> Result<(), String> {
     Err("Bu özellik yalnızca Windows'ta desteklenir".to_string())
 }
 
@@ -294,9 +400,30 @@ fn spawn_browser_urls(
     }
 
     for u in urls {
-        shell_open_target(u)?;
+        shell_open_target_with_args(u, None)?;
     }
     Ok(())
+}
+
+fn split_simple_args(args_str: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    for ch in args_str.chars() {
+        if ch == '"' {
+            in_quotes = !in_quotes;
+        } else if ch.is_whitespace() && !in_quotes {
+            if !current.is_empty() {
+                result.push(std::mem::take(&mut current));
+            }
+        } else {
+            current.push(ch);
+        }
+    }
+    if !current.is_empty() {
+        result.push(current);
+    }
+    result
 }
 
 #[tauri::command]
@@ -383,7 +510,7 @@ pub async fn launch_workspace_pack(
             }
         }
 
-        // 3. Open local files (Excel, Word, PDF, etc.) via ShellExecuteW
+        // 3. Open local files & PC notes via ShellExecuteW (or with custom editor if args holds app path)
         for file in request.files {
             let trimmed = file.path.trim();
             let path = Path::new(trimmed);
@@ -394,10 +521,71 @@ pub async fn launch_workspace_pack(
                 });
                 continue;
             }
-            match shell_open_target(trimmed) {
+            match shell_open_target_with_args(trimmed, file.args.as_deref()) {
                 Ok(_) => opened_count += 1,
                 Err(reason) => failed.push(WorkspaceLaunchFailure {
                     label: file.label,
+                    reason,
+                }),
+            }
+        }
+
+        // 4. Launch Desktop Applications (.exe, .lnk, .bat, etc.)
+        for app in request.apps {
+            let trimmed = app.path.trim();
+            if trimmed.is_empty() {
+                failed.push(WorkspaceLaunchFailure {
+                    label: app.label,
+                    reason: "Uygulama yolu boş".to_string(),
+                });
+                continue;
+            }
+            let path = Path::new(trimmed);
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_lowercase())
+                .unwrap_or_default();
+
+            if path.is_file() && ext == "exe" {
+                let mut cmd = Command::new(trimmed);
+                if let Some(arg_str) = app.args.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                    for arg in split_simple_args(arg_str) {
+                        cmd.arg(arg);
+                    }
+                }
+                #[cfg(target_os = "windows")]
+                {
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                }
+                match cmd.spawn() {
+                    Ok(_) => opened_count += 1,
+                    Err(e) => failed.push(WorkspaceLaunchFailure {
+                        label: app.label,
+                        reason: e.to_string(),
+                    }),
+                }
+            } else {
+                match shell_open_target_with_args(trimmed, app.args.as_deref()) {
+                    Ok(_) => opened_count += 1,
+                    Err(reason) => failed.push(WorkspaceLaunchFailure {
+                        label: app.label,
+                        reason,
+                    }),
+                }
+            }
+        }
+
+        // 5. Custom URIs (obsidian://, vscode://, mailto:, etc.) or shell targets
+        for cmd_item in request.commands {
+            let trimmed = cmd_item.path.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            match shell_open_target_with_args(trimmed, cmd_item.args.as_deref()) {
+                Ok(_) => opened_count += 1,
+                Err(reason) => failed.push(WorkspaceLaunchFailure {
+                    label: cmd_item.label,
                     reason,
                 }),
             }
