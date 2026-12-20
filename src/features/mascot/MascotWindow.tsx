@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { sendMascotCommand, subscribeMascot, type MascotStatus, type MascotCommand } from '../../services/mascotBridge';
+import { MascotMenu, formatTime, type MenuActivity } from './MascotMenu';
 import {
   AutonomousActivity,
   clampMascotScale,
@@ -43,13 +44,6 @@ interface MascotEventPayload {
   payload?: string | null;
 }
 
-interface MascotConfigPayload {
-  roam: boolean;
-  bubbles: boolean;
-  scale?: number;
-  outfit?: MascotOutfit;
-}
-
 interface ClimbSession {
   targetY: number;
   phase: 'ascending' | 'summit' | 'descending';
@@ -62,77 +56,23 @@ const PAINT_IDLE_MS = 38_000;
 
 const pick = <T,>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
 
-const PET_LINES = [
-  'Hehe, gıdıklandım! 🧡',
-  'Oh mis gibi sevildim ♥',
-  'Bıyıklarımın ucuna dikkat hehe',
-  'Çok tatlısın ya! 🍊',
-  'Mırıldanıyorum... ♥',
-];
-
-const EXCITED_CREATE_LINES = [
-  'Oo yeni görev mi geliyor? ✨',
-  'Yaz bakalım, harika olacak!',
-  'Heyecanlandım! 🍊',
-  'Yeni fikir kokusu alıyorum ✨',
-];
-
-const CREATED_LINES = [
-  'Listeye eklendi, hallederiz! 💪',
-  'Harika plan! Yanındayım 🍊',
-  'Süper görev, başlasın! ✨',
-];
-
-const CELEBRATE_LINES = [
-  'Süpersin! Bir görev daha bitti! 🎉',
-  'Efsane gidiyorsun! 🌟',
-  'Şaheser gibi tamamladın! 🎨',
-  'Alkışlıyorum! Bravo! 👏',
-];
-
-const THROW_LINES = [
-  'Vuuuuhuuu! 🍊',
-  'Şapkam düşmesin!!',
-  'Uçuyoruuuum! ✨',
-  'Weeeee! 🎈',
-];
-
-const DIZZY_LINES = [
-  'Başım döndüüü... 💫',
-  'Yıldızlar görüyorum...',
-  'Sert iniş oldu! 💫',
-];
-
-const PAINT_LINES = [
-  'Sürreal bir şaheser çiziyorum 🎨',
-  'Eriyen saat mi çizsem acaba? 🖌️',
-  'İlham geldi! Tuval hazır ✨',
-];
-
-const CLIMB_LINES = [
-  'Zirveye tırmanıyorum! ⛏️ (İpimi kesme sakın!)',
-  'Kazma kürek hazır, yukarı çıkıyorum! ⛏️',
-  'Tırmanış başlasın! 🧗',
-];
-
-const ROPE_CUT_LINES = [
-  'EYVAH! İpimi kestiiin!! 😱',
-  'AAAAAH! Düşüyoruuuum!! ✂️',
-  'Hain makas!! Berem uçtu! 😱',
-];
-
-const CLUMSY_SLIP_LINES = [
-  'Ayy kazmam kaydı!! 😱',
-  'Tutunamadım! Aaaah! ⛏️',
-];
-
-const COFFEE_LINES = ['Bi kahve molası ☕', 'Mis gibi espresso zamanı ☕', 'Enerji topluyorum ☕'];
-const MUSIC_LINES = ['Ritim tutuyorum 🎵', 'Kulaklıklar takıldı, dans! 🎧', 'Süper melodi! 🎶'];
-const READING_LINES = ['Günün planına bakıyorum 📖', 'Notları gözden geçiriyorum 📖', 'Çok ilginçmiş! 📚'];
-const JUGGLE_LINES = ['Bak şuna! 🍊✨', 'Mini mandalina şovu! 🤹', 'Düşürmeden tutuyorum! ✨'];
-const SLEEP_LINES = ['Kısa bir şekerleme... 😴', 'Zzz... tatlı rüyalar 😴'];
-const PRIVACY_LINES = ['Şifrene bakmıyorum, söz! 🙈', 'Gözlerimi sımsıkı kapattım! 🙈'];
-const FOCUS_LINES = ['Odak zamanı! Sessizce destekliyorum 🎯', 'Pomodoro başladı, tam gaz! 🔥'];
+const PET_LINES = ['Bıyığım biraz yamuldu!', 'Biraz da sol yanağım?', 'Buna ihtiyacım vardı.'];
+const EXCITED_CREATE_LINES = ['Sırada ne var?', 'Kalemim hazır.'];
+const CREATED_LINES = ['Listeye ekledim.', 'Plan hazır.'];
+const CELEBRATE_LINES = ['Bir iş daha tamam!', 'Bu işi de bitirdin.', 'Bir tik daha!'];
+const THROW_LINES = ['Berem uçacak!', 'İnişe geçiyorum!'];
+const DIZZY_LINES = ['Biraz hızlı indik.', 'Şu yıldızlar da ne?'];
+const PAINT_LINES = ['Biraz renk katalım.', 'Son fırça darbesi…'];
+const CLIMB_LINES = ['Yukarıda görüşürüz!', 'İpe dikkat!'];
+const ROPE_CUT_LINES = ['İp gitti!', 'Tutunamadım!'];
+const CLUMSY_SLIP_LINES = ['Elim kaydı!'];
+const COFFEE_LINES = ['Kahve molası.', 'Bir yudum daha…'];
+const MUSIC_LINES = ['Ritmi yakaladım.', 'Bu parça benim!'];
+const READING_LINES = ['Bir sayfa daha…', 'Tam en güzel yerinde.'];
+const JUGGLE_LINES = ['Bir, iki, üç!'];
+const SLEEP_LINES = ['Biraz dinleneceğim.'];
+const PRIVACY_LINES = ['Gözlerim kapalı.'];
+const FOCUS_LINES = ['Odak zamanı.'];
 
 export const MascotWindow: React.FC = () => {
   const [mood, setMood] = useState<MascotMood>('idle');
@@ -142,11 +82,18 @@ export const MascotWindow: React.FC = () => {
   const [isBlinking, setIsBlinking] = useState(false);
   const [isAirborne, setIsAirborne] = useState(false);
   const [artworkIndex, setArtworkIndex] = useState(0);
-  const [scale, setScale] = useState(0.85);
-  const [outfit, setOutfit] = useState<MascotOutfit>('artist');
+  const [status, setStatus] = useState<MascotStatus | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const scale = clampMascotScale(status?.scale ?? .85);
+  const outfit = status?.outfit ?? 'artist';
+  const focused = useRef(false);
+  const enabled = useRef(true);
+  const reduced = useRef(false);
   const [ropeSnapped, setRopeSnapped] = useState(false);
-  const [bubble, setBubble] = useState<string | null>('Merhaba! Ben Dali 🍊');
+  const [bubble, setBubble] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const visible = status?.enabled !== false;
 
   const configRef = useRef<{ roam: boolean; bubbles: boolean; scale: number; outfit: MascotOutfit }>({
     roam: true,
@@ -181,7 +128,7 @@ export const MascotWindow: React.FC = () => {
   const manualActivityUntilRef = useRef<number>(0);
   const wasIdleActivityRef = useRef(false);
   const lastActivityRef = useRef<AutonomousActivity | null>(null);
-  const nextActivityAtRef = useRef<number>(Date.now() + 7000);
+  const nextActivityAtRef = useRef<number>(Date.now() + 20000);
   const roamTargetRef = useRef<number | null>(null);
   const postStrollActivityRef = useRef<AutonomousActivity | null>(null);
   const climbRef = useRef<ClimbSession | null>(null);
@@ -269,7 +216,9 @@ export const MascotWindow: React.FC = () => {
     if (lastIgnoreCursorRef.current === ignore) return;
     lastIgnoreCursorRef.current = ignore;
     if (isTauri()) {
-      void invoke('set_mascot_ignore_cursor', { ignore }).catch(() => {});
+      void invoke('set_mascot_ignore_cursor', { ignore }).catch(() => {
+        lastIgnoreCursorRef.current = null;
+      });
     }
   }, []);
 
@@ -449,9 +398,14 @@ export const MascotWindow: React.FC = () => {
       root.style.background = 'transparent';
       root.style.overflow = 'hidden';
     }
-    const greetingTimer = window.setTimeout(() => setBubble(null), 3200);
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updateMotion = () => { reduced.current = preference.matches; };
+    updateMotion();
+    preference.addEventListener('change', updateMotion);
     return () => {
-      window.clearTimeout(greetingTimer);
+      preference.removeEventListener('change', updateMotion);
+      if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+      if (ropeSnapTimerRef.current) window.clearTimeout(ropeSnapTimerRef.current);
     };
   }, []);
 
@@ -464,12 +418,13 @@ export const MascotWindow: React.FC = () => {
 
   // Periodic natural blinking
   useEffect(() => {
+    if (!visible) return;
     let blinkTimeout: number | null = null;
     const scheduleBlink = () => {
       const wait = 2600 + Math.random() * 2600;
       blinkTimeout = window.setTimeout(() => {
         setIsBlinking(true);
-        window.setTimeout(() => {
+        blinkTimeout = window.setTimeout(() => {
           setIsBlinking(false);
           scheduleBlink();
         }, 145);
@@ -479,7 +434,7 @@ export const MascotWindow: React.FC = () => {
     return () => {
       if (blinkTimeout) window.clearTimeout(blinkTimeout);
     };
-  }, []);
+  }, [visible]);
 
   // Rotate canvas artwork periodically while painting
   useEffect(() => {
@@ -493,16 +448,12 @@ export const MascotWindow: React.FC = () => {
   // Listen to Tauri mascot events, config & native drag-start signal
   useEffect(() => {
     if (!isTauri()) return;
-    let unlistenEvent: (() => void) | null = null;
-    let unlistenConfig: (() => void) | null = null;
-    let unlistenDragStart: (() => void) | null = null;
-
-    void listen<MascotEventPayload>('dali://mascot-event', (event) => {
-      const { type } = event.payload || {};
-      if (!type) return;
+    const unlistenEvent = subscribeMascot<MascotEventPayload>('dali://mascot-event', ({ type }) => {
+      if (!type || (!enabled.current && type !== 'password_blur')) return;
 
       if (type === 'password_focus') {
         privacyActiveRef.current = true;
+        setMenuOpen(false);
         climbRef.current = null;
         roamTargetRef.current = null;
         const floorY = getFloorY(boundsRef.current);
@@ -538,7 +489,9 @@ export const MascotWindow: React.FC = () => {
       }
       privacyActiveRef.current = false;
 
-      if (type === 'task_creating' || type === 'test_excited') {
+      if (type === 'test_pet') {
+        triggerPet();
+      } else if (type === 'task_creating' || type === 'test_excited') {
         climbRef.current = null;
         manualActivityUntilRef.current = 0;
         wasIdleActivityRef.current = false;
@@ -556,7 +509,7 @@ export const MascotWindow: React.FC = () => {
         moodLockUntilRef.current = Date.now() + 2800;
         setMoodSync('excited');
         showBubble(pick(CREATED_LINES), 2800);
-      } else if (type === 'task_completed' || type === 'test_celebrate') {
+      } else if (type === 'task_completed' || type === 'focus_completed' || type === 'test_celebrate') {
         climbRef.current = null;
         manualActivityUntilRef.current = 0;
         wasIdleActivityRef.current = false;
@@ -564,7 +517,7 @@ export const MascotWindow: React.FC = () => {
         squashRef.current = { sx: 0.86, sy: 1.18 };
         moodLockUntilRef.current = Date.now() + 4200;
         setMoodSync('celebrating');
-        showBubble(pick(CELEBRATE_LINES), 4000);
+        showBubble(type === 'focus_completed' ? 'Odak seansın tamamlandı.' : pick(CELEBRATE_LINES), 3000);
       } else if (type === 'focus_started' || type === 'test_focus') {
         climbRef.current = null;
         manualActivityUntilRef.current = 0;
@@ -603,42 +556,38 @@ export const MascotWindow: React.FC = () => {
       } else if (type === 'reset_position') {
         resetToTaskbar();
       }
-    }).then((fn) => {
-      unlistenEvent = fn;
     });
 
-    void listen<MascotConfigPayload>('dali://mascot-config', (event) => {
-      if (event.payload) {
-        const nextScale = clampMascotScale(event.payload.scale ?? configRef.current.scale);
-        const nextOutfit = (event.payload.outfit ?? configRef.current.outfit) as MascotOutfit;
-        configRef.current = {
-          roam: Boolean(event.payload.roam),
-          bubbles: Boolean(event.payload.bubbles),
-          scale: nextScale,
-          outfit: nextOutfit,
-        };
-        setScale(nextScale);
-        setOutfit(nextOutfit);
-        if (!configRef.current.bubbles) {
-          setBubble(null);
+    const unlistenConfig = subscribeMascot<MascotStatus>('dali://mascot-status', next => {
+      const startingFocus = !focused.current && next.timer?.running;
+      const pinning = configRef.current.roam && !next.roam;
+      enabled.current = next.enabled;
+      focused.current = !!next.timer?.running;
+      configRef.current = { ...next, scale: clampMascotScale(next.scale) };
+      setStatus(next);
+      if (!next.bubbles || next.locked || !next.enabled) showBubble(null);
+      if (next.locked || !next.enabled) setMenuOpen(false);
+      if (startingFocus || pinning || !next.enabled) {
+        roamTargetRef.current = null;
+        postStrollActivityRef.current = null;
+        if (climbRef.current) {
+          climbRef.current = null;
+          physRef.current.grounded = false;
         }
-        if (!configRef.current.roam && moodRef.current === 'walking') {
-          roamTargetRef.current = null;
+        if (!privacyActiveRef.current && moodRef.current !== 'focus_cheer') {
+          manualActivityUntilRef.current = 0;
+          moodLockUntilRef.current = 0;
           setMoodSync('idle');
         }
       }
-    }).then((fn) => {
-      unlistenConfig = fn;
-    });
+    }, () => { void sendMascotCommand('ready').catch(() => {}); });
 
-    void listen('dali://mascot-drag-start', () => {
+    const unlistenDragStart = subscribeMascot('dali://mascot-drag-start', () => {
       if (isDraggingRef.current) {
         climbRef.current = null;
         setMoodSync('grabbed');
         setAirborneSync(true);
       }
-    }).then((fn) => {
-      unlistenDragStart = fn;
     });
 
     return () => {
@@ -655,18 +604,18 @@ export const MascotWindow: React.FC = () => {
     startClimbing,
     startGroundedActivity,
     triggerJump,
+    triggerPet,
   ]);
 
-  // 25Hz Win32 cursor / workArea / idle polling + scale-aware click-through hit testing
+  // Poll less often while the pointer is far away. Native drag still runs independently.
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || !visible) return;
     let alive = true;
     let initialized = false;
-    let inFlight = false;
+    let timer = 0;
 
     const pollEnv = async () => {
-      if (!alive || inFlight) return;
-      inFlight = true;
+      let interval = 36;
       try {
         const env = await invoke<MascotEnvResponse>('get_mascot_env');
         if (!alive) return;
@@ -699,31 +648,37 @@ export const MascotWindow: React.FC = () => {
         } else if (menuOpenRef.current) {
           setClickThrough(false);
         } else {
-          const relX = env.cursor_x - physRef.current.x;
-          const relY = env.cursor_y - physRef.current.y;
-          const inside = isPointInMascotHitbox(relX, relY, configRef.current.scale, moodRef.current);
+          const relX = env.cursor_x - env.win_x;
+          const relY = env.cursor_y - env.win_y;
+          const size = configRef.current.scale;
+          if (Math.abs(relX - 110) > 380 || Math.abs(relY - 180) > 380) interval = 90;
+          const inside = isPointInMascotHitbox(relX, relY, size, moodRef.current);
           setClickThrough(!inside);
+          if (stage.current && moodRef.current === 'idle' && !reduced.current) {
+            const dx = relX - 110;
+            const dy = relY - (246 - 66 * size);
+            const distance = Math.max(100, Math.hypot(dx, dy));
+            stage.current.style.setProperty('--look-x', Math.round(4 * dx / distance) + 'px');
+            stage.current.style.setProperty('--look-y', Math.round(3 * dy / distance) + 'px');
+          }
         }
       } catch {
         // ignore transient IPC error
       } finally {
-        inFlight = false;
+        if (alive) timer = window.setTimeout(pollEnv, interval);
       }
     };
 
     void pollEnv();
-    const timer = window.setInterval(() => {
-      void pollEnv();
-    }, 36);
-
     return () => {
       alive = false;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
-  }, [pushWindowPosition, setClickThrough]);
+  }, [pushWindowPosition, setClickThrough, visible]);
 
   // 60fps Animation, Climbing, Physics & Purposeful Behavior Director Loop
   useEffect(() => {
+    if (!visible || menuOpen) return;
     let rafId = 0;
     let lastTime = performance.now();
 
@@ -750,7 +705,8 @@ export const MascotWindow: React.FC = () => {
         setAirborneSync(true);
 
         if (climb.phase === 'ascending') {
-          phys.y -= 62 * dt;
+          // Each grip pulls the body up, then eases off as the other hand reaches.
+          phys.y -= (56 + 25 * Math.sin(now * Math.PI / 200)) * dt;
           pushWindowPosition(phys.x, phys.y);
 
           if (climb.slipAtY !== null && phys.y <= climb.slipAtY) {
@@ -760,7 +716,7 @@ export const MascotWindow: React.FC = () => {
             pushWindowPosition(phys.x, phys.y);
             climb.phase = 'summit';
             climb.summitUntil = wallNow + 2600;
-            showBubble('Zirveye ulaştım! 🏔️ (İpi kesme!)', 2400);
+            showBubble('Zirveye ulaştım!', 2400);
           }
         } else if (climb.phase === 'summit') {
           if (wallNow >= climb.summitUntil) {
@@ -835,6 +791,10 @@ export const MascotWindow: React.FC = () => {
 
         if (privacyActiveRef.current) {
           setMoodSync('privacy');
+        } else if (!manualActive && !locked && (focused.current || reduced.current)) {
+          roamTargetRef.current = null;
+          postStrollActivityRef.current = null;
+          setMoodSync('idle');
         } else if (!manualActive && !locked) {
           const idleMs = cursorRef.current.idleMs;
 
@@ -863,7 +823,7 @@ export const MascotWindow: React.FC = () => {
             } else if (moodRef.current !== 'idle' && moodRef.current !== 'walking') {
               // Timed activity just finished cleanly
               setMoodSync('idle');
-              nextActivityAtRef.current = wallNow + 5500 + Math.random() * 6500;
+              nextActivityAtRef.current = wallNow + 18000 + Math.random() * 22000;
             }
 
             // Walking to a purposeful spot for an activity
@@ -887,7 +847,7 @@ export const MascotWindow: React.FC = () => {
                   nextActivityAtRef.current = wallNow + 5500 + Math.random() * 5000;
                 }
               } else {
-                const speed = 78;
+                const speed = Math.min(72 * configRef.current.scale, 14 + Math.abs(dx) * 3);
                 const dir: 1 | -1 = dx > 0 ? 1 : -1;
                 phys.x += dir * Math.min(Math.abs(dx), speed * dt);
                 phys.facing = dir;
@@ -901,7 +861,7 @@ export const MascotWindow: React.FC = () => {
               if (nextAct === 'stroll' && configRef.current.roam) {
                 roamTargetRef.current = pickNextRoamTarget(phys.x, bounds);
                 // After reaching the new spot, do something fun (coffee / reading / music / juggling / climbing)!
-                const after = pickNextActivity('stroll', false);
+                const after = pickNextActivity('stroll', true);
                 postStrollActivityRef.current = after;
               } else if (nextAct === 'climbing') {
                 startClimbing(false);
@@ -935,6 +895,8 @@ export const MascotWindow: React.FC = () => {
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
   }, [
+    visible,
+    menuOpen,
     cancelClimbAndFall,
     pushWindowPosition,
     setAirborneSync,
@@ -947,7 +909,7 @@ export const MascotWindow: React.FC = () => {
 
   // Native 125Hz Win32 Drag & Throw + Short Click Petting
   const handlePointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || isDraggingRef.current) return;
+    if (e.button !== 0 || isDraggingRef.current || privacyActiveRef.current) return;
     if (menuOpen) {
       setMenuOpen(false);
       return;
@@ -973,7 +935,7 @@ export const MascotWindow: React.FC = () => {
       lastSentPosRef.current = { x: result.x, y: result.y };
 
       if (!result.moved) {
-        triggerPet();
+        if (Date.now() >= quickCaptureUntil.current) triggerPet();
         return;
       }
 
@@ -1015,7 +977,7 @@ export const MascotWindow: React.FC = () => {
     if (now < pet.cooldownUntil) return;
 
     // Gentle rubbing over the tangerine head area
-    if (e.clientX < 55 || e.clientX > 165 || e.clientY < 120 || e.clientY > 245) {
+    if (!isPointInMascotHitbox(e.clientX, e.clientY, scale, moodRef.current)) {
       pet.distance = 0;
       return;
     }
@@ -1040,8 +1002,11 @@ export const MascotWindow: React.FC = () => {
     }
   };
 
+  const quickCaptureUntil = useRef(0);
   const handleDoubleClick = () => {
     if (!isTauri() || moodRef.current === 'climbing') return;
+    if (status?.locked || privacyActiveRef.current) return;
+    quickCaptureUntil.current = Date.now() + 600;
     moodLockUntilRef.current = Date.now() + 2600;
     setMoodSync('excited');
     showBubble('Hızlı görev açılıyor! ✨', 2200);
@@ -1050,80 +1015,52 @@ export const MascotWindow: React.FC = () => {
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    if (isDraggingRef.current) return;
     setMenuOpen((prev) => !prev);
   };
 
-  const handleOpenQuickCapture = () => {
-    setMenuOpen(false);
-    if (isTauri()) {
-      void invoke('open_quick_capture_window').catch(() => {});
+  const runCommand = async (action: MascotCommand | 'capture' | 'hide') => {
+    if (action !== 'roam' && action !== 'bubbles') closeMenu();
+    if (!isTauri()) return;
+    try {
+      if (action === 'capture') await invoke('open_quick_capture_window');
+      else if (action === 'hide') await invoke('notify_mascot_hidden_by_user');
+      else await sendMascotCommand(action);
+    } catch {
+      showBubble('Dali’ye ulaşılamadı.');
     }
   };
 
-  const handleHideMascot = () => {
-    setMenuOpen(false);
-    if (isTauri()) {
-      void invoke('notify_mascot_hidden_by_user').catch(() => {});
-    }
+  const runActivity = (choice: MenuActivity) => {
+    if (privacyActiveRef.current) return;
+    if (choice === 'reset') return resetToTaskbar();
+    if (choice === 'jump') return triggerJump();
+    if (choice === 'climbing') return startClimbing(true);
+    const fun = ['coffee', 'music', 'reading', 'juggling', 'painting'] as const;
+    const activity = choice === 'random' ? pick(fun.filter(item => item !== lastActivityRef.current)) : choice;
+    startGroundedActivity(activity, activity === 'painting' ? 18_000 : 11_000);
   };
 
-  const handleRandomFunActivity = () => {
-    const acts: Array<Exclude<AutonomousActivity, 'stroll' | 'climbing'>> = [
-      'coffee',
-      'music',
-      'reading',
-      'juggling',
-      'painting',
-    ];
-    const next = pick(acts.filter((a) => a !== lastActivityRef.current));
-    startGroundedActivity(next, 11_000);
-  };
-
+  const timer = status?.timer;
+  const bubbleBottom = Math.min(202, 24 + (mood === 'juggling' ? 184 : 156) * scale);
   return (
-    <div className={styles.stage} onContextMenu={handleContextMenu}>
-      {bubble && !menuOpen && (
-        <div className={styles.speechBubble} role="status">
+    <div ref={stage} className={styles.stage} onContextMenu={handleContextMenu}>
+      {!menuOpen && bubble && !status?.locked && (
+        <div className={styles.speechBubble} role="status" key={bubble} style={{ bottom: bubbleBottom }}>
           {bubble}
         </div>
       )}
-
-      {menuOpen && (
-        <div className={styles.contextMenu} role="menu">
-          <button type="button" className={styles.menuBtn} onClick={() => startClimbing(true)}>
-            <span>⛏️</span>
-            <span>Yukarı Tırman</span>
-          </button>
-          <button type="button" className={styles.menuBtn} onClick={() => startGroundedActivity('painting', 18_000)}>
-            <span>🎨</span>
-            <span>Resim Çiz</span>
-          </button>
-          <button type="button" className={styles.menuBtn} onClick={handleRandomFunActivity}>
-            <span>🎭</span>
-            <span>Sürpriz Aktivite</span>
-          </button>
-          <button type="button" className={styles.menuBtn} onClick={() => triggerJump('Hoop! Zıpladım! 🍊')}>
-            <span>🦘</span>
-            <span>Zıpla</span>
-          </button>
-          <button type="button" className={styles.menuBtn} onClick={handleOpenQuickCapture}>
-            <span>✨</span>
-            <span>Hızlı Görev +</span>
-          </button>
-          <button type="button" className={styles.menuBtn} onClick={resetToTaskbar}>
-            <span>🐾</span>
-            <span>Görev Çubuğuna İn</span>
-          </button>
-          <div className={styles.menuDivider} />
-          <button
-            type="button"
-            className={`${styles.menuBtn} ${styles.menuBtnDanger}`}
-            onClick={handleHideMascot}
-          >
-            <span>🙈</span>
-            <span>Maskotu Gizle</span>
-          </button>
+      {!menuOpen && !bubble && timer?.running && (
+        <div className={styles.timer} style={{ bottom: bubbleBottom }}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" strokeWidth="2">
+            <circle cx="8" cy="8" r="6" stroke="#ffffff38"/>
+            <circle cx="8" cy="8" r="6" stroke="currentColor" pathLength="1"
+              strokeDasharray="1" strokeDashoffset={timer.remaining / timer.total}/>
+          </svg>
+          {timer.isBreak ? 'Mola' : 'Odak'} · {formatTime(timer.remaining)}
         </div>
       )}
+      {menuOpen && <MascotMenu status={status} onClose={closeMenu} onCommand={runCommand} onActivity={runActivity}/>}
 
       <div
         className={`${styles.interactiveArea} ${mood === 'grabbed' ? styles.interactiveAreaGrabbed : ''}`}
@@ -1132,7 +1069,7 @@ export const MascotWindow: React.FC = () => {
         }}
         onPointerMove={handlePointerMove}
         onDoubleClick={handleDoubleClick}
-        title={mood === 'climbing' ? 'İpe tıklayıp kesebilirsin! ✂️' : 'Sürükle, fırlat, sev veya sağ tıkla!'}
+        title={mood === 'climbing' ? 'İpi kesmek için tıkla' : 'Sağ tık · Menü   Çift tık · Hızlı görev'}
       >
         <DaliMascotCharacter
           mood={mood}

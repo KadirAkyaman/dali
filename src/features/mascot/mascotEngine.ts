@@ -186,7 +186,7 @@ export function pickNextActivity(
 ): AutonomousActivity {
   const weighted: AutonomousActivity[] = roamEnabled
     ? ['coffee', 'reading', 'music', 'juggling', 'climbing', 'climbing', 'painting', 'stroll', 'stroll']
-    : ['coffee', 'reading', 'music', 'juggling', 'climbing', 'painting'];
+    : ['coffee', 'reading', 'music', 'juggling', 'painting'];
 
   const candidates = weighted.filter((a) => a !== lastActivity);
   const pool = candidates.length > 0 ? candidates : weighted;
@@ -200,20 +200,14 @@ export function isPointInMascotHitbox(
   mood: string
 ): boolean {
   const s = clampMascotScale(scale);
-  // Character is bottom-anchored at (110, 246)
-  const centerX = 110;
-  const footY = 248;
-
-  if (mood === 'climbing') {
-    // Generous hitbox for both the character AND the sliceable vertical rope above it!
-    const inRope = relX >= centerX - 24 && relX <= centerX + 24 && relY >= 4 && relY <= footY;
-    if (inRope) return true;
-  }
-
-  const halfW = (mood === 'painting' ? 92 : 60) * s + 12;
-  const height = 148 * s + 14;
-  const left = centerX - halfW;
-  const right = centerX + halfW;
-  const top = footY - height;
-  return relX >= left && relX <= right && relY >= top && relY <= footY + 12;
+  // Use the drawing's foot anchor so the transparent corners pass clicks through.
+  const x = (relX - MASCOT_WINDOW_WIDTH / 2) / s;
+  const y = (relY - (MASCOT_WINDOW_HEIGHT - MASCOT_FOOT_OFFSET)) / s;
+  if (mood === 'climbing' && Math.abs(relX - 110) <= 14 && relY >= 0 && y < -90) return true;
+  if (mood === 'painting' && x >= 34 && x <= 92 && y >= -67 && y <= 0) return true;
+  const dx = x + (mood === 'painting' ? 22 : 0);
+  if (y > 2 || y < -152) return false;
+  if (y < -105) return Math.abs(dx) <= 59;
+  if (y > -18) return Math.abs(dx) <= 41;
+  return Math.abs(dx) <= (mood === 'celebrating' || mood === 'juggling' || mood === 'excited' || mood === 'falling' || mood === 'focus_cheer' ? 74 : 63);
 }

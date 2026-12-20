@@ -111,7 +111,7 @@ export const FocusProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       startedAtRef.current = null;
 
       if (mode === 'focus') {
-        void notifyMascot('task_completed');
+        void notifyMascot('focus_completed');
         await NotificationService.sendNotification(
           'Dali Odak Sayacı',
           `Tebrikler! ${durationMinutes} dakikalık odak seansını tamamladın.`

@@ -1,6 +1,16 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   Activity,
+  ArrowDownToLine,
+  ArrowUp,
+  BookOpen,
+  Coffee,
+  EyeOff,
+  Headphones,
+  Moon,
+  Mountain,
+  PartyPopper,
+  Volleyball,
   BarChart3,
   BellRing,
   CalendarClock,
@@ -70,6 +80,21 @@ const MASCOT_OUTFITS: { id: MascotOutfit; label: string }[] = [
   { id: 'chef', label: 'Şef' },
   { id: 'gentleman', label: 'Centilmen' },
   { id: 'cyber', label: 'Siber' },
+];
+
+const MASCOT_REACTIONS: [MascotMood, MascotEventType, string, LucideIcon][] = [
+  ['painting', 'test_paint', 'Resim çiz', Palette],
+  ['reading', 'test_reading', 'Kitap oku', BookOpen],
+  ['music', 'test_music', 'Dans et', Headphones],
+  ['coffee', 'test_coffee', 'Kahve iç', Coffee],
+  ['climbing', 'test_climb', 'Tırman', Mountain],
+  ['juggling', 'test_juggling', 'Jonglörlük', Volleyball],
+  ['falling', 'test_jump', 'Zıpla', ArrowUp],
+  ['celebrating', 'test_celebrate', 'Kutla', PartyPopper],
+  ['focus_cheer', 'test_focus', 'Odaklan', Timer],
+  ['sleeping', 'test_sleep', 'Uyu', Moon],
+  ['privacy', 'test_privacy', 'Gözlerini kapat', EyeOff],
+  ['idle', 'reset_position', 'Konumu sıfırla', ArrowDownToLine],
 ];
 
 const MASCOT_SIZE_PRESETS = [
@@ -240,6 +265,9 @@ export const SettingsView: React.FC = () => {
   const [mascotPreviewMood, setMascotPreviewMood] = useState<MascotMood>('idle');
   const [mascotPreviewArt, setMascotPreviewArt] = useState(0);
   const mascotPreviewTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (mascotPreviewTimerRef.current) window.clearTimeout(mascotPreviewTimerRef.current);
+  }, []);
 
   const previewMascotReaction = (mood: MascotMood, eventType: MascotEventType) => {
     if (mascotPreviewTimerRef.current) {
@@ -250,7 +278,7 @@ export const SettingsView: React.FC = () => {
       setMascotPreviewArt((prev) => (prev + 1) % 4);
     }
     setMascotPreviewMood(mood);
-    void notifyMascot(eventType);
+    if (settings.mascot_enabled !== false) void notifyMascot(eventType);
     if (mood !== 'idle') {
       mascotPreviewTimerRef.current = window.setTimeout(() => {
         setMascotPreviewMood('idle');
@@ -772,12 +800,13 @@ export const SettingsView: React.FC = () => {
               </div>
 
               <div className={styles.mascotHero}>
-                <div
+                <button
+                  type="button"
                   className={styles.mascotPreviewStage}
-                  onClick={() => previewMascotReaction('petted', 'test_excited')}
+                  onClick={() => previewMascotReaction('petted', 'test_pet')}
                   title="Sevmek için tıkla!"
                 >
-                  <div className={styles.mascotPreviewInner}>
+                  <span className={styles.mascotPreviewInner}>
                     <DaliMascotCharacter
                       mood={mascotPreviewMood}
                       facing={1}
@@ -786,122 +815,39 @@ export const SettingsView: React.FC = () => {
                       isBlinking={false}
                       isAirborne={mascotPreviewMood === 'climbing'}
                       artworkIndex={mascotPreviewArt}
-                      scale={0.95}
+                      scale={settings.mascot_scale ?? .85}
                       outfit={settings.mascot_outfit ?? 'artist'}
                     />
-                  </div>
-                </div>
+                  </span>
+                </button>
                 <div className={styles.mascotHeroText}>
-                  <span className={styles.mascotHeroTitle}>Bıyıklı Mandalina · Etkileşim & Animasyonlar</span>
+                  <span className={styles.mascotHeroTitle}>Dali · Masaüstü arkadaşın</span>
                   <span className={styles.mascotHeroDesc}>
-                    Sürükleyip fırlatabilir, okşayarak sevebilir, şifre yazarken gözlerini kapatmasını izleyebilirsin. Kazma küreğiyle iple yukarı tırmandığında <strong>fareyle ipine tıklayıp keserek düşürebilirsin! ✂️</strong>
+                    Sağ tıkla ve bugünkü görevlerini gör, odak sayacını yönet veya Dali’ye sor.
+                    Çift tıklayarak hızlı görev ekleyebilirsin. Dali’yi sürükleyebilir, sevebilir ve tırmanırken ipini kesebilirsin.
                   </span>
                   <div className={styles.mascotActionsRow}>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('climbing', 'test_climb')}
-                    >
-                      ⛏️ Tırman
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('privacy', 'test_privacy')}
-                    >
-                      🙈 Şifre Gizle
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('coffee', 'test_coffee')}
-                    >
-                      ☕ Kahve
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('music', 'test_music')}
-                    >
-                      🎧 Müzik
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('reading', 'test_reading')}
-                    >
-                      📖 Kitap
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('juggling', 'test_juggling')}
-                    >
-                      🤹 Jonglör
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('painting', 'test_paint')}
-                    >
-                      🎨 Resim Çiz
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('celebrating', 'test_celebrate')}
-                    >
-                      🎉 Sevin
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('focus_cheer', 'test_focus')}
-                    >
-                      🎯 Odak
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('sleeping', 'test_sleep')}
-                    >
-                      😴 Uyu
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('falling', 'test_jump')}
-                    >
-                      🦘 Zıpla
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.mascotActionChip}
-                      disabled={(settings.mascot_enabled ?? true) === false}
-                      onClick={() => previewMascotReaction('idle', 'reset_position')}
-                    >
-                      🐾 Görev Çubuğuna Getir
-                    </button>
+                    {MASCOT_REACTIONS.map(([mood, event, label, Icon]) => (
+                      <button
+                        key={event}
+                        type="button"
+                        className={styles.mascotActionChip}
+                        data-active={mood !== 'idle' && mood === mascotPreviewMood}
+                        disabled={mood === 'idle' && settings.mascot_enabled === false}
+                        onClick={() => previewMascotReaction(mood, event)}
+                      >
+                        <Icon size={13} />{label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
 
               {/* Kıyafet Gardırobu */}
               <div className={styles.labelCol} style={{ marginTop: 12 }}>
-                <span className={styles.label}>Kıyafet & Kostüm Gardırobu ({MASCOT_OUTFITS.length} Stil)</span>
+                <span className={styles.label}>Dali’nin kostümü</span>
                 <span className={styles.description}>
-                  Mandalina arkadaşının şapka, fular ve aksesuar stilini dilediğin gibi değiştir.
+                  Bir stil seçtiğinde önizleme ve masaüstündeki Dali birlikte değişir.
                 </span>
                 <div className={styles.mascotOutfitGrid}>
                   {MASCOT_OUTFITS.map((item) => {
@@ -910,6 +856,7 @@ export const SettingsView: React.FC = () => {
                       <button
                         key={item.id}
                         type="button"
+                        aria-pressed={active}
                         className={`${styles.mascotOutfitCard} ${active ? styles.mascotOutfitCardActive : ''}`}
                         onClick={() => updateSettings({ mascot_outfit: item.id })}
                       >
@@ -1000,7 +947,7 @@ export const SettingsView: React.FC = () => {
                 <div className={styles.labelCol}>
                   <span className={styles.label}>Görev Çubuğunda Otomatik Gezinme</span>
                   <span className={styles.description}>
-                    Açıkken maskot belirli aralıklarla görev çubuğu boyunca yürüyerek keşfe çıkar; kapalıyken bıraktığın yerde bekler.
+                    Dali görev çubuğunda yürür ve ara sıra tırmanır. Gezinmeyi kapattığında veya sayaç çalışırken yerinde kalır.
                   </span>
                 </div>
                 <button

@@ -14,7 +14,7 @@ import { NotificationService } from '../services/notificationService';
 import { PinLockOverlay } from '../components/security/PinLockOverlay';
 import { UpdaterService } from '../services/updaterService';
 import { contextualAssistantPrompt } from '../services/aiNavigation';
-import { notifyMascot, syncMascotWindow } from '../services/mascotBridge';
+import { notifyMascot, publishMascotStatus, subscribeMascot, type MascotCommand, type MascotStatus } from '../services/mascotBridge';
 
 const AiAssistantView = lazy(() =>
   import('../features/assistant/AiAssistantView').then(({ AiAssistantView: view }) => ({ default: view }))
@@ -89,7 +89,7 @@ const DaliApp: React.FC = () => {
     allTasks,
     isLoading,
   } = useTasks();
-  const { timeLeft, totalSeconds, isRunning } = useFocus();
+  const { timeLeft, totalSeconds, isRunning, togglePlay, mode: timerMode } = useFocus();
 
   const clearAssistantInitialPrompt = useCallback(() => setAssistantInitialPrompt(''), []);
   const openAssistantSource = useCallback((type: string, id: string) => {
@@ -146,27 +146,6 @@ const DaliApp: React.FC = () => {
   } | null>(null);
   const isPinLocked = Boolean(settings.pin_lock_enabled && settings.pin_hash && !pinUnlocked);
 
-  useEffect(() => {
-    if (windowMode !== 'main' || !isTauri() || isLoading) return;
-    const timer = window.setTimeout(() => {
-      void syncMascotWindow({
-        enabled: settings.mascot_enabled ?? true,
-        roam: settings.mascot_roam ?? true,
-        bubbles: settings.mascot_bubbles ?? true,
-        scale: settings.mascot_scale ?? 0.85,
-        outfit: settings.mascot_outfit ?? 'artist',
-      });
-    }, 450);
-    return () => window.clearTimeout(timer);
-  }, [
-    windowMode,
-    isLoading,
-    settings.mascot_enabled,
-    settings.mascot_roam,
-    settings.mascot_bubbles,
-    settings.mascot_scale,
-    settings.mascot_outfit,
-  ]);
 
   // Şifre alanlarına odaklanınca maskot gözlerini kapatır (privacy modu)
   useEffect(() => {
@@ -354,6 +333,61 @@ const DaliApp: React.FC = () => {
       await invokeTauri('exit_widget_mode');
     }
   }, [windowMode, isSingleWindowWidget]);
+
+  // Only send progress and timer state to the transparent window, never task text.
+  const mascotEnabled = settings.mascot_enabled ?? true;
+  const mascotStatus = React.useMemo<MascotStatus>(() => {
+    const today = isPinLocked ? [] : allTasks.filter(task => task.scheduled_date === todayStr);
+    return {
+      enabled: mascotEnabled,
+      locked: isPinLocked,
+      roam: settings.mascot_roam ?? true,
+      bubbles: settings.mascot_bubbles ?? true,
+      scale: settings.mascot_scale ?? .85,
+      outfit: settings.mascot_outfit ?? 'artist',
+      completed: today.filter(task => task.status === 'completed').length,
+      total: today.length,
+      timer: isPinLocked || settings.enabled_modules?.focus === false ? null : {
+        running: isRunning, remaining: timeLeft, total: totalSeconds, isBreak: timerMode !== 'focus',
+      },
+    };
+  }, [allTasks, todayStr, settings, isPinLocked, mascotEnabled, isRunning, timeLeft, totalSeconds, timerMode]);
+
+  const mascotCommand = useRef<(action: MascotCommand) => void>(() => {});
+  mascotCommand.current = async action => {
+    if (action === 'ready') return publishMascotStatus(mascotStatus);
+    if (!mascotEnabled) return;
+    if (isPinLocked) return invokeTauri('show_window');
+    if (action === 'timer') {
+      if (mascotStatus.timer) togglePlay();
+    } else if (action === 'roam') {
+      await updateSettings({ mascot_roam: !mascotStatus.roam });
+    } else if (action === 'bubbles') {
+      await updateSettings({ mascot_bubbles: !mascotStatus.bubbles });
+    } else if (action === 'today' || action === 'assistant') {
+      await handleExitWidgetMode();
+      if (action === 'today') setSelectedDate(todayStr);
+      setActiveTab(action);
+      await invokeTauri('show_window');
+    }
+  };
+
+  useEffect(() => {
+    if (windowMode !== 'main' || !isTauri()) return;
+    return subscribeMascot<MascotCommand>('dali://mascot-command', action => mascotCommand.current(action));
+  }, [windowMode]);
+
+  useEffect(() => {
+    if (windowMode !== 'main' || !isTauri() || isLoading) return;
+    const timer = window.setTimeout(() => {
+      void invoke(mascotEnabled ? 'show_mascot_window' : 'hide_mascot_window').catch(() => {});
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [windowMode, isLoading, mascotEnabled]);
+
+  useEffect(() => {
+    if (windowMode === 'main' && isTauri()) void publishMascotStatus(mascotStatus);
+  }, [windowMode, mascotStatus]);
 
   const [captureSessionSeq, setCaptureSessionSeq] = useState(0);
 
